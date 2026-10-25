@@ -1,0 +1,203 @@
+// Authored encounter phrases. Lane 1 is the centre; mirroring gives each
+// phrase a second orientation without destroying its intentional rhythm.
+export const SEQUENCES = [
+  {
+    id: "weave",
+    name: "Find your line",
+    minDistance: 0,
+    lanes: [1, 0, 1, 2, 1],
+    actions: ["run", "run", "run", "run", "run"],
+  },
+  {
+    id: "jumps",
+    name: "Hop to it",
+    minDistance: 180,
+    lanes: [1, 1, 1, 1],
+    actions: ["run", "jump", "run", "jump"],
+  },
+  {
+    id: "slides",
+    name: "Keep it low",
+    minDistance: 320,
+    lanes: [1, 1, 1, 1],
+    actions: ["run", "slide", "run", "slide"],
+  },
+  {
+    id: "sweep",
+    name: "Sweep the walk",
+    minDistance: 500,
+    lanes: [1, 0, 1, 2, 1],
+    actions: ["run", "jump", "run", "jump", "run"],
+  },
+  {
+    id: "rise-duck",
+    name: "Highs & lows",
+    minDistance: 620,
+    lanes: [1, 1, 1, 1, 1],
+    actions: ["run", "jump", "run", "slide", "run"],
+  },
+  {
+    id: "switchback",
+    name: "Around the block",
+    minDistance: 500,
+    lanes: [1, 0, 0, 1, 2, 1],
+    actions: ["run", "run", "slide", "run", "run", "run"],
+  },
+  {
+    id: "flow",
+    name: "In the flow",
+    minDistance: 850,
+    lanes: [1, 0, 1, 2, 1],
+    actions: ["jump", "run", "slide", "run", "jump"],
+  },
+];
+
+export const speedAt = (distance) => Math.min(23, 11 + distance / 160);
+
+export function composeSequence(template, start, index, mirrored = false) {
+  // Use speed beyond the END of the phrase, so acceleration cannot compress
+  // the response time below 1.3 s, even at the 23 m/s cap.
+  const futureSpeed = speedAt(start + 250);
+  const spacing = Math.max(22, Math.ceil(futureSpeed * 1.3));
+  const recovery = Math.max(46, Math.ceil(futureSpeed * 3.6));
+  const events = [],
+    beats = [];
+  const laneAt = (lane) => (mirrored ? 2 - lane : lane);
+  const add = (type, lane, distance) =>
+    events.push({
+      id: `phrase-${index}-${events.length}`,
+      type,
+      lane,
+      distance,
+    });
+  template.lanes.forEach((originalLane, i) => {
+    const lane = laneAt(originalLane),
+      action = template.actions[i];
+    const distance = start + i * spacing;
+    const others = [0, 1, 2].filter((l) => l !== lane);
+    let escape = lane;
+    if (action === "run") {
+      // On a lane change, close the line just left behind. Holding a lane
+      // instead creates an easily readable alternating obstacle wall.
+      const previous = laneAt(template.lanes[Math.max(0, i - 1)]);
+      const blocked = previous !== lane ? previous : others[i % 2];
+      add(start < 180 || i % 2 === 0 ? "box" : "cart", blocked, distance);
+      if (start >= 500 && i > 0)
+        add(
+          "cart",
+          others.find((l) => l !== blocked),
+          distance,
+        );
+    } else {
+      add(action === "jump" ? "box" : "bar", lane, distance);
+      escape = lane === 1 ? laneAt(0) : 1;
+      if (start >= 500)
+        add(
+          "cart",
+          others.find((l) => l !== escape),
+          distance,
+        );
+    }
+    // Approach bags announce the chosen line; the reward sits beyond the
+    // obstacle, never hidden inside its geometry.
+    for (const offset of [-12, -6, 6]) add("bag", lane, distance + offset);
+    beats.push({ distance, lane, action, escape });
+  });
+  const last = beats.at(-1).distance;
+  const magnet = index % 3 === 2;
+  for (const offset of [14, 22, 30])
+    add(magnet && offset === 14 ? "magnet" : "bag", 1, last + offset);
+  if (magnet) {
+    for (const offset of [22, 30])
+      for (const lane of [0, 2]) add("bag", lane, last + offset);
+  }
+  events.sort((a, b) => a.distance - b.distance);
+  return {
+    id: `${template.id}-${index}`,
+    template: template.id,
+    name: template.name,
+    start,
+    end: last,
+    nextStart: last + recovery,
+    mirrored,
+    spacing,
+    beats,
+    events,
+  };
+}
+
+export class SequenceDirector {
+  constructor(random) {
+    this.random = random;
+    this.nextStart = 90;
+    this.index = 0;
+    this.pending = [];
+    this.phrases = [];
+    this.deck = [];
+    this.lastTemplate = null;
+    this.seen = new Set();
+  }
+  next() {
+    // A reproducible learning order: steer, jump, then slide. After that,
+    // newly unlocked phrases are introduced before the shuffled rotation.
+    let template;
+    if (this.index < 3) template = SEQUENCES[this.index];
+    else {
+      const eligible = SEQUENCES.filter((p) => p.minDistance <= this.nextStart);
+      template = eligible.find((p) => !this.seen.has(p.id));
+      if (!template) {
+        if (!this.deck.length) {
+          this.deck = eligible.map((p) => p.id);
+          for (let i = this.deck.length - 1; i > 0; i--) {
+            const j = Math.floor(this.random() * (i + 1));
+            [this.deck[i], this.deck[j]] = [this.deck[j], this.deck[i]];
+          }
+        }
+        // Avoid an immediate repeat across bag boundaries or unlocks.
+        let choice = this.deck.findIndex((id) => id !== this.lastTemplate);
+        if (choice < 0) choice = 0;
+        const id = this.deck.splice(choice, 1)[0];
+        template = SEQUENCES.find((p) => p.id === id);
+      }
+    }
+    const phrase = composeSequence(
+      template,
+      this.nextStart,
+      this.index++,
+      this.random() < 0.5,
+    );
+    this.seen.add(template.id);
+    this.lastTemplate = template.id;
+    this.nextStart = phrase.nextStart;
+    return phrase;
+  }
+  takeThrough(distance, ahead = 90) {
+    const horizon = distance + ahead;
+    while (this.nextStart - 18 <= horizon) {
+      const phrase = this.next();
+      this.pending.push(...phrase.events);
+      this.phrases.push(phrase);
+    }
+    let count = 0;
+    while (
+      count < this.pending.length &&
+      this.pending[count].distance <= horizon
+    )
+      count++;
+    const items = this.pending.splice(0, count);
+    this.phrases = this.phrases.filter((p) => p.nextStart > distance);
+    return items;
+  }
+  current(distance) {
+    const phrase = this.phrases.find(
+      (p) => distance >= p.start - 18 && distance < p.nextStart,
+    );
+    return phrase
+      ? {
+          id: phrase.id,
+          name: phrase.name,
+          phase: distance > phrase.end + 3 ? "breather" : "pattern",
+        }
+      : null;
+  }
+}

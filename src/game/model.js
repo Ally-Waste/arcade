@@ -1,3 +1,5 @@
+import { SequenceDirector, speedAt } from "./sequences.js";
+
 export const LANES = [-2.25, 0, 2.25];
 export const PLAYER_Z = 2;
 export const STEP = 1 / 120;
@@ -10,46 +12,6 @@ export function seededRandom(seed) {
     t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-// Every row has a clear lane. At top speed, adjacent rows allow >0.75s to react.
-export function makeRow(distance, random, id) {
-  const safe = Math.floor(random() * 3);
-  const items = [
-    {
-      id: `${id}-bag`,
-      type: id % 13 === 12 ? "magnet" : "bag",
-      lane: safe,
-      z: -88,
-      done: false,
-    },
-  ];
-  if (distance > 25) {
-    const lane = (safe + 1 + Math.floor(random() * 2)) % 3;
-    const kinds =
-      distance < 100
-        ? ["box"]
-        : distance < 230
-          ? ["box", "cart"]
-          : ["box", "cart", "bar"];
-    items.push({
-      id: `${id}-obstacle`,
-      type: kinds[Math.floor(random() * kinds.length)],
-      lane,
-      z: -88,
-      done: false,
-    });
-    if (distance > 500 && random() > 0.6) {
-      items.push({
-        id: `${id}-second`,
-        type: "box",
-        lane: [0, 1, 2].find((l) => l !== safe && l !== lane),
-        z: -88,
-        done: false,
-      });
-    }
-  }
-  return { safe, items };
 }
 
 export class RunnerModel {
@@ -74,8 +36,9 @@ export class RunnerModel {
     this.magnet = 0;
     this.jumpBuffer = 0;
     this.items = [];
-    this.nextRow = 0;
-    this.row = 0;
+    this.spawning = true;
+    this.director = new SequenceDirector(this.random);
+    this.sequence = null;
     this.time = 0;
     this.speed = 11;
   }
@@ -113,7 +76,7 @@ export class RunnerModel {
   update(dt) {
     if (this.state !== "running") return;
     this.time += dt;
-    this.speed = Math.min(23, 11 + this.distance / 160);
+    this.speed = speedAt(this.distance);
     this.distance += this.speed * dt;
     this.x += (LANES[this.lane] - this.x) * (1 - Math.exp(-18 * dt));
     this.slide = Math.max(0, this.slide - dt);
@@ -131,18 +94,18 @@ export class RunnerModel {
       this.y = Math.max(0, this.y + this.vy * dt);
       if (this.y === 0) this.vy = 0;
     }
-    if (this.distance >= this.nextRow) {
-      const row = makeRow(this.distance, this.random, this.row++);
-      this.items.push(...row.items);
-      this.nextRow = this.distance + 18 + this.random() * 5;
-      // A trail of pickups rewards staying on the clear line.
-      this.items.push({
-        id: `${this.row}-trail`,
-        type: "bag",
-        lane: row.safe,
-        z: -94,
-        done: false,
-      });
+    if (this.spawning) {
+      for (const event of this.director.takeThrough(this.distance)) {
+        this.items.push({
+          id: event.id,
+          type: event.type,
+          lane: event.lane,
+          // New items are advanced below along with existing items.
+          z: PLAYER_Z + this.distance - event.distance - this.speed * dt,
+          done: false,
+        });
+      }
+      this.sequence = this.director.current(this.distance);
     }
     for (const item of this.items) {
       const before = item.z;
@@ -160,7 +123,12 @@ export class RunnerModel {
         item.done = true;
         if (item.type === "magnet") {
           this.magnet = 9;
-          this.onEvent({ type: "magnet", id: item.id, z: item.z, lane: item.lane });
+          this.onEvent({
+            type: "magnet",
+            id: item.id,
+            z: item.z,
+            lane: item.lane,
+          });
         } else {
           this.bags++;
           this.combo++;

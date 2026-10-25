@@ -41,7 +41,8 @@ The default **Cinematic** setting uses Three.js WebGL 2, physically based materi
 
 The simulation runs at 120 fixed steps per second independently of rendering. The model, controller, renderer, and audio are separate:
 
-- `src/game/model.js`: game state, seeded obstacle generation, collision rules, score, effects.
+- `src/game/model.js`: game state, sequence streaming, collision rules, score, effects.
+- `src/game/sequences.js`: seven authored obstacle patterns, seeded mirroring and shuffle rotation, learning order, speed-aware spacing, and recovery stretches.
 - `src/game/input.js`: semantic actions, currently keyboard plus touch-button input.
 - `src/game/route.js`: community sequence and route boundaries.
 - `src/game/cinematic-world.js`: renderer, scene lifecycle, effects, lighting, and object pools.
@@ -53,6 +54,12 @@ The simulation runs at 120 fixed steps per second independently of rendering. Th
 - `src/main.js`: accessible HTML interface, state transitions, settings, and local records.
 
 Use `?debug=1` to inspect FPS, draw calls, submitted triangles across all rendering passes, resident geometry count, active items, and game state. These counters measure the complete composer frame, not just its final fullscreen pass. They are absent from normal play.
+
+## Designed route sequences
+
+Runs begin with a steering pattern, followed by jump and slide rhythms. Later runs mix seven authored patterns, mirrored left/right, without immediate repeats. Each pattern returns to the centre lane and ends in a clear recovery stretch. Bags mark the intended line before and after obstacles; jump and slide challenges always have an adjacent open escape lane. Every third recovery offers a magnet and a fan of pickups.
+
+Obstacle spacing scales with speed to preserve at least 1.3 seconds between beats. Recovery gaps preserve at least 3.6 seconds between the last obstacle and the next pattern. Generation uses absolute route distance with a bounded 90-metre streaming window, so frame rate does not alter the route. The debug panel includes a seeded Sequence rehearsal; practice runs do not save records.
 
 ## Future camera controls
 

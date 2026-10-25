@@ -81,3 +81,11 @@ Replaced shallow apartment slabs with twelve-metre-deep volumes, garden pitched 
 Geometry audit: all six vista variants contain finite vertices and exact z boundaries at ±7 metres; adjacent terrain boundary heights match. Courtyard roof slopes face upward. All five main architectural kits have finite geometry and building extents of at least 15.95 metres from the lane centre.
 
 Reviewed courtyard and woodland ground continuity, recessed entries, coastal views, and community transitions in the browser. Production preview loaded with no console errors or warnings. Expanded Cinematic scenes remained GPU intensive: observed roughly 35–40 fps with the development view active, and 24–29 fps while both development and production views were rendering. These observations are not a device benchmark or a 60 fps guarantee. A dedicated performance pass remains useful.
+
+## Authored sequence follow-up
+
+Replaced independent random rows with seven authored patterns. The first three introduce lane changes, jumps, and slides; later patterns mix those skills. Seeded mirroring and a shuffle rotation vary the route without immediate repeats. Every pattern has a recovery stretch, every third recovery offers a magnet, and every jump/slide obstacle has an adjacent open escape lane.
+
+All 28 tests pass. New checks cover 60 deterministic seeds over 60 phrases each, unlock order, anti-repeat behavior, lane validity, pickup/hazard separation, minimum time between encounters, recovery gaps, streaming without duplicate events, and bounded pending queues. Fixed-step gameplay simulations clear 24 stitched patterns across four seeds using both the intended jump/slide route and escape lanes, with no invincibility or collisions, through the speed cap. Existing character, collection effect, scoring, pause, and long-run bounds tests remain passing.
+
+Production build passed. Reviewed the new field-guide copy, first sequence, bag-trail readability, keyboard steering, collision/game-over behavior, and unsaved sequence rehearsal in the browser. Production preview had no console errors or warnings. Automated clearance checks do not replace broader human playtesting of difficulty and feel.

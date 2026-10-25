@@ -294,7 +294,13 @@ function updateHUD() {
     : "NEXT NEIGHBORHOOD";
   if (reviewRun) {
     $("#route-name").textContent =
-      reviewKind === "run" ? "SCENERY REHEARSAL" : "MAGNET PRACTICE";
+      reviewKind === "run"
+        ? "SCENERY REHEARSAL"
+        : reviewKind === "sequence"
+          ? model.sequence?.phase === "breather"
+            ? "TAKE A BREATHER"
+            : (model.sequence?.name.toUpperCase() ?? "FIND YOUR LINE")
+          : "MAGNET PRACTICE";
     $("#route-remaining").textContent = "Practice scores are not saved";
     $("#route-progress").style.width =
       `${Math.min(100, (model.distance / reviewDistance) * 100)}%`;
@@ -498,7 +504,7 @@ function openDialog(type) {
   if (model.state === "running") model.command("pause");
   if (type === "how")
     $("#dialog-content").innerHTML =
-      `<span class="small-tag">BREEZEWAY RUSH · FIELD GUIDE</span><h2 id="dialog-title">Find your flow.</h2><p class="dialog-intro">You’re the valet. The breezeway is your route.<br>Make this your cleanest shift yet.</p><div class="guide-grid"><div>${icon("arrow", 28)}<h3>Pick your lane</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Move between three lanes.</p></div><div>${icon("jump", 28)}<h3>Clear the boxes</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Jump over cardboard boxes.</p></div><div>${icon("slide", 28)}<h3>Keep a low profile</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Slide under striped barriers.</p></div></div><div class="guide-details"><p>${icon("bag")} <span><b>Pick up tied trash bags.</b> Each bag earns 25 points. Every 8 consecutive bags raises your multiplier, up to 5×.</span></p><p>${icon("bolt")} <span><b>Grab the glowing magnet.</b> Pull in bags from every lane for 9 seconds.</span></p><p>${icon("heart")} <span><b>Watch out for bulk furniture.</b> Change lanes around tall furniture piles. You have 3 chances; a collision resets your streak.</span></p></div><p class="dialog-note">Pause with <kbd>Esc</kbd> or <kbd>P</kbd>. Your best shifts are saved on this device. No account needed.</p><div class="guide-actions"><button class="play-button" id="guide-done">GOT IT ${icon("arrow", 18)}</button><button class="secondary-button" id="guide-practice">Try the magnet</button></div>`;
+      `<span class="small-tag">BREEZEWAY RUSH · FIELD GUIDE</span><h2 id="dialog-title">Find your flow.</h2><p class="dialog-intro">You’re the valet. The breezeway is your route.<br>Make this your cleanest shift yet.</p><div class="guide-grid"><div>${icon("arrow", 28)}<h3>Pick your lane</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Move between three lanes.</p></div><div>${icon("jump", 28)}<h3>Clear the boxes</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Jump over cardboard boxes.</p></div><div>${icon("slide", 28)}<h3>Keep a low profile</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Slide under striped barriers.</p></div></div><div class="guide-details"><p>${icon("bag")} <span><b>Pick up tied trash bags.</b> Each bag earns 25 points. Every 8 consecutive bags raises your multiplier, up to 5×.</span></p><p>${icon("bolt")} <span><b>Grab the glowing magnet.</b> Pull in bags from every lane for 9 seconds.</span></p><p>${icon("heart")} <span><b>Follow the rhythm.</b> Bag trails guide you through short obstacle sequences, with clear stretches between them. Jump or slide to stay on the bag trail, or take an open lane.</span></p><p>${icon("heart")} <span><b>Watch out for bulk furniture.</b> Change lanes around tall furniture piles. You have 3 chances; a collision resets your streak.</span></p></div><p class="dialog-note">Pause with <kbd>Esc</kbd> or <kbd>P</kbd>. Your best shifts are saved on this device. No account needed.</p><div class="guide-actions"><button class="play-button" id="guide-done">GOT IT ${icon("arrow", 18)}</button><button class="secondary-button" id="guide-practice">Try the magnet</button></div>`;
   if (type === "credits")
     $("#dialog-content").innerHTML =
       `<span class="small-tag">THE PEOPLE BEHIND THE PLAY</span><h2 id="dialog-title">Game credits.</h2><div class="credits-content"><h3>Our valet</h3><p>Based on <a href="https://studio.blender.org/characters/snow/v4/" target="_blank" rel="noopener">Snow v4</a>. Snow Rig (CC) Blender Foundation | <a href="https://studio.blender.org" target="_blank" rel="noopener">studio.blender.org</a>.</p><p>Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>. Adapted for Ally Waste with safety workwear, branding, game animation, materials, and web optimization. Blender Foundation does not endorse this game.</p><h3>World &amp; sound</h3><p>Original community scenery, trash bags, gameplay effects, and synthesized arcade audio. Selected environment textures and daylight lighting from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p><h3>Type &amp; technology</h3><p>Geist and Geist Pixel by Vercel. Built with Three.js and Meshoptimizer. <a href="/SNOW-LICENSE.txt" target="_blank" rel="noopener">Character attribution and license</a>.</p></div>`;
@@ -582,10 +588,10 @@ function rehearseShift(kind) {
   reviewRun = true;
   reviewKind = kind;
   reviewDistance =
-    kind === "run" ? COMMUNITY_DISTANCE * COMMUNITIES.length + 40 : 115;
+    kind !== "magnet" ? COMMUNITY_DISTANCE * COMMUNITIES.length + 40 : 115;
   saved = true;
   accumulator = 0;
-  model.nextRow = Infinity;
+  model.spawning = kind === "sequence";
   model.items = [];
   if (kind === "magnet") {
     model.items.push({
@@ -618,7 +624,9 @@ function rehearseShift(kind) {
   toast(
     kind === "magnet"
       ? "PRACTICE SHIFT · FOLLOW THE PULL"
-      : "ANIMATION REHEARSAL",
+      : kind === "sequence"
+        ? "FOLLOW THE BAGS · READ THE RHYTHM"
+        : "ANIMATION REHEARSAL",
   );
 }
 const review = debug
@@ -666,7 +674,7 @@ function frame(now) {
       sampleTime += elapsed;
       sampleFrames++;
       if (sampleTime >= 1) {
-        meter.textContent = `${Math.round(sampleFrames / sampleTime)} fps · ${world.renderer.info.render.calls} draws · ${format(world.renderer.info.render.triangles)} triangles · ${world.renderer.info.memory.geometries} geometries · ${model.items.length} items · ${world.effects.flights.length} in flight · ${model.state}`;
+        meter.textContent = `${Math.round(sampleFrames / sampleTime)} fps · ${world.renderer.info.render.calls} draws · ${format(world.renderer.info.render.triangles)} triangles · ${world.renderer.info.memory.geometries} geometries · ${model.items.length} items · ${world.effects.flights.length} in flight · ${model.state}${model.sequence ? ` · ${model.sequence.name} / ${model.sequence.phase}` : ""}`;
         sampleTime = 0;
         sampleFrames = 0;
       }

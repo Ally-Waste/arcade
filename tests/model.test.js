@@ -1,12 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  RunnerModel,
-  makeRow,
-  seededRandom,
-  STEP,
-  PLAYER_Z,
-} from "../src/game/model.js";
+import { RunnerModel, STEP, PLAYER_Z } from "../src/game/model.js";
 
 const tick = (model, seconds) => {
   for (let i = 0; i < Math.round(seconds / STEP); i++) model.update(STEP);
@@ -15,32 +9,13 @@ const fresh = () => {
   const m = new RunnerModel();
   m.start(42);
   m.items = [];
-  m.nextRow = Infinity;
+  m.spawning = false;
   return m;
 };
 const obstacle = (m, type = "box", lane = 1, z = PLAYER_Z - 0.05) => {
   m.items.push({ id: "test", type, lane, z, done: false });
 };
 
-test("thousands of generated rows always have a clear path and collectible on it", () => {
-  const r = seededRandom(83);
-  for (let i = 0; i < 20000; i++) {
-    const row = makeRow(i, r, i);
-    assert.ok(
-      !row.items.some(
-        (item) =>
-          !["bag", "magnet"].includes(item.type) && item.lane === row.safe,
-      ),
-    );
-    assert.ok(row.items.every((item) => item.lane >= 0 && item.lane <= 2));
-  }
-});
-test("same seed gives repeatable routes", () => {
-  const a = seededRandom(42),
-    b = seededRandom(42);
-  for (let i = 0; i < 100; i++)
-    assert.deepEqual(makeRow(i * 20, a, i), makeRow(i * 20, b, i));
-});
 test("lane changes are bounded and converge quickly", () => {
   const m = fresh();
   for (let i = 0; i < 10; i++) m.command("left");

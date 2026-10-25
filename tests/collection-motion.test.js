@@ -32,7 +32,7 @@ test("pickup events retain identity and position so pooled meshes can finish the
   const events = [],
     m = new RunnerModel((e) => events.push(e));
   m.start(42);
-  m.nextRow = Infinity;
+  m.spawning = false;
   m.magnet = 1;
   m.items = [{ id: "off-lane-bag", type: "bag", lane: 0, z: -4, done: false }];
   m.update(STEP);

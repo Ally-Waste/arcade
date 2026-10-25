@@ -5,11 +5,11 @@ export function mountReviewControls({ rehearse, command, home }) {
   const panel = document.createElement("aside");
   panel.className = "review-controls";
   panel.setAttribute("aria-label", "Animation review");
-  panel.innerHTML = `<span>ANIMATION REVIEW</span><button data-action="magnet">Magnet rehearsal</button><button data-action="run">Run rehearsal</button><button data-action="jump">Jump</button><button data-action="slide">Slide</button><button data-action="slow" aria-pressed="false">Slow motion</button><button data-action="freeze" aria-pressed="false">Freeze frame</button><button data-action="step">Step frame</button><button data-action="home">Title screen</button>`;
+  panel.innerHTML = `<span>ANIMATION REVIEW</span><button data-action="magnet">Magnet rehearsal</button><button data-action="run">Run rehearsal</button><button data-action="sequence">Sequence rehearsal</button><button data-action="jump">Jump</button><button data-action="slide">Slide</button><button data-action="slow" aria-pressed="false">Slow motion</button><button data-action="freeze" aria-pressed="false">Freeze frame</button><button data-action="step">Step frame</button><button data-action="home">Title screen</button>`;
   panel.addEventListener("click", (event) => {
     const action = event.target.dataset.action;
     if (!action) return;
-    if (action === "magnet" || action === "run") {
+    if (action === "magnet" || action === "run" || action === "sequence") {
       state.frozen = false;
       state.step = 0;
       rehearse(action);
