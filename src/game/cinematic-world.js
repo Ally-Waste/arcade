@@ -33,7 +33,7 @@ import {
 import { LANES, PLAYER_Z } from "./model.js";
 import { routeTheme, COMMUNITY_DISTANCE } from "./route.js";
 
-const CHUNKS = 9,
+const CHUNKS = 11,
   LENGTH = 14;
 function makeItem(type) {
   const g = new THREE.Group();
@@ -314,6 +314,15 @@ export class GameWorld {
       hill.scale.set(19, 14 + (i % 4) * 3, 11);
       backdrop.add(hill);
     }
+    // A continuous substrate prevents exposed strip edges at community joins.
+    const terrain = new THREE.Mesh(
+      new THREE.PlaneGeometry(420, 340),
+      mat("#7e896b", 1),
+    );
+    terrain.rotation.x = -Math.PI / 2;
+    terrain.position.set(0, -0.62, -65);
+    terrain.receiveShadow = true;
+    backdrop.add(terrain);
     this.scene.add(backdrop);
     this.templates = [];
     this.sectionBatches = [];
@@ -555,7 +564,12 @@ export class GameWorld {
       }
     };
     for (let theme = 0; theme < COMMUNITIES.length; theme++) {
-      const sections = this.sections.filter((s) => s.theme === theme);
+      // Keep the coverage pool longer than the fog range, but don't submit
+      // strips wholly behind the camera or entirely swallowed by far fog.
+      const sections = this.sections.filter(
+        (s) =>
+          s.theme === theme && s.z - LENGTH / 2 < 13 && s.z + LENGTH / 2 > -112,
+      );
       sync(this.sectionBatches[theme], sections);
       // Landmarks are spaced out; quieter garden stretches and alternating
       // woodland planting keep the repeating architecture from dominating.

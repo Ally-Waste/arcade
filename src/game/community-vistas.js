@@ -343,8 +343,184 @@ function vistaPalm(g, x, z, height = 6.6) {
   }
 }
 
+// Terrain continues beyond the camera's visible range. Height is independent
+// of variant and periodic at strip edges, so adjacent sections cannot crack.
+const VISTA_REACH = 180;
+function landHeight(kind, x, z = 0) {
+  const start = kind === "forest" ? 35 : 58;
+  const t = Math.max(
+    0,
+    Math.min(1, (x - start) / (kind === "forest" ? 75 : 85)),
+  );
+  const ease = t * t * (3 - 2 * t);
+  const ridge =
+    kind === "forest"
+      ? 4.5 + 3.5 * Math.sin((x - 34) * 0.034) + 1.25 * Math.sin(x * 0.087)
+      : 1.8 + 0.9 * Math.sin(x * 0.043);
+  const ripple = Math.sin(((z + 7) * Math.PI) / 14) ** 2;
+  return -0.175 + ease * (ridge + ripple * (kind === "forest" ? 0.65 : 0.22));
+}
+function landscapeGround(g, kind) {
+  const positions = [],
+    uv = [],
+    indices = [],
+    columns = 44,
+    rows = 6;
+  for (let j = 0; j <= rows; j++)
+    for (let i = 0; i <= columns; i++) {
+      const x = 4 + ((VISTA_REACH - 4) * i) / columns,
+        z = -7 + (14 * j) / rows;
+      positions.push(x, landHeight(kind, x, z), z);
+      uv.push(x / 8, z / 8);
+    }
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < columns; i++) {
+      const a = j * (columns + 1) + i,
+        b = a + columns + 1;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const ground = new THREE.Mesh(
+    geo,
+    mat(kind === "forest" ? "#657a50" : "#879b65", 0.99),
+  );
+  ground.name = `Continuous_${kind}_terrain`;
+  g.add(ground);
+}
+function distantTree(g, kind, x, z, height, seed = 0) {
+  // Distance detail uses the same smooth canopy language with no tiny leaves.
+  // Separate trunks and overlapping irregular crowns provide parallax cheaply.
+  const base = landHeight(kind, x, z);
+  const trunk = cylinder(
+    g,
+    bark,
+    x,
+    base + height * 0.35,
+    z,
+    0.07,
+    0.22,
+    height * 0.7,
+    8,
+  );
+  trunk.rotation.z = 0.025 * Math.sin(seed);
+  const farFoliage = [mat("#526b4d", 0.94), mat("#667d59", 0.94)];
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.399 + seed,
+      radius = height * (0.085 + i * 0.015);
+    const cx = x + Math.cos(a) * radius,
+      cz = z + Math.sin(a) * radius;
+    const cy = base + height * (0.65 + i * 0.09);
+    const crown = new THREE.Mesh(broadCrown, farFoliage[i % 2]);
+    crown.position.set(cx, cy, cz);
+    crown.scale.set(height * 0.17, height * 0.18, height * 0.14);
+    crown.rotation.y = a;
+    g.add(crown);
+    const direction = new THREE.Vector3(cx - x, height * 0.23, cz - z);
+    const branch = cylinder(
+      g,
+      bark,
+      (x + cx) / 2,
+      cy - height * 0.115,
+      (z + cz) / 2,
+      0.035,
+      0.08,
+      direction.length(),
+      6,
+    );
+    branch.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      direction.normalize(),
+    );
+  }
+}
+function courtyardWing(g, variant) {
+  // A three-storey, twelve-metre-deep apartment volume beyond the garden.
+  // Setbacks expose end walls and roofs instead of presenting another flat set.
+  const front = variant ? 39 : 34,
+    depth = 12,
+    length = 13.8;
+  const centre = front + depth / 2;
+  const wall = mat("#d9c7a9", 0.89),
+    trim = stoneLight;
+  const glass = physical("courtyard-wing-windows", {
+    color: "#72908e",
+    roughness: 0.32,
+    metalness: 0.18,
+    clearcoat: 0.7,
+  });
+  box(g, wall, centre, 4.1, 0, depth, 8.55, length, 0);
+  box(g, mat("#b3a48c", 0.92), centre, 0.12, 0, depth + 0.15, 0.6, length, 0);
+  for (const y of [2.8, 5.6, 8.4])
+    box(g, trim, centre, y, 0, depth + 0.3, 0.16, length, 0);
+  for (const y of [1.55, 4.35, 7.15])
+    for (const z of [-4.5, 0, 4.5]) {
+      box(g, trim, front - 0.08, y, z, 0.2, 1.85, 2.15, 0);
+      box(g, glass, front - 0.195, y, z, 0.035, 1.59, 1.89, 0);
+      box(g, trim, front - 0.23, y, z, 0.045, 1.61, 0.055, 0);
+      box(g, trim, front - 0.23, y, z, 0.045, 0.055, 1.89, 0);
+      box(g, trim, front - 0.23, y - 0.98, z, 0.3, 0.12, 2.32, 0);
+    }
+  // Visible return walls receive windows too; the first units are not a facade.
+  for (const side of [-1, 1])
+    for (const y of [1.55, 4.35, 7.15])
+      for (const x of [front + 2, front + 7.8]) {
+        box(g, trim, x, y, side * 6.925, 1.8, 1.85, 0.1, 0);
+        box(g, glass, x, y, side * 6.985, 1.55, 1.59, 0.02, 0);
+      }
+  // The ridge roof has real depth and two sloping planes, including end caps.
+  const points = [
+    front - 0.35,
+    8.52,
+    -7,
+    centre,
+    10.05,
+    -7,
+    front + depth + 0.35,
+    8.52,
+    -7,
+    front - 0.35,
+    8.52,
+    7,
+    centre,
+    10.05,
+    7,
+    front + depth + 0.35,
+    8.52,
+    7,
+  ];
+  const roof = new THREE.BufferGeometry();
+  roof.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+  roof.setIndex([
+    0, 1, 3, 1, 4, 3, 1, 2, 4, 2, 5, 4, 0, 2, 1, 3, 4, 5, 0, 3, 2, 2, 3, 5,
+  ]);
+  for (let i = 0; i < roof.index.count; i += 3) {
+    const second = roof.index.getX(i + 1);
+    roof.index.setX(i + 1, roof.index.getX(i + 2));
+    roof.index.setX(i + 2, second);
+  }
+  const flatRoof = roof.toNonIndexed();
+  roof.dispose();
+  flatRoof.computeVertexNormals();
+  g.add(new THREE.Mesh(flatRoof, mat("#a07e62", 0.85)));
+  box(g, stone, centre, 10.1, 0, 0.22, 0.14, 14, 0);
+  // Rear walks and another layer of planting anchor the building in real ground.
+  box(g, stone, front + depth + 1.2, -0.1, 0, 1.8, 0.12, 14, 0);
+}
+
 function courtyard(g, variant = 0) {
-  box(g, mat("#879b65", 0.98), 16, -0.35, 0, 24, 0.35, 14, 0);
+  landscapeGround(g, "courtyard");
+  courtyardWing(g, variant);
+  for (const [x, z, h] of [
+    [61, -2.5, 6.7],
+    [82, 2.2, 7.5],
+    [112, -1.6, 8.2],
+    [145, 2.0, 9.1],
+  ])
+    distantTree(g, "courtyard", x, variant ? -z : z, h, Math.round(x));
   box(g, stone, 6.05, -0.13, 0, 4.1, 0.13, 14, 0);
   box(g, stoneLight, 9.4, -0.11, 0, 3.2, 0.12, 14, 0);
   // Garden path stone joints, edged lawn beds and clipped flowering shrubs.
@@ -589,7 +765,17 @@ function coast(g, variant = 0) {
   grassTuft(g, 18.8, 5.7, 0.9);
   rock(g, 18.8, -3.9, 0.75, -0.26);
   // Ocean extends to the horizon, and meets at z ±7 without visible joins.
-  box(g, oceanMaterial(), 60, -0.33, 0, 80, 0.025, 14, 0);
+  box(
+    g,
+    oceanMaterial(),
+    (20 + VISTA_REACH) / 2,
+    -0.33,
+    0,
+    VISTA_REACH - 20,
+    0.025,
+    14,
+    0,
+  );
   // Shore foam follows an irregular ribbon rather than a ruler-straight stripe.
   const pts = [],
     uv = [],
@@ -622,7 +808,28 @@ function coast(g, variant = 0) {
   g.add(new THREE.Mesh(foamGeo, mat("#d7e6d8", 0.62)));
 }
 function forest(g, variant = 0) {
-  box(g, mat("#657a50", 0.99), 20, -0.35, 0, 32, 0.35, 14, 0);
+  landscapeGround(g, "forest");
+  // Woodland rises behind the detailed foreground, with successive layers of
+  // less expensive tree crowns rather than a hard termination at the last fir.
+  for (const [x, z, h] of [
+    [43, -2.6, 10.5],
+    [52, 2.7, 11.8],
+    [65, -1.9, 12.5],
+    [79, 2.2, 13.4],
+    [94, -2.1, 12.1],
+    [112, 2.4, 14.0],
+    [133, -1.5, 13.3],
+    [158, 2.0, 14.8],
+  ]) {
+    distantTree(
+      g,
+      "forest",
+      x,
+      variant ? -z : z,
+      h,
+      Math.round(x) + (variant ? 5 : 0),
+    );
+  }
   box(g, soil, 5.05, -0.16, 0, 2.1, 0.06, 14, 0);
   // Clear foreground undergrowth, a meandering gravel path, then layered trees.
   box(g, mat("#b5b39a", 0.97), 7.1, -0.16, 0, 1.8, 0.055, 14, 0);

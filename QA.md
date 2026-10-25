@@ -72,3 +72,12 @@ Reviewed the new courtyard, coastal pool/beach and woodland views in desktop Chr
 Self-review replaced overly faceted trees and thin palm fronds with fuller shaped foliage, removed repetitive pool endcaps, and spaced courtyard fountains/pergolas with quieter garden stretches. The debug review panel was raised so it no longer covers the expanded-view exit control, and run rehearsal now crosses community boundaries without saving practice scores.
 
 The revised trousers were reviewed from front/back in the runtime viewer and during running. The fly/seat have more fabric ease and a slightly lower crotch saddle; no visible tears or exposed skin were seen during the reviewed poses. The actual compressed skin retains its previously measured floor, slide and gait-direction bounds. All 25 tests pass and the production build succeeds. A fresh production browser load reports no warnings or errors; transient development reloads during unfinished foliage edits are excluded from this final-build result. Other browsers and physical devices were not newly tested.
+
+
+## Landscape depth and apartment volume follow-up
+
+Replaced shallow apartment slabs with twelve-metre-deep volumes, garden pitched roofs, roof edges and side-wall windows. Garden and modern entrances now sit inside actual wall openings. Courtyard views include substantial apartment wings beyond the planting; forest views include rolling terrain and distant canopy layers. All three open landscapes extend to 180 metres, backed by continuous world ground. Eleven route sections cover the far fog boundary; wholly hidden strips are excluded from rendering.
+
+Geometry audit: all six vista variants contain finite vertices and exact z boundaries at ±7 metres; adjacent terrain boundary heights match. Courtyard roof slopes face upward. All five main architectural kits have finite geometry and building extents of at least 15.95 metres from the lane centre.
+
+Reviewed courtyard and woodland ground continuity, recessed entries, coastal views, and community transitions in the browser. Production preview loaded with no console errors or warnings. Expanded Cinematic scenes remained GPU intensive: observed roughly 35–40 fps with the development view active, and 24–29 fps while both development and production views were rendering. These observations are not a device benchmark or a 60 fps guarantee. A dedicated performance pass remains useful.

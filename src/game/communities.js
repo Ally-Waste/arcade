@@ -14,8 +14,6 @@ import {
   surface,
   plant,
   leafMesh,
-  palm,
-  tree,
 } from "./world-kit.js";
 
 import { addVista } from "./community-vistas.js";
@@ -57,7 +55,8 @@ function lantern(parent, x, y, z, modern = false) {
   }
 }
 function doorway(parent, side, z, style = "garden", number = "101") {
-  const face = localFace(parent, side, 3.93, z);
+  const recessed = style === "garden" || style === "modern";
+  const face = localFace(parent, side, recessed ? 4.52 : 3.93, z);
   const modern = style === "modern" || style === "interior";
   const urban = style === "loft";
   const frame = modern
@@ -365,17 +364,133 @@ function flowerBox(parent, side, x, y, z) {
     }
   }
 }
+// A 12 m apartment depth gives each seven-metre entry bay a plausible
+// dwelling footprint. Ground-floor portals are real openings in the wall.
+function apartmentShell(g, side, material, height, doors = null) {
+  const inner = 3.95,
+    outer = 15.95,
+    recess = 0.8;
+  if (doors) {
+    box(
+      g,
+      material,
+      side * ((inner + recess + outer) / 2),
+      height / 2,
+      0,
+      outer - inner - recess,
+      height,
+      14,
+      0,
+    );
+    box(
+      g,
+      material,
+      side * (inner + recess / 2),
+      (height + 2.95) / 2,
+      0,
+      recess,
+      height - 2.95,
+      14,
+      0,
+    );
+    let start = -7;
+    for (const z of [...doors, 8.05]) {
+      const end = Math.min(7, z - 1.05);
+      if (end > start) {
+        box(
+          g,
+          material,
+          side * (inner + recess / 2),
+          1.475,
+          (start + end) / 2,
+          recess,
+          2.95,
+          end - start,
+          0,
+        );
+        box(
+          g,
+          white,
+          side * 3.96,
+          0.19,
+          (start + end) / 2,
+          0.2,
+          0.38,
+          end - start,
+          0.015,
+        );
+      }
+      start = z + 1.05;
+    }
+    for (const z of doors)
+      box(g, plaster("#b7ac94"), side * 4.32, 0.025, z, 0.86, 0.05, 2.1, 0.01);
+  } else {
+    box(g, material, side * 9.95, height / 2, 0, 12, height, 14, 0);
+  }
+  // End elevations become visible as the route enters another community.
+  // They include side windows and sill depth instead of blank cut-off slabs.
+  for (const end of [-1, 1]) {
+    const elevation = new THREE.Group();
+    elevation.position.z = end * 6.99;
+    if (end < 0) elevation.rotation.y = Math.PI;
+    g.add(elevation);
+    for (const x of [7.1, 12.35]) {
+      for (let y = 1.65; y < height - 0.8; y += 3.4) {
+        const frame = new THREE.Group();
+        frame.position.set(side * end * x, y, 0);
+        elevation.add(frame);
+        box(frame, white, 0, 0, 0.025, 2.05, 1.9, 0.14, 0.02);
+        box(frame, glass, 0, 0, 0.11, 1.83, 1.68, 0.04, 0.008);
+        box(frame, white, 0, 0, 0.15, 0.065, 1.72, 0.06, 0.008);
+        box(frame, white, 0, -1, 0.16, 2.2, 0.12, 0.33, 0.02);
+      }
+    }
+  }
+}
+function pitchedRoof(g, side, wall, roof) {
+  const cross = new THREE.Shape();
+  cross.moveTo(side * 3.62, 7.6);
+  cross.lineTo(side * 9.95, 9.25);
+  cross.lineTo(side * 16.28, 7.6);
+  cross.closePath();
+  const attic = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(cross, {
+      depth: 14,
+      bevelEnabled: false,
+      steps: 1,
+    }),
+    wall,
+  );
+  attic.position.z = -7;
+  g.add(attic);
+  const half = 6.33,
+    rise = 1.65;
+  for (const slope of [-1, 1]) {
+    const panel = box(
+      g,
+      roof,
+      side * (9.95 + (slope * half) / 2),
+      8.44,
+      0,
+      Math.hypot(half, rise),
+      0.15,
+      14,
+      0.015,
+    );
+    panel.rotation.z = -side * slope * Math.atan2(rise, half);
+  }
+  box(g, roof, side * 9.95, 9.3, 0, 0.25, 0.18, 14, 0.04);
+}
 function garden(g, variant, sides = [-1], name = "PALM TERRACE") {
   const stucco = plaster(
       name === "THE OASIS" ? "#e7e3d4" : variant ? "#dfb898" : "#e7ccb0",
     ),
     clay = mat("#b57857", 0.82);
   for (const side of sides) {
-    box(g, stucco, side * 5.35, 3.8, 0, 2.8, 7.6, 14, 0.06);
-    box(g, white, side * 3.97, 0.19, 0, 0.23, 0.38, 14, 0.025);
+    apartmentShell(g, side, stucco, 7.6, [-4.2, 2.8]);
     box(g, plaster("#f4debb"), side * 3.91, 3.35, 0, 0.4, 0.2, 14, 0.025);
     box(g, white, side * 3.82, 4.05, 0, 0.65, 0.2, 14, 0.035);
-    box(g, clay, side * 5.3, 7.68, 0, 3.2, 0.2, 14, 0.035);
+    pitchedRoof(g, side, stucco, clay);
     for (let z = -6.8; z < 7; z += 0.28) {
       const tile = cylinder(
         g,
@@ -401,8 +516,7 @@ function garden(g, variant, sides = [-1], name = "PALM TERRACE") {
       box(g, plaster("#d0b694"), side * 3.7, 0.3, z, 0.52, 0.6, 0.52, 0.04);
       box(g, white, side * 3.7, 3.85, z, 0.55, 0.16, 0.55, 0.03);
     }
-    palm(g, side * 9, 1, 7);
-    tree(g, side * 8, -4, 4.5);
+
     // Ribbed terracotta planters and small community details.
     plant(g, side * 3.1, -0.8, 1.05, true);
     const face = localFace(g, side, 3.9, -0.2);
@@ -449,7 +563,8 @@ function garden(g, variant, sides = [-1], name = "PALM TERRACE") {
 }
 function lofts(g, variant) {
   for (const side of [-1, 1]) {
-    box(g, brick(), side * 5.4, 5, 0, 3, 10, 14, 0.02);
+    apartmentShell(g, side, brick(), 10);
+    box(g, mat("#767b70", 0.9), side * 9.95, 10.07, 0, 12.35, 0.2, 14, 0.02);
     box(g, mat("#8f9186", 0.8), side * 3.87, 0.3, 0, 0.2, 0.6, 14, 0.02);
     for (const y of [3.4, 6.8, 9.95])
       box(g, mat("#b6b3a4", 0.76), side * 3.87, y, 0, 0.35, 0.23, 14, 0.035);
@@ -550,7 +665,7 @@ function interior(g, variant) {
   const wall = plaster(variant ? "#ddd4bf" : "#d6d0bf"),
     oak = surface("oak_wood_planks", "#ae9470", 1, 0.12);
   for (const side of [-1, 1]) {
-    box(g, wall, side * 5.3, 2.75, 0, 2.7, 5.5, 14, 0.035);
+    apartmentShell(g, side, wall, 5.5);
     box(g, oak, side * 3.92, 0.66, 0, 0.13, 1.32, 14, 0.02);
     box(g, mat("#8a7555", 0.5), side * 3.82, 1.36, 0, 0.12, 0.09, 14, 0.012);
     box(g, mat("#72644f", 0.5), side * 3.84, 0.14, 0, 0.15, 0.28, 14, 0.015);
@@ -621,7 +736,9 @@ function modern(g, variant) {
   const oak = surface("oak_wood_planks", "#b29b78", 1, 0.12),
     concrete = plaster("#c9cfc5");
   for (const side of [1]) {
-    box(g, concrete, side * 5.5, 5, 0, 3.2, 10, 14, 0.06);
+    apartmentShell(g, side, concrete, 10, [-4.3, 2.8]);
+    box(g, concrete, side * 9.95, 10.12, 0, 12.4, 0.24, 14, 0.025);
+    box(g, white, side * 15.95, 10.38, 0, 0.2, 0.6, 14, 0.02);
     for (const y of [3.4, 6.8, 10]) {
       box(g, plaster("#eceadf"), side * 3.6, y, 0, 1, 0.22, 14, 0.035);
       railing(g, side, 3.22, 0, 14, y + 0.08);
@@ -637,7 +754,6 @@ function modern(g, variant) {
       box(g, oak, side * 3.84, 5.1, z, 0.18, 9.5, 0.085, 0.015);
     box(g, metal, side * 3.8, 2.99, 0, 0.4, 0.14, 14, 0.025);
     box(g, glow("#ffdfae", 2), side * 3.58, 2.91, 0, 0.045, 0.025, 14, 0.006);
-    tree(g, side * 8, 0, 6);
     plant(g, side * 3.1, 5.4, 1.2);
     const face = localFace(g, side, 3.66, -0.1);
     textSign(face, "CEDAR & GLASS", 0, 2.1, 0.1, 1.4, 0.26, {

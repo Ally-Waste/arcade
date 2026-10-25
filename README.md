@@ -37,7 +37,7 @@ These are fictional game environments, not named Ally customers.
 
 ## Rendering and gameplay
 
-The default **Cinematic** setting uses Three.js WebGL 2, physically based materials, a floating-point multipass renderer, multisample antialiasing, HDR image-based lighting, GTAO contact shadows, bloom, 4096px directional shadows, and preview-only depth of field. Balanced and Performance settings are available, but high-end visuals set the default. Scene architecture is material-batched and instanced, and scenery, obstacles, and particles have bounded lifetimes.
+The default **Cinematic** setting uses Three.js WebGL 2, physically based materials, a floating-point multipass renderer, multisample antialiasing, HDR image-based lighting, GTAO contact shadows, bloom, 4096px directional shadows, and preview-only depth of field. Balanced and Performance settings are available, but high-end visuals set the default. Scene architecture is material-batched and instanced, and scenery, obstacles, and particles have bounded lifetimes. Apartments have 12-metre-deep volumes with finished end elevations; the garden and modern entries have recessed portals. Courtyard and woodland ground, and coastal water, extend 180 metres laterally. An eleven-section coverage pool extends beyond the fog, with fully hidden strips omitted from rendering.
 
 The simulation runs at 120 fixed steps per second independently of rendering. The model, controller, renderer, and audio are separate:
 
