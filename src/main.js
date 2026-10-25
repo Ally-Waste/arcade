@@ -293,10 +293,11 @@ function updateHUD() {
     ? "FIELD GUIDE"
     : "NEXT NEIGHBORHOOD";
   if (reviewRun) {
-    $("#route-name").textContent = "MAGNET PRACTICE";
+    $("#route-name").textContent =
+      reviewKind === "run" ? "SCENERY REHEARSAL" : "MAGNET PRACTICE";
     $("#route-remaining").textContent = "Practice scores are not saved";
     $("#route-progress").style.width =
-      `${Math.min(100, (model.distance / 115) * 100)}%`;
+      `${Math.min(100, (model.distance / reviewDistance) * 100)}%`;
   }
   const zone = world?.currentTheme(model) ?? 0;
   if (zone !== lastZone) {
@@ -317,7 +318,9 @@ function hideCenter() {
   $("#center-overlay").hidden = true;
   $("#center-overlay").innerHTML = "";
 }
-let reviewRun = false;
+let reviewRun = false,
+  reviewDistance = 115,
+  reviewKind = "magnet";
 function beginRun() {
   reviewRun = false;
   if (!world || model.state === "countdown" || $("#play-button").disabled)
@@ -577,6 +580,9 @@ function rehearseShift(kind) {
   world.reset();
   model.start(420);
   reviewRun = true;
+  reviewKind = kind;
+  reviewDistance =
+    kind === "run" ? COMMUNITY_DISTANCE * COMMUNITIES.length + 40 : 115;
   saved = true;
   accumulator = 0;
   model.nextRow = Infinity;
@@ -636,7 +642,11 @@ function frame(now) {
       model.update(STEP);
       accumulator -= STEP;
     }
-    if (reviewRun && model.state === "running" && model.distance > 115) {
+    if (
+      reviewRun &&
+      model.state === "running" &&
+      model.distance > reviewDistance
+    ) {
       model.state = "over";
       finishRun();
     }

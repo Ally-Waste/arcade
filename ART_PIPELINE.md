@@ -48,3 +48,12 @@ For development review, open `/tools/character-review.html` on the Vite server. 
 - [Meshopt compression](https://gltf-transform.dev/classes/extensions.meshoptcompression.html)
 
 The run clip uses a backward ground-contact sweep and a bent-knee forward recovery. An independent Three.js audit measures each ankle’s near-ground travel and rejects reversed contact timing, in addition to checking deformed mesh bounds. Runtime cadence increases from about 2.9 to 3.8 steps per second as the course accelerates.
+
+
+## Open-sided community scenery
+
+Palm Terrace keeps apartments on the left with a guarded courtyard outlook on the right. The Oasis combines left-side apartments with a pool, beach and ocean on the right. Cedar & Glass places the building on the right and woodland on the left. Foundry Lofts and Parkline remain enclosed, with staggered opposing door/window bays.
+
+Architecture and landscape strips are batched separately. Nine 14 m route sections remain the fixed pool; two scenery variants share those slots. Courtyard landmarks appear once every four sections, separated by quieter planting, while woodland layouts alternate. Continuous pool, beach and ocean edges meet at strip boundaries. All scenery remains outside the lanes. Broadleaf trees use smooth irregular crowns with individual shaped leaves; firs use drooping branch sprays, and palms use overlapping leaflets. The ocean uses a shared animated ripple/colour shader and the pool/fountain retain the existing water material.
+
+The trouser rise was also refined with a modest lowered saddle, front/seat fabric ease, and pelvis-supported deformation through the stride. This preserves the approved straight legs and correct run direction. Runtime model size is 5,252,392 bytes; topology and animation contracts are unchanged.

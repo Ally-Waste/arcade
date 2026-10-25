@@ -12,7 +12,11 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 import { createCharacter } from "./character.js";
-import { createCommunity, COMMUNITIES } from "./communities.js";
+import {
+  createCommunity,
+  createCommunityVista,
+  COMMUNITIES,
+} from "./communities.js";
 import {
   box,
   ellipsoid,
@@ -313,22 +317,17 @@ export class GameWorld {
     this.scene.add(backdrop);
     this.templates = [];
     this.sectionBatches = [];
+    this.vistaBatches = [];
     for (let theme = 0; theme < COMMUNITIES.length; theme++) {
-      const group = createCommunity(theme, theme % 2);
+      const group = createCommunity(theme, theme % 2, { scenery: false });
       this.templates.push(group);
-      this.sectionBatches.push(
-        group.children.map((part) => {
-          const mesh = new THREE.InstancedMesh(
-            part.geometry,
-            part.material,
-            CHUNKS,
-          );
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
-          mesh.frustumCulled = false;
-          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-          this.scene.add(mesh);
-          return mesh;
+      this.sectionBatches.push(this.makeSectionBatches(group));
+      this.vistaBatches.push(
+        [0, 1].map((variant) => {
+          const vista = createCommunityVista(theme, variant);
+          if (!vista) return [];
+          this.templates.push(vista);
+          return this.makeSectionBatches(vista);
         }),
       );
     }
@@ -521,17 +520,31 @@ export class GameWorld {
     }
     this.resize();
   }
+  makeSectionBatches(group) {
+    return group.children.map((part) => {
+      const mesh = new THREE.InstancedMesh(
+        part.geometry,
+        part.material,
+        CHUNKS,
+      );
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.scene.add(mesh);
+      return mesh;
+    });
+  }
   resetSections() {
     this.sections = Array.from({ length: CHUNKS }, (_, i) => ({
       z: 21 - i * LENGTH,
       theme: this.startTheme,
+      serial: i,
     }));
     this.syncSections();
   }
   syncSections() {
-    for (let theme = 0; theme < COMMUNITIES.length; theme++) {
-      const sections = this.sections.filter((s) => s.theme === theme);
-      for (const mesh of this.sectionBatches[theme]) {
+    const sync = (meshes, sections) => {
+      for (const mesh of meshes) {
         mesh.visible = sections.length > 0;
         mesh.count = sections.length;
         for (let i = 0; i < sections.length; i++) {
@@ -539,6 +552,22 @@ export class GameWorld {
           mesh.setMatrixAt(i, this.sectionMatrix);
         }
         mesh.instanceMatrix.needsUpdate = true;
+      }
+    };
+    for (let theme = 0; theme < COMMUNITIES.length; theme++) {
+      const sections = this.sections.filter((s) => s.theme === theme);
+      sync(this.sectionBatches[theme], sections);
+      // Landmarks are spaced out; quieter garden stretches and alternating
+      // woodland planting keep the repeating architecture from dominating.
+      for (let variant = 0; variant < 2; variant++) {
+        sync(
+          this.vistaBatches[theme][variant],
+          sections.filter(
+            (s) =>
+              (theme === 4 ? s.serial % 2 : s.serial % 4 === 0 ? 0 : 1) ===
+              variant,
+          ),
+        );
       }
     }
   }
@@ -694,6 +723,7 @@ export class GameWorld {
       section.z += movement;
       if (section.z > 28) {
         section.z -= CHUNKS * LENGTH;
+        section.serial += CHUNKS;
         section.theme = ready
           ? this.startTheme
           : routeTheme(model.distance + PLAYER_Z - section.z, this.startTheme);

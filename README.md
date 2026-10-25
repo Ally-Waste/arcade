@@ -27,11 +27,11 @@ Collect bags for 25 points each, build a multiplier every eight pickups without 
 
 The route visits a new community every 280 metres. The five starting locations can be previewed and selected from the title screen:
 
-1. Palm Terrace — garden apartments, arched windows, stucco, planters, and terracotta.
+1. Palm Terrace — garden apartments overlooking planted courtyards, fountains, pergolas, and quiet lawn seating.
 2. Foundry Lofts — brick urban apartments, steel fire escapes, utility details, and large windows.
-3. The Oasis — poolside resort communities, reflective water, palms, loungers, and parasols.
+3. The Oasis — coastal resort apartments overlooking a continuous pool deck, beach, animated ocean, palms, and loungers.
 4. Parkline Residences — enclosed corridors with wood doors, paneling, art, carpet, and cove lights.
-5. Cedar & Glass — contemporary mid-rises, balconies, wood accents, glass, and elevated planting.
+5. Cedar & Glass — contemporary mid-rises with balconies and woodland views across a guarded breezeway.
 
 These are fictional game environments, not named Ally customers.
 
@@ -46,6 +46,7 @@ The simulation runs at 120 fixed steps per second independently of rendering. Th
 - `src/game/route.js`: community sequence and route boundaries.
 - `src/game/cinematic-world.js`: renderer, scene lifecycle, effects, lighting, and object pools.
 - `src/game/communities.js`: five distinct architectural kits.
+- `src/game/community-vistas.js`: courtyard, coast, and woodland scenery, each with two planting/furniture variants.
 - `src/game/world-kit.js`: shared geometry, material, texture, and batching helpers.
 - `src/game/character.js`: glTF character loader, authored clip blending, blink morphs, and movement responses.
 - `src/game/audio.js`: synthesized effects and a light original arcade beat.

@@ -188,6 +188,22 @@ for part in keep:
    if .1<rho<.995:
     ratio=(rho+ease*(.995-rho))/rho
     v.co.x=side*(cx+nx*rx*ratio);v.co.y=cy+ny*ry*ratio
+  # Ease the fitted-jeans rise into a modest hanging work-trouser saddle.
+  # Broad, smooth falloffs preserve waist anchoring and the straight leg below.
+  for v in me.vertices:
+   x,y,z=v.co
+   center=math.exp(-(x/.096)**2)
+   saddle=math.exp(-((z-.795)/.085)**2)
+   v.co.z-=.041*center*saddle
+   # Fabric bridges the front fly and seat instead of tracing body contours.
+   face=max(0,min(1,(abs(y)-.020)/.045))
+   fullness=.008 if y<0 else .011
+   v.co.y+=(-1 if y<0 else 1)*fullness*center*saddle*face
+   # Keep the suspended crotch supported by the pelvis as thighs separate.
+   anchor=.42*math.exp(-(x/.065)**4)*math.exp(-((z-.800)/.070)**2)
+   if anchor>.001:
+    w=ws[v.index];w={bone:value*(1-anchor) for bone,value in w.items()}
+    w['hips']=w.get('hips',0)+anchor;ws[v.index]=w
   me.update()
  if part=='head' and len(blinkpoints)==len(me.vertices):
   obj.shape_key_add(name='Basis');key=obj.shape_key_add(name='Blink');key.value=0

@@ -16,9 +16,9 @@ import {
   leafMesh,
   palm,
   tree,
-  waterMaterial,
 } from "./world-kit.js";
 
+import { addVista } from "./community-vistas.js";
 export { COMMUNITIES } from "./route.js";
 
 const metal = mat("#2d3b36", 0.42, 0.58),
@@ -243,7 +243,7 @@ function railing(parent, side, x, z, length = 14, y = 0.4, style = "metal") {
 }
 function floor(parent, theme) {
   const color = ["#dbcfb7", "#a7a69b", "#d8d8c7", "#b9aa8c", "#bdc3b3"][theme];
-  box(parent, mat("#7e8573", 0.95), 0, -0.3, 0, 28, 0.4, 14, 0);
+  box(parent, mat("#7e8573", 0.95), 0, -0.3, 0, 7.9, 0.4, 14, 0);
   const m =
     theme === 3
       ? surface("oak_wood_planks", "#cabaa1", 0.5, 0.08)
@@ -365,10 +365,12 @@ function flowerBox(parent, side, x, y, z) {
     }
   }
 }
-function garden(g, variant) {
-  const stucco = plaster(variant ? "#dfb898" : "#e7ccb0"),
+function garden(g, variant, sides = [-1], name = "PALM TERRACE") {
+  const stucco = plaster(
+      name === "THE OASIS" ? "#e7e3d4" : variant ? "#dfb898" : "#e7ccb0",
+    ),
     clay = mat("#b57857", 0.82);
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     box(g, stucco, side * 5.35, 3.8, 0, 2.8, 7.6, 14, 0.06);
     box(g, white, side * 3.97, 0.19, 0, 0.23, 0.38, 14, 0.025);
     box(g, plaster("#f4debb"), side * 3.91, 3.35, 0, 0.4, 0.2, 14, 0.025);
@@ -404,7 +406,7 @@ function garden(g, variant) {
     // Ribbed terracotta planters and small community details.
     plant(g, side * 3.1, -0.8, 1.05, true);
     const face = localFace(g, side, 3.9, -0.2);
-    textSign(face, "PALM TERRACE", 0, 3.42, 0.25, 2.3, 0.28, {
+    textSign(face, name, 0, 3.42, 0.25, 2.3, 0.28, {
       bg: "#466653",
       color: "#f7e8c7",
       size: 48,
@@ -451,7 +453,7 @@ function lofts(g, variant) {
     box(g, mat("#8f9186", 0.8), side * 3.87, 0.3, 0, 0.2, 0.6, 14, 0.02);
     for (const y of [3.4, 6.8, 9.95])
       box(g, mat("#b6b3a4", 0.76), side * 3.87, y, 0, 0.35, 0.23, 14, 0.035);
-    for (const z of [-4, 3]) {
+    for (const z of side < 0 ? [-4.6, 2.4] : [-3.2, 3.8]) {
       doorway(g, side, z, "loft", side < 0 ? "12" : "14");
       for (const y of [4.95, 8.2]) {
         windowPanel(g, side, 3.86, y, z, {
@@ -540,89 +542,9 @@ function lofts(g, variant) {
   );
 }
 function resort(g, variant) {
-  for (const side of [-1, 1]) {
-    box(g, mat("#8dba96", 0.9), side * 7, -0.05, 0, 6, 0.2, 14, 0.02);
-    box(g, plaster("#e3ded0"), side * 10.4, 4.6, 0, 2.6, 9.2, 14, 0.08);
-    for (const y of [2, 5.4, 8])
-      for (const z of [-4, 2.8])
-        windowPanel(g, side, 9.05, y, z, { wide: 2.8, tall: 2.4 });
-    // Turquoise pools with a warm stone surround, mosaics, and reflective ripples.
-    box(g, plaster("#eee3ca"), side * 6.3, 0.02, 0, 3.9, 0.3, 11.8, 0.08);
-    box(g, mat("#629b9f", 0.35), side * 6.3, 0.09, 0, 3.4, 0.05, 11.25, 0.04);
-    box(g, waterMaterial(), side * 6.3, 0.12, 0, 3.3, 0.035, 11.1, 0.03);
-    for (const edge of [-1, 1])
-      for (let z = -5.4; z < 5.5; z += 0.3)
-        box(
-          g,
-          mat("#8abdc0", 0.4),
-          side * 6.3 + edge * 1.66,
-          0.14,
-          z,
-          0.12,
-          0.045,
-          0.25,
-          0.01,
-        );
-    railing(g, side, 3.99, 0, 14, 0.1);
-    for (const z of [-5.7, 5.8]) {
-      palm(g, side * 4.7, z, 6.3);
-      plant(g, side * 8.5, z, 0.9, true);
-    }
-    // Lounge furniture and parasols are visible through the poolside rail.
-    for (const z of [-2.7, 2.7]) {
-      box(
-        g,
-        surface("oak_wood_planks", "#c8ad7e", 0.8, 0.1),
-        side * 8.65,
-        0.38,
-        z,
-        0.7,
-        0.12,
-        1.8,
-        0.06,
-      );
-      box(g, mat("#eee2c2", 0.92), side * 8.65, 0.5, z, 0.63, 0.18, 1.5, 0.085);
-      const back = box(
-        g,
-        mat("#e0d4b9", 0.9),
-        side * 8.65,
-        0.88,
-        z - 0.6,
-        0.64,
-        0.7,
-        0.12,
-        0.06,
-      );
-      back.rotation.x = -0.4;
-      cylinder(
-        g,
-        mat("#d2b785", 0.5),
-        side * 7.9,
-        1.45,
-        z,
-        0.025,
-        0.035,
-        2.9,
-        12,
-      );
-      const umbrella = new THREE.Mesh(
-        new THREE.ConeGeometry(1.25, 0.42, 24, 1, true),
-        mat(variant ? "#b4d0b8" : "#e7c287", 0.8),
-      );
-      umbrella.position.set(side * 7.9, 2.85, z);
-      g.add(umbrella);
-    }
-    const face = localFace(g, side, 4, 6.4);
-    box(face, white, 0, 1.6, 0, 0.55, 3.2, 0.55, 0.04);
-    lantern(face, 0, 2.6, 0.3, true);
-  }
-  if (variant) {
-    for (const z of [-6.6, 6.6]) {
-      box(g, mat("#a8916e", 0.7), 0, 5.8, z, 8.4, 0.16, 0.2, 0.03);
-      for (let x = -3.6; x < 3.7; x += 0.45)
-        box(g, mat("#c4ac83", 0.75), x, 5.92, z, 0.16, 0.12, 1.4, 0.025);
-    }
-  }
+  // Doors face the pool deck and ocean instead of another identical pool.
+  garden(g, variant, [-1], "THE OASIS");
+  railing(g, 1, 3.98, 0, 14, 0.04, "white");
 }
 function interior(g, variant) {
   const wall = plaster(variant ? "#ddd4bf" : "#d6d0bf"),
@@ -632,7 +554,7 @@ function interior(g, variant) {
     box(g, oak, side * 3.92, 0.66, 0, 0.13, 1.32, 14, 0.02);
     box(g, mat("#8a7555", 0.5), side * 3.82, 1.36, 0, 0.12, 0.09, 14, 0.012);
     box(g, mat("#72644f", 0.5), side * 3.84, 0.14, 0, 0.15, 0.28, 14, 0.015);
-    for (const z of [-4.4, 2.7])
+    for (const z of side < 0 ? [-4.6, 2.5] : [-3.4, 3.7])
       doorway(
         g,
         side,
@@ -640,7 +562,7 @@ function interior(g, variant) {
         "interior",
         `${side < 0 ? "3" : "4"}0${z < 0 ? "1" : "2"}`,
       );
-    const face = localFace(g, side, 3.89, -0.9);
+    const face = localFace(g, side, 3.89, side < 0 ? -0.9 : 0.5);
     box(face, mat("#887757", 0.5), 0, 2.45, 0.03, 1.05, 1.4, 0.1, 0.035);
     box(face, mat("#ece1c8", 0.9), 0, 2.45, 0.095, 0.9, 1.25, 0.02, 0.005);
     // An original abstract botanical print, built as dimensional shapes.
@@ -698,7 +620,7 @@ function interior(g, variant) {
 function modern(g, variant) {
   const oak = surface("oak_wood_planks", "#b29b78", 1, 0.12),
     concrete = plaster("#c9cfc5");
-  for (const side of [-1, 1]) {
+  for (const side of [1]) {
     box(g, concrete, side * 5.5, 5, 0, 3.2, 10, 14, 0.06);
     for (const y of [3.4, 6.8, 10]) {
       box(g, plaster("#eceadf"), side * 3.6, y, 0, 1, 0.22, 14, 0.035);
@@ -724,16 +646,25 @@ function modern(g, variant) {
       size: 43,
     });
   }
-  if (variant) {
-    box(g, metal, 0, 6.7, 0, 8, 0.18, 1.8, 0.04);
-    for (let x = -3.5; x < 3.6; x += 0.3)
-      box(g, oak, x, 6.58, 0, 0.11, 0.12, 1.85, 0.015);
-  }
+  railing(g, -1, 3.98, 0, 14, 0.04);
 }
 
-export function createCommunity(theme, variant = 0) {
+export function createCommunity(theme, variant = 0, { scenery = true } = {}) {
   const group = new THREE.Group();
   floor(group, theme);
   [garden, lofts, resort, interior, modern][theme](group, variant);
+  if (theme === 0) {
+    railing(group, 1, 3.98, 0, 14, 0.04, "white");
+  }
+  if (scenery) addCommunityVista(group, theme, variant);
   return bake(group);
+}
+function addCommunityVista(group, theme, variant) {
+  const kind = ["courtyard", null, "coast", null, "forest"][theme];
+  if (kind) addVista(group, kind, theme === 4 ? -1 : 1, variant);
+  return Boolean(kind);
+}
+export function createCommunityVista(theme, variant = 0) {
+  const group = new THREE.Group();
+  return addCommunityVista(group, theme, variant) ? bake(group) : null;
 }
