@@ -25,6 +25,18 @@ test("deployed valet retains skin, all four animation clips, and blinking morph 
   assert.ok(d.meshes.some((m) => m.extras?.targetNames?.includes("Blink")));
   assert.ok(d.extensionsRequired.includes("EXT_meshopt_compression"));
 });
+test("Snow adaptation retains attribution, safety vest, embedded textures and game attachment joints", () => {
+  const d = document("valet");
+  assert.match(d.asset.copyright, /Snow Rig.*Blender Foundation/);
+  assert.ok(d.nodes.some((node) => node.name === "Ally_safety_vest"));
+  assert.ok(d.images.length > 0);
+  assert.ok(d.images.every((image) => image.bufferView !== undefined));
+  const joints = new Set(d.skins.flatMap((skin) => skin.joints));
+  for (const name of ["hand_R", "foot_L", "foot_R"])
+    assert.ok(
+      d.nodes.some((node, index) => node.name === name && joints.has(index)),
+    );
+});
 test("bag asset provides three distinct roots, packed materials, and compression", () => {
   const d = document("trash-bags");
   for (const name of ["Bag_Tall", "Bag_Full", "Bag_Leaning"])

@@ -14,13 +14,29 @@ const run = (command, args) => {
     throw new Error(`${command} failed (${result.status})`);
 };
 mkdirSync(path.join(root, "tools/.cache"), { recursive: true });
+run(process.execPath, ["tools/prepare-snow.mjs"]);
 for (const [script, name] of [
-  ["build_valet.py", "valet"],
+  ["build_snow.py", "valet"],
   ["build_bags.py", "trash-bags"],
 ]) {
   run(blender, ["--background", "--python", `tools/${script}`]);
   const target = `public/assets/models/${name}.glb`,
     compressed = `tools/.cache/${name}-compressed.glb`;
+  if (name === "valet") {
+    const textured = "tools/.cache/valet-textures.glb";
+    run(process.platform === "win32" ? "npx.cmd" : "npx", [
+      "--yes",
+      "@gltf-transform/cli@4.5.1",
+      "webp",
+      target,
+      textured,
+      "--lossless",
+      "true",
+      "--slots",
+      "baseColorTexture",
+    ]);
+    renameSync(path.join(root, textured), path.join(root, target));
+  }
   run(process.platform === "win32" ? "npx.cmd" : "npx", [
     "--yes",
     "@gltf-transform/cli@4.5.1",

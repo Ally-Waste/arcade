@@ -4,7 +4,7 @@ Reviewed October 25, 2026.
 
 ## Automated checks
 
-23 tests cover reproducible seeded generation, 20,000 traversable obstacle rows, lane bounds, jump/slide/furniture collision rules, recovery time and game over, pause, magnet collection and expiry, scoring, clean resets and the introductory pickup trail, ten minutes of bounded simulation, and all community route boundaries from every starting community.
+24 tests cover reproducible seeded generation, 20,000 traversable obstacle rows, lane bounds, jump/slide/furniture collision rules, recovery time and game over, pause, magnet collection and expiry, scoring, clean resets and the introductory pickup trail, ten minutes of bounded simulation, and all community route boundaries from every starting community.
 
 The production build is also checked. Vite reports a large Three.js vendor chunk; this is an advisory, and the build succeeds. Assets and fonts are self-hosted.
 
@@ -43,3 +43,15 @@ The upgraded scenes measured approximately 50–60 fps on this desktop browser a
 Effect lifecycle tests also exercise 50 repeated magnet waves, the flight-cap overflow case, reset during flight, single release of each pooled mesh, and field fade after expiry.
 
 Production-browser smoke check: all compressed models loaded without console warnings/errors; the field-guide practice entry worked; collection continued through a lane change and jump; the practice completed with 24 bags / 1,390 points while the personal record remained zero; returning to the title cleared the magnetic field and active pickups. The game canvas retained keyboard focus after closing the field guide.
+
+## Snow v4 safety-uniform pass
+
+Adapted the actual Blender Studio Snow v4 source (archive contains v4.2), with a yellow reflective vest, official rear logo, gloves, long trousers, dark closed shoes, and a medium warm skin tone. The character is credited in the footer's keyboard-accessible Game credits dialog and in the runtime asset.
+
+Self-review corrected jagged vest edges, polygon-stepped reflective bands, a stretched and intermittently occluded logo, mismatched face/forearm color, wrist texture artifacts, and a forearm rotation axis that made the running arms look stiff. The final logo is part of the vest texture and shares its deformation. Reflective bands have a dedicated roughness/metalness mask.
+
+Final compressed GLB: 5,244,652 bytes, 35,813 vertices and 24 meshes. All 24 tests pass; production build succeeds. An independent Three.js audit samples deformed skin vertices over all four clips. Idle minimum y=0.012 m; run minimum y=0.009 m with contact height up to 0.038 m; jump minimum y=0.054 m before gameplay adds jump height; slide y=0.015 to 1.385 m, below the 1.585 m obstacle clearance. All sampled vertices are finite.
+
+Reviewed the final compressed model in the local production build: outdoor and interior lighting, keyboard lane change/jump, frame-stepped jump/slide, magnetic pickups following the animated glove, and rear logo stability in motion. No console errors or warnings were observed. The desktop game measured about 53–55 fps in the reviewed gameplay frames; this remains a machine-specific observation.
+
+Color textures use lossless WebP; normal maps retain their original format. Meshopt intentionally leaves repeating texture coordinates unquantized. The character preserves Snow's authored sculpt and painted facial detail, but uses a simplified game rig; this pass does not include the film rig's full live facial controls, cloth simulation or hair dynamics.

@@ -2156,3 +2156,35 @@ dialog .play-button {
     0 2px 4px #294415,
     0 0 12px #26402099;
 }
+
+/* Accessible attribution stays available on small screens as well. */
+.credits-button {
+  color: #b8c8aa;
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 8px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.credits-button:hover,
+.credits-content a:hover {
+  color: #e4f5ce;
+}
+.credits-content {
+  color: #b8c8aa;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.credits-content h3 {
+  color: #edf4e4;
+  margin: 24px 0 6px;
+  font-size: 15px;
+}
+.credits-content a {
+  color: #d0e9b7;
+  text-underline-offset: 3px;
+}
+.safety-icon {
+  color: #e3ed59;
+}

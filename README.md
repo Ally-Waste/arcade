@@ -1,6 +1,6 @@
 # Ally Arcade — Breezeway Rush
 
-A complete browser game and the first entry in an Ally Waste marketing arcade. Original animated-film-inspired characters and environments, Ally black/green branding, Geist and Geist Pixel, and a keyboard-first endless runner.
+A complete browser game and the first entry in an Ally Waste marketing arcade. An adapted Blender Studio Snow v4 character and original animated-film-inspired environments, Ally black/green branding, Geist and Geist Pixel, and a keyboard-first endless runner.
 
 ## Run locally
 
@@ -69,4 +69,4 @@ Personal records currently live only in `localStorage`, capped at ten. Audio, gr
 
 See [RESEARCH.md](RESEARCH.md) for primary-source research and design decisions. See [QA.md](QA.md) for verification results and limits. See [ART_PIPELINE.md](ART_PIPELINE.md) for the Blender assets, compressed glTF pipeline, animation review controls, and next quality gates. The field guide now includes a magnet practice shift whose scores are not saved.
 
-All character, architecture, props, animations, UI icons, and procedural artwork were authored for this game. Ally’s logo was copied from the provided website checkout. Geist fonts use SIL OFL 1.1. The HDRI and material maps are CC0 Poly Haven assets already used in that checkout. License notices are included in `public/`.
+The valet is adapted from Blender Studio’s Snow v4 under CC BY 4.0, with a yellow reflective safety vest, Ally back logo, gloves, long trousers, and dark closed shoes. The original sculpt, topology, hair, and face textures are credited to Blender Foundation. Wardrobe adaptation, game animation, architecture, props, UI icons, and effects were authored for this game. See `public/SNOW-LICENSE.txt`. Ally’s logo was copied from the provided website checkout. Geist fonts use SIL OFL 1.1. The HDRI and material maps are CC0 Poly Haven assets already used in that checkout. License notices are included in `public/`.

@@ -28,13 +28,17 @@ Judge assets in motion and at the gameplay camera, as well as in studio renders.
 
 Do not equate polygon count, WebGPU adoption, or a successful build with finished art. This rebuild materially improves the three reported weaknesses, but further art direction and animation critique remain appropriate. Performance figures are machine-specific, not a guarantee across devices.
 
-## Next character-art decision
+## Snow v4 and Ally safety workwear
 
-A professionally sculpted character base could provide better facial anatomy, expressions, and deformation than a scripted custom sculpt. It would require wardrobe adaptation, simplified export bones, baked materials, retargeted animation, licensing review, and testing in this renderer. It is not a drop-in replacement.
+The selected character base is [Blender Studio Snow v4](https://studio.blender.org/characters/snow/v4/); the official archive contains `snow_v4.2.blend`. Snow's sculpt, topology, painted facial texture and shaped hair are retained. The adaptation adds a fluorescent yellow vest with reflective bands and the actual Ally Waste logo on the back, protective gloves, long trousers and dark closed shoes. The intended skin appearance is a medium warm tone with stylized facial detail, reviewed under outdoor and interior lighting.
 
-An example worth evaluating is [Blender Studio's Snow](https://studio.blender.org/characters/snow/v2/), whose published v2 page describes a free CC-BY rig with layered facial controls. Its attribution and compatibility requirements must be retained. No third-party character has been integrated or purchased. The current original character stays fully editable and replaceable through the same glTF loading boundary.
+Snow is licensed under CC BY 4.0. Required attribution is in the game's accessible credits dialog, `public/SNOW-LICENSE.txt`, and the model metadata. The base is not an exclusive Ally character. The original procedural character files remain as development history; `build-assets.mjs` now builds the Snow adaptation instead.
 
-The alternatives are to continue sculpting the original character, adapt an appropriate licensed base, or commission a dedicated character artist. The web engine does not require a change for any of those routes. Environment set pieces, less repetitive community layouts, bespoke animation performance, and device profiling are additional production work after the central character direction is approved.
+`tools/prepare-snow.mjs` downloads the original 106 MB authoring archive from Blender Studio when absent and verifies SHA-256 before extraction. It requires Node and `unzip`; the source is cached in `tools/.cache/snow/`, outside the tracked application. The logo texture is a rasterization of `public/ally-logo.svg` with dark fills; `tools/snow-logo.png` preserves that exact derivative. Run `node tools/build-assets.mjs` to prepare source, run `tools/build_snow.py`, rebuild bags, and compress runtime GLBs. No source archive or authoring tool is downloaded by a player.
+
+The adaptation uses a compact skeleton with hand and foot attachment names shared with the game. Film-only rig controls are not shipped. The runtime has 17 bones and one Blink morph. A gentle smile and relaxed eyelids are baked into the base face; live facial acting, cloth simulation and hair dynamics are not included. Color textures use lossless WebP and the mesh uses Meshopt, bringing the adapted runtime model from 10.09 MB to 5.24 MB without reducing texture resolution. The animation contract remains Idle/Run/Jump/Slide and a Blink morph, with external gameplay controlling jump height. The portable editable source is `tools/snow-ally.blend`.
+
+For development review, open `/tools/character-review.html` on the Vite server. This loads the actual runtime model in Three.js, with front/back views, orbiting, clip selection, freeze and frame stepping. It is a development tool and is not part of the built website. `node tools/audit-character.mjs` independently samples deformed vertices of the shipped compressed GLB through Three.js to detect non-finite positions, floor penetration and slide-clearance failures. Studio renders alone do not establish in-game correctness.
 
 ## Primary technical references
 
