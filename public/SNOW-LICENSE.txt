@@ -6,7 +6,7 @@ License: Creative Commons Attribution 4.0 International
 https://creativecommons.org/licenses/by/4.0/
 
 Adapted for Ally Waste's Breezeway Rush: safety vest and reflective details,
-Ally Waste branding, workwear, game animation, material conversion and web
+Ally Waste branding, relaxed workwear, baseball cap and replacement hairstyle, game animation, material conversion and web
 optimization. These modifications are not endorsed by Blender Foundation.
 Ally Waste names and logos remain the property of their respective owner.
 The license below applies to the Snow character material; it does not grant

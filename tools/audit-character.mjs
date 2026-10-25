@@ -6,7 +6,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 const source = readFileSync(
-  new URL("../public/assets/models/valet.glb", import.meta.url),
+  process.argv[2] ??
+    new URL("../public/assets/models/valet.glb", import.meta.url),
 );
 const jsonLength = source.readUInt32LE(12);
 const doc = JSON.parse(source.subarray(20, 20 + jsonLength).toString());
@@ -88,8 +89,42 @@ for (const clip of gltf.animations) {
   if (min < -0.08 || (clip.name === "Slide" && max > 1.585)) failed = true;
   action.stop();
 }
+// In-place forward locomotion faces -Z: the grounded foot must travel +Z
+// (backward beneath the body). An inverted recovery phase looks like backpedaling.
+const run = gltf.animations.find((clip) => clip.name === "Run");
+if (run) {
+  mixer.stopAllAction();
+  mixer.clipAction(run).reset().play();
+  report.runGait = {};
+  for (const side of ["L", "R"]) {
+    const foot = gltf.scene.getObjectByName(`foot_${side}`);
+    const samples = [];
+    for (let i = 0; i <= 96; i++) {
+      mixer.setTime((run.duration * i) / 96);
+      gltf.scene.updateMatrixWorld(true);
+      samples.push(foot.getWorldPosition(new THREE.Vector3()));
+    }
+    const floor = Math.min(...samples.map((p) => p.y));
+    let backwardTravel = 0,
+      forwardTravel = 0;
+    for (let i = 1; i < samples.length; i++) {
+      if (Math.max(samples[i].y, samples[i - 1].y) > floor + 0.12) continue;
+      const dz = samples[i].z - samples[i - 1].z;
+      backwardTravel += Math.max(0, dz);
+      forwardTravel += Math.max(0, -dz);
+    }
+    report.runGait[side] = {
+      backwardGroundTravel: +backwardTravel.toFixed(3),
+      forwardGroundTravel: +forwardTravel.toFixed(3),
+    };
+    if (backwardTravel < 0.2 || backwardTravel < forwardTravel * 2)
+      failed = true;
+  }
+}
 console.log(JSON.stringify(report, null, 2));
 if (failed) {
-  console.error("Character pose exceeds floor/slide clearance tolerance.");
+  console.error(
+    "Character pose exceeds clearance tolerance or run ground phase is reversed.",
+  );
   process.exitCode = 1;
 }

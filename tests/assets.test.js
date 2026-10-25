@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 function document(name) {
   const b = readFileSync(
     new URL(`../public/assets/models/${name}.glb`, import.meta.url),
@@ -44,4 +46,11 @@ test("bag asset provides three distinct roots, packed materials, and compression
   assert.ok(d.images.every((image) => image.bufferView !== undefined));
   assert.ok(d.materials.some((m) => m.normalTexture));
   assert.ok(d.extensionsRequired.includes("EXT_meshopt_compression"));
+});
+test("deformed character clears the floor/barrier and pushes backward during run contact", () => {
+  execFileSync(
+    process.execPath,
+    [fileURLToPath(new URL("../tools/audit-character.mjs", import.meta.url))],
+    { stdio: "pipe" },
+  );
 });

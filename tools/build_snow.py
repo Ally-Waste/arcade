@@ -1,6 +1,7 @@
 """Adapt Blender Studio Snow v4.2 (v4 download) to Ally's browser character.
 Snow Rig (CC) Blender Foundation | studio.blender.org — CC BY 4.0.
-The original sculpt/topology, skin textures and hair are retained. Clothing,
+The original facial sculpt/topology and skin detail are retained. Clothing,
+fitted baseball cap and short hair,
 portable shading, export skeleton, Blink bake and gameplay clips are adapted.
 Source: https://studio.blender.org/characters/snow/v4/
 Run: Blender --background --python tools/build_snow.py
@@ -27,7 +28,7 @@ for side,sign in [('L',-1),('R',1)]:
  p=sourceRig.pose.bones['ACT-Lips_Corner.'+side];p.location.x=sign*.004;p.location.y=.008
  sourceRig.pose.bones['MSTR-Eyelid_Upper.'+side].location.y=-.004
 sourceRig.update_tag();bpy.context.view_layer.update()
-keep=['body','head','hair_base','eyebrows','eyes','eye_dots','gums_lower','gums_upper','teeth_lower','teeth_upper','tongue','shirt','pants','shoes_base','shoes_bottom','shoes_parts']
+keep=['body','head','eyebrows','eyes','eye_dots','gums_lower','gums_upper','teeth_lower','teeth_upper','tongue','shirt','pants','shoes_base','shoes_bottom','shoes_parts']
 exports=[];saved={}; srcMeshes={}; weights={};matCache={};images={}
 def lin(v):return v/12.92 if v<.04045 else ((v+.055)/1.055)**2.4
 def material(name,hex,rough=.6,metal=0):
@@ -148,10 +149,137 @@ for part in keep:
  for poly in me.polygons:poly.use_smooth=True
  if part=='shirt':
   for v in me.vertices:v.co-=v.normal*.004
+ if part=='pants':
+  # Retarget broad anatomical cross-sections to a continuous straight-leg
+  # trouser envelope. The artist's local seams/folds survive the radial map,
+  # while knee pinching and separate calf/thigh bulges are removed.
+  source_profile=np.array([
+   [.10,.0825,.0085,.0535,.0655],[.15,.0845,.0155,.0485,.0565],
+   [.20,.083,.021,.048,.050],[.25,.0875,.021,.0455,.053],
+   [.30,.0865,.0225,.0545,.0585],[.35,.086,.0215,.060,.0635],
+   [.40,.086,.0155,.058,.0615],[.45,.0845,-.001,.0515,.063],
+   [.50,.077,-.0085,.052,.0665],[.55,.077,-.013,.055,.071],
+   [.60,.0785,-.0155,.0635,.0785],[.65,.079,-.016,.067,.084],
+   [.70,.0795,-.016,.0705,.089],[.75,.0785,-.016,.0725,.092]])
+  for v in me.vertices:
+   x,y,z=v.co;side=1 if x>=0 else -1
+   blend=max(0,min(1,(.81-z)/.13));blend=blend*blend*(3-2*blend)
+   cx,cy,rx,ry=[np.interp(z,source_profile[:,0],source_profile[:,k]) for k in range(1,5)]
+   t=max(0,min(1,(z-.10)/.60))
+   target_cx=.083-.003*t;target_cy=.012-.028*t
+   target_rx=.064+.007*t;target_ry=.074+.014*t
+   nx=(abs(x)-cx)/rx;ny=(y-cy)/ry
+   xx=side*(target_cx+nx*target_rx);yy=target_cy+ny*target_ry
+   v.co.x=x*(1-blend)+xx*blend;v.co.y=y*(1-blend)+yy*blend
+   if z<.68:v.co.x=side*max(abs(v.co.x),.012)
+   # A small cuff break stacks over the shoe without a flared bootcut hem.
+   ankle=math.exp(-((z-.12)/.055)**2)*blend
+   angle=math.atan2(ny,nx)
+   v.co.x+=side*.0025*ankle*cos(angle)*sin(3*angle)
+   v.co.y+=.003*ankle*sin(angle)*cos(3*angle)
+  # The original fitted jeans have a deep circumferential knee pinch.
+  # Ease inward dents locally to the trouser envelope, leaving raised wrinkles.
+  for v in me.vertices:
+   x,y,z=v.co;side=1 if x>=0 else -1
+   ease=.85*math.exp(-((z-.475)/.060)**2)
+   t=max(0,min(1,(z-.10)/.60));cx=.083-.003*t;cy=.012-.028*t
+   rx=.064+.007*t;ry=.074+.014*t
+   nx=(abs(x)-cx)/rx;ny=(y-cy)/ry;rho=math.sqrt(nx*nx+ny*ny)
+   if .1<rho<.995:
+    ratio=(rho+ease*(.995-rho))/rho
+    v.co.x=side*(cx+nx*rx*ratio);v.co.y=cy+ny*ry*ratio
+  me.update()
  if part=='head' and len(blinkpoints)==len(me.vertices):
   obj.shape_key_add(name='Basis');key=obj.shape_key_add(name='Blink');key.value=0
   for v,co in zip(key.data,blinkpoints):v.co=co
  exports.append(obj)
+# A short softly textured crop replaces Snow's braided hair/topknot.
+# The fitted scalp remains visible below the baseball cap at sides and nape.
+# Snow's hair is separate connected islands. Retain only the authored scalp
+# island (which closes the open head) and remove every braid/topknot island.
+mesh=evalmesh(bpy.data.objects['GEO-snow-hair_base']);bm=bmesh.new();bm.from_mesh(mesh)
+remaining=set(bm.verts);islands=[]
+while remaining:
+ seed=remaining.pop();group={seed};stack=[seed]
+ while stack:
+  for e in stack.pop().link_edges:
+   for v in e.verts:
+    if v in remaining:remaining.remove(v);group.add(v);stack.append(v)
+ islands.append(group)
+scalp=max(islands,key=lambda group:max(v.co.x for v in group)-min(v.co.x for v in group))
+bmesh.ops.delete(bm,geom=[v for v in bm.verts if v not in scalp],context='VERTS')
+bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces));bm.to_mesh(mesh);bm.free();mesh.update()
+mesh.materials.clear();mesh.materials.append(hairmat)
+for v in mesh.vertices:v.co+=v.normal*.0015
+cap=bpy.data.objects.new('Ally_short_textured_crop',mesh);bpy.context.collection.objects.link(cap)
+for p in mesh.polygons:p.use_smooth=True;p.material_index=0
+weights[cap.name]=[{'head':1} for v in mesh.vertices];exports.append(cap)
+# A tailored six-panel baseball cap covers the crop; a dark green visor edge
+# gives the black uniform cap a restrained Ally accent. All pieces follow head.
+capmat=material('Ally black cap woven fabric','#202620',.86)
+seammat=material('Ally cap raised sewn seams','#363d35',.89)
+greenmat=material('Ally green visor edge','#75b936',.68)
+def headmesh(name,vs,fs,mat):
+ data=bpy.data.meshes.new(name);data.from_pydata(vs,[],fs);data.update()
+ bm=bmesh.new();bm.from_mesh(data);bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces));bm.to_mesh(data);bm.free()
+ o=bpy.data.objects.new(name,data);bpy.context.collection.objects.link(o);data.materials.append(mat)
+ for p in data.polygons:p.use_smooth=True
+ weights[name]=[{'head':1} for v in vs];exports.append(o);return o
+def crownpoint(q,theta,extra=0):
+ r=sin(q*pi/2);base=1.680+.017*cos(theta)
+ return Vector(((.117+extra)*r*sin(theta),-.015-(.146+extra)*r*cos(theta),base+(1.812-base)*cos(q*pi/2)+extra))
+vs=[];fs=[];rings=24;around=96
+for i in range(rings+1):
+ for j in range(around):vs.append(crownpoint(max(.001,i/rings),j*2*pi/around))
+for i in range(rings):
+ for j in range(around):fs.append((i*around+j,i*around+(j+1)%around,(i+1)*around+(j+1)%around,(i+1)*around+j))
+fs.append(tuple(reversed(range(around))))
+headmesh('Ally_six_panel_cap',vs,fs,capmat)
+def headtube(name,points,radius,mat):
+ vs=[];fs=[];n=8
+ for i,p in enumerate(points):
+  p=Vector(p);t=Vector(points[min(i+1,len(points)-1)])-Vector(points[max(0,i-1)]);t.normalize()
+  u=t.cross(Vector((0,0,1)))
+  if u.length<.001:u=t.cross(Vector((0,1,0)))
+  u.normalize();v=t.cross(u).normalized()
+  for j in range(n):vs.append(p+radius*(u*cos(j*2*pi/n)+v*sin(j*2*pi/n)))
+ for i in range(len(points)-1):
+  for j in range(n):fs.append((i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j))
+ fs.append(tuple(reversed(range(n))));fs.append(tuple((len(points)-1)*n+j for j in range(n)))
+ return headmesh(name,vs,fs,mat)
+# Double-stitched panel joins are shallow raised fabric, not contrasting stripes.
+for k in range(6):headtube('Cap panel seam '+str(k),[crownpoint(.04+i*.96/28,k*pi/3,.0007) for i in range(29)],.00065,seammat)
+headtube('Cap lower binding',[crownpoint(1,j*2*pi/around,.0007) for j in range(around+1)],.0014,capmat)
+# Curved visor connects continuously to the front half of the crown. Two
+# surfaces and a rounded edge give it thickness visible from below.
+vs=[];fs=[];n=48;m=12
+for layer in range(2):
+ for i in range(m+1):
+  t=i/m
+  for j in range(n+1):
+   theta=(-1+2*j/n)*1.10;p=crownpoint(1,theta)
+   p.x*=1+.15*t;p.y-=.082*t*(.58+.42*cos(theta));p.z-=.025*t+.010*t*t*cos(theta)**2
+   p.z-=layer*.0035;vs.append(p)
+stride=(m+1)*(n+1)
+for layer in range(2):
+ for i in range(m):
+  for j in range(n):
+   a=layer*stride+i*(n+1)+j;fs.append((a,a+1,a+n+2,a+n+1))
+for j in range(n):
+ a=m*(n+1)+j;fs.append((a,a+1,a+1+stride,a+stride))
+for i in range(m):
+ for j in [0,n]:
+  a=i*(n+1)+j;b=(i+1)*(n+1)+j;fs.append((a,b,b+stride,a+stride))
+headmesh('Ally curved forward visor',vs,fs,capmat)
+headtube('Ally green visor piping',[Vector(vs[m*(n+1)+j])+Vector((0,0,-.001)) for j in range(n+1)],.0013,greenmat)
+# Traditional covered top button, small enough to read as garment construction.
+vs=[];fs=[]
+for i in range(9):
+ a=i*pi/8
+ for j in range(24):vs.append(Vector((.008*sin(a)*cos(j*2*pi/24),-.015+.008*sin(a)*sin(j*2*pi/24),1.812+.003*cos(a))))
+for i in range(8):
+ for j in range(24):fs.append((i*24+j,i*24+(j+1)%24,(i+1)*24+(j+1)%24,(i+1)*24+j))
+headmesh('Cap fabric covered button',vs,fs,capmat)
 # Vest is cut from the professionally tailored shirt, preserving cloth folds/weights.
 base=srcMeshes['shirt'];vmap={};vv=[];ff=[];vw=[]
 for poly in base.data.polygons:
@@ -271,7 +399,7 @@ def makeclip(name,frames):
   for p in rig.pose.bones:p.rotation_mode='QUATERNION';p.rotation_quaternion=(1,0,0,0);p.location=(0,0,0)
   rot('hips',-.04 if name=='Run' else 0,0,.025*sin(phase));rot('spine',-.08 if name=='Run' else .008*sin(phase),0,-.025*sin(phase));rot('head',.06 if name=='Run' else 0,0,.025*sin(phase))
   for sign,side in [(-1,'L'),(1,'R')]:
-   p=phase+(0 if side=='L' else pi);sw=sin(p);bend=max(0,-cos(p))
+   p=phase+(0 if side=='L' else pi);sw=sin(p);bend=max(0,cos(p))
    armSwing=-sw*.48 if name=='Run' else -.08
    rot('upper_arm_'+side,armSwing,sign*1.36,0)
    # Elbow hinge is source-space Z: the shoulder's T-pose rotation maps it to the sagittal bend axis.
@@ -285,7 +413,7 @@ def makeclip(name,frames):
   if name=='Slide':offset('hips',-.90);rot('spine',.90);rot('head',-.5)
   # Measure deformed soles to place the source-proportioned stride on the floor.
   bpy.context.view_layer.update()
-  dg=bpy.context.evaluated_depsgraph_get();feet=[o for o in exports if 'shoes' in o.name]
+  dg=bpy.context.evaluated_depsgraph_get();feet=[o for o in exports if 'shoes' in o.name or (name=='Slide' and o.name=='Snow_pants')]
   lowest=min(min((o.evaluated_get(dg).matrix_world@v.co).z for v in o.evaluated_get(dg).data.vertices) for o in feet)
   if name in ['Idle','Run']:
    flight=.025*max(0,sin(phase*2)) if name=='Run' else 0;offset('hips',.012+flight-lowest)
@@ -320,5 +448,5 @@ for loc,power,size in [((3,4,5),500,4),((-3,1,3),250,3),((0,-3,4),450,3)]:
 bpy.ops.object.camera_add(location=(2.3,5.4,2.7));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,1.25))-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.type='ORTHO';cam.data.ortho_scale=3.15;scene.camera=cam
 scene.render.engine='CYCLES';scene.cycles.samples=32;scene.cycles.use_denoising=True;scene.render.resolution_x=900;scene.render.resolution_y=1050;scene.render.resolution_percentage=100;scene.view_settings.view_transform='AgX';scene.render.image_settings.file_format='PNG'
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT,'tools/snow-ally.blend'))
-for label,loc in [('front',(2.3,5.4,2.7)),('back',(-1.8,-5.6,2.7))]:
+for label,loc in [('front',(2.3,5.4,2.7)),('back',(-1.8,-5.6,2.7)),('side',(5.7,0,2.5))]:
  cam.location=loc;cam.rotation_euler=(Vector((0,0,1.25))-cam.location).to_track_quat('-Z','Y').to_euler();scene.render.filepath=os.path.join(CACHE,'snow-'+label+'.png');bpy.ops.render.render(write_still=True)

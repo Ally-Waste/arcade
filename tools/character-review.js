@@ -58,6 +58,7 @@ const model = {
   magnet: 0,
 };
 let frozen = false,
+  slow = false,
   step = 0,
   loaded = false,
   pose = "Idle";
@@ -115,6 +116,14 @@ document.querySelector("#back").onclick = () => {
   camera.position.set(0.3, 1.65, 5.4);
   controls.target.set(0, 1.25, 0);
 };
+document.querySelector("#side").onclick = () => {
+  camera.position.set(5.4, 1.65, 0);
+  controls.target.set(0, 1.25, 0);
+};
+document.querySelector("#slow").onclick = (event) => {
+  slow = !slow;
+  event.target.setAttribute("aria-pressed", String(slow));
+};
 document.querySelector("#freeze").onclick = (event) => {
   frozen = !frozen;
   event.target.setAttribute("aria-pressed", String(frozen));
@@ -130,7 +139,7 @@ renderer.setAnimationLoop((now) => {
   previous = now;
   controls.update();
   if (loaded) {
-    character.update(frozen ? step : dt, model, {
+    character.update(frozen ? step : dt * (slow ? 0.25 : 1), model, {
       preview: 0,
       lowMotion: true,
     });

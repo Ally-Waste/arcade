@@ -77,7 +77,8 @@ export function createCharacter() {
       sliding ? 0.12 : 0.18,
     );
     if (active === "Run")
-      actions.Run.timeScale = 0.9 + (model.speed - 11) * 0.035;
+      // A brisk 2.9–3.8 steps/second follows the accelerating course.
+      actions.Run.timeScale = 1.15 + (model.speed - 11) * 0.03;
     mixer.update(dt);
     const blinkPhase = elapsed % 4.1;
     const blink =

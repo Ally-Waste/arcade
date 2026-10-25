@@ -4,7 +4,7 @@ Reviewed October 25, 2026.
 
 ## Automated checks
 
-24 tests cover reproducible seeded generation, 20,000 traversable obstacle rows, lane bounds, jump/slide/furniture collision rules, recovery time and game over, pause, magnet collection and expiry, scoring, clean resets and the introductory pickup trail, ten minutes of bounded simulation, and all community route boundaries from every starting community.
+25 tests cover reproducible seeded generation, 20,000 traversable obstacle rows, lane bounds, jump/slide/furniture collision rules, recovery time and game over, pause, magnet collection and expiry, scoring, clean resets and the introductory pickup trail, ten minutes of bounded simulation, and all community route boundaries from every starting community.
 
 The production build is also checked. Vite reports a large Three.js vendor chunk; this is an advisory, and the build succeeds. Assets and fonts are self-hosted.
 
@@ -55,3 +55,11 @@ Final compressed GLB: 5,244,652 bytes, 35,813 vertices and 24 meshes. All 24 tes
 Reviewed the final compressed model in the local production build: outdoor and interior lighting, keyboard lane change/jump, frame-stepped jump/slide, magnetic pickups following the animated glove, and rear logo stability in motion. No console errors or warnings were observed. The desktop game measured about 53–55 fps in the reviewed gameplay frames; this remains a machine-specific observation.
 
 Color textures use lossless WebP; normal maps retain their original format. Meshopt intentionally leaves repeating texture coordinates unquantized. The character preserves Snow's authored sculpt and painted facial detail, but uses a simplified game rig; this pass does not include the film rig's full live facial controls, cloth simulation or hair dynamics.
+
+## Relaxed trousers, cap and forward stride
+
+Reworked the trousers around a continuous straight-leg garment envelope. The first widening pass retained too much thigh/calf anatomy; review led to smoothing those bulges and easing the inward knee fold while retaining seams, fine wrinkles and the cuff break. Replaced the braided hair/topknot with short fitted hair under a black six-panel cap, curved visor and green trim. Face, skin tone and safety uniform remain consistent with the approved Snow adaptation.
+
+Corrected the run's recovery-knee timing, which had extended the leg during forward recovery and bent it during the backward ground sweep. The independent shipped-GLB audit now measures both ankle trajectories over 96 intervals. The old asset fails: backward/forward near-ground travel was 0.471/0.843 m per foot. The corrected clip passes at 0.764/0.364 m. This verifies contact direction, not exact world-speed foot locking. Cadence is now approximately 2.9–3.8 steps per second as gameplay speed increases.
+
+Final compressed model: 5,252,276 bytes, 39,187 vertices, 35 meshes. Run sampled minimum y=0.012 m, maximum contact height 0.037 m; held Slide y=0.015–1.393 m. All 25 tests and the production build pass. Reviewed the final compressed model from the front and side, including frame-stepped running; reviewed the production game with keyboard lane change, jump and slide. No browser warnings or errors were observed. Saved an actual browser stride recording and a front wardrobe screenshot. These checks were on desktop Chromium; other platforms were not newly tested.
