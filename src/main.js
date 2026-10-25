@@ -3,6 +3,7 @@ import { RunnerModel, STEP } from "./game/model.js";
 import { InputController } from "./game/input.js";
 import { GameWorld } from "./game/cinematic-world.js";
 import { COMMUNITIES, COMMUNITY_DISTANCE } from "./game/route.js";
+import { mountReviewControls } from "./game/review-controls.js";
 import { GameAudio } from "./game/audio.js";
 
 const icon = (name, size = 20) => {
@@ -22,6 +23,8 @@ const icon = (name, size = 20) => {
       '<path d="M8 3h8v6a4 4 0 0 1-8 0V3Zm0 2H4v3a4 4 0 0 0 4 4m8-7h4v3a4 4 0 0 1-4 4m-4 1v5m-4 3h8m-7-3h6"/>',
     heart:
       '<path d="M20 5c-3-3-7-1-8 2-1-3-5-5-8-2-5 5 8 15 8 15S25 10 20 5Z"/>',
+    magnet:
+      '<path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4H6Zm0 4h4m4 0h4"/>',
     bolt: '<path d="m13 2-9 12h7l-1 8L21 9h-8l1-7Z"/>',
     keyboard:
       '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h1m3 0h1m3 0h1m3 0h1M6 13h1m3 0h1m3 0h1m3 0h1M8 16h8"/>',
@@ -81,15 +84,16 @@ document.querySelector("#app").innerHTML = `
         <div class="scene-label"><span class="sun-icon">◒</span><span id="zone-label">PALM TERRACE<span>GARDEN APARTMENTS</span></span></div>
         <div class="hud" id="hud" hidden>
           <div class="hud-score"><span>SHIFT SCORE</span><strong id="score">000000</strong><div><span>${icon("bag", 14)} <b id="bags">0</b></span><span><b id="distance">0</b> m</span><span id="multiplier">×1</span></div></div>
-          <div class="route-meter"><span>NEXT NEIGHBORHOOD</span><strong id="route-name">FOUNDRY LOFTS</strong><div><i id="route-progress"></i></div><small id="route-remaining">280 m to go</small></div>
+          <div class="route-meter"><span id="route-caption">NEXT NEIGHBORHOOD</span><strong id="route-name">FOUNDRY LOFTS</strong><div><i id="route-progress"></i></div><small id="route-remaining">280 m to go</small></div>
           <div class="hud-right"><div class="lives" id="lives" aria-label="3 chances remaining">${icon("heart")}${icon("heart")}${icon("heart")}</div><button class="icon-button pause-button" id="pause-button" aria-label="Pause game">${icon("pause")}</button></div>
-          <div class="power" id="power" hidden>${icon("bolt", 16)} BAG MAGNET <span id="power-time">9s</span></div>
+          <div class="power" id="power" hidden>${icon("magnet", 16)} BAG MAGNET <span id="power-time">9s</span><i class="power-meter" id="power-meter"></i></div>
         </div>
         <div class="menu-overlay" id="menu-overlay">
           <div class="game-intro" id="game-intro"><div class="game-category"><span>THE FIRST SHIFT</span><span>ENDLESS RUNNER</span></div><h2>BREEZEWAY<br><span>RUSH</span><span class="title-star" aria-hidden="true">✦</span></h2><p>A clean community. A wild commute.<br>Grab the bags. Dodge the bulk. Own the shift.</p><button class="play-button" id="play-button">LET’S ROLL ${icon("arrow", 22)}</button><span class="start-hint">${icon("keyboard", 16)} Keyboard ready <span>·</span> Press Enter to start</span><div class="personal-best">${icon("trophy", 16)} YOUR BEST <strong id="intro-best">${format(best())}</strong></div></div>
           <div class="scene-sticker"><span>YOUR NEXT SHIFT<br>LOOKS A LITTLE DIFFERENT.</span><svg width="50" height="44" viewBox="0 0 50 44" aria-hidden="true"><path d="M4 3c24-1 31 10 25 28m-7-8 7 10 10-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
         </div>
         <div class="center-overlay" id="center-overlay" hidden></div>
+        <div id="pickup-feedback" aria-hidden="true"></div>
         <div class="game-toast" id="game-toast" role="status" aria-live="polite"></div>
         <div class="countdown" id="countdown" hidden aria-live="assertive"></div>
         <div class="touch-controls" id="touch-controls" hidden><button data-action="left" aria-label="Move left">←</button><button data-action="right" aria-label="Move right">→</button><button data-action="slide" aria-label="Slide">↓</button><button data-action="jump" aria-label="Jump">↑</button></div>
@@ -151,14 +155,15 @@ function toast(message) {
   );
 }
 function onEvent(event) {
-  audio.effect(event.type);
+  if (event.type !== "pickup") audio.effect(event.type);
   if (event.type === "pickup") {
-    world?.burst(event.lane);
+    world?.collect(event);
+    if (event.magnetic) audio.effect("pull");
     if (event.combo % 8 === 0 && event.combo <= 32)
       toast(`${Math.min(5, 1 + event.combo / 8)}× MULTIPLIER · KEEP IT CLEAN`);
   }
   if (event.type === "magnet") {
-    world?.burst(event.lane);
+    world?.collect(event);
     toast("BAG MAGNET · CLEAN SWEEP!");
   }
   if (event.type === "hit") {
@@ -181,6 +186,33 @@ try {
     quality: settings.quality,
   });
   world.setQuality(settings.quality);
+  world.onCollectionArrival = (event) => {
+    if (event.type === "pickup") {
+      audio.effect("pickup");
+      if (!settings.motion) return;
+      const layer = $("#pickup-feedback");
+      if (layer.children.length >= 8) layer.firstElementChild.remove();
+      const point = world.collectionScreenPoint(model),
+        text = document.createElement("span");
+      text.className = "pickup-points";
+      text.textContent = `+${event.points}`;
+      text.style.left = `${point.x + (event.lane - 1) * 22}px`;
+      text.style.top = `${point.y}px`;
+      layer.append(text);
+      text.animate(
+        [
+          { transform: "translate(-50%,0) scale(.7)", opacity: 0 },
+          {
+            transform: "translate(-50%,-10px) scale(1)",
+            opacity: 1,
+            offset: 0.2,
+          },
+          { transform: "translate(-50%,-48px) scale(.9)", opacity: 0 },
+        ],
+        { duration: 600, easing: "cubic-bezier(.2,.7,.2,1)" },
+      ).onfinish = () => text.remove();
+    }
+  };
 } catch (error) {
   $("#play-button").disabled = true;
   $("#play-button").textContent = "3D UNAVAILABLE";
@@ -206,9 +238,15 @@ if (world) {
         }
       }
     })
-    .finally(() => {
+    .then(() => {
       $("#play-button").disabled = false;
       $("#play-button").innerHTML = `LET’S ROLL ${icon("arrow", 22)}`;
+    })
+    .catch((error) => {
+      $("#play-button").textContent = "ASSETS COULD NOT LOAD";
+      $("#game-intro p").textContent =
+        "Please refresh to try loading the game again.";
+      console.error("Game assets failed to load", error);
     });
 }
 
@@ -244,6 +282,21 @@ function updateHUD() {
     `${Math.ceil(COMMUNITY_DISTANCE - (model.distance % COMMUNITY_DISTANCE))} m to go`;
   $("#power").hidden = model.magnet <= 0;
   $("#power-time").textContent = `${Math.ceil(model.magnet)}s`;
+  $("#power-meter").style.transform =
+    `scaleX(${Math.max(0, model.magnet / 9)})`;
+  $("#power").classList.toggle(
+    "expiring",
+    model.magnet > 0 && model.magnet < 2,
+  );
+  $("#route-caption").textContent = reviewRun
+    ? "FIELD GUIDE"
+    : "NEXT NEIGHBORHOOD";
+  if (reviewRun) {
+    $("#route-name").textContent = "MAGNET PRACTICE";
+    $("#route-remaining").textContent = "Practice scores are not saved";
+    $("#route-progress").style.width =
+      `${Math.min(100, (model.distance / 115) * 100)}%`;
+  }
   const zone = world?.currentTheme(model) ?? 0;
   if (zone !== lastZone) {
     lastZone = zone;
@@ -263,7 +316,9 @@ function hideCenter() {
   $("#center-overlay").hidden = true;
   $("#center-overlay").innerHTML = "";
 }
+let reviewRun = false;
 function beginRun() {
+  reviewRun = false;
   if (!world || model.state === "countdown" || $("#play-button").disabled)
     return;
   const bounds = $(".game-shell").getBoundingClientRect();
@@ -328,7 +383,7 @@ function finishRun() {
   updateHUD();
   const score = model.totalScore;
   const previousBest = best();
-  if (!saved) {
+  if (!saved && !reviewRun) {
     records.push({
       score,
       bags: model.bags,
@@ -344,7 +399,7 @@ function finishRun() {
   $("#touch-controls").hidden = true;
   $("#center-overlay").hidden = false;
   $("#center-overlay").innerHTML =
-    `<div class="result-card"><span class="small-tag">${score > previousBest ? "NEW PERSONAL BEST ✦" : "THAT’S A WRAP"}</span><h2>SHIFT COMPLETE.</h2><div class="result-score pixel">${format(score)}</div><span class="score-label">TOTAL POINTS</span><div class="result-stats"><span><b>${model.bags}</b>BAGS COLLECTED</span><span><b>${format(model.distance)} m</b>DISTANCE COVERED</span></div><button class="play-button" id="again-button">ONE MORE SHIFT ${icon("arrow", 20)}</button><div class="result-actions"><button id="share-button">Copy my score</button><button id="home-button">Back to arcade</button></div></div>`;
+    `<div class="result-card"><span class="small-tag">${reviewRun ? "PRACTICE COMPLETE" : score > previousBest ? "NEW PERSONAL BEST ✦" : "THAT’S A WRAP"}</span><h2>SHIFT COMPLETE.</h2><div class="result-score pixel">${format(score)}</div><span class="score-label">TOTAL POINTS</span><div class="result-stats"><span><b>${model.bags}</b>BAGS COLLECTED</span><span><b>${format(model.distance)} m</b>DISTANCE COVERED</span></div><button class="play-button" id="again-button">ONE MORE SHIFT ${icon("arrow", 20)}</button><div class="result-actions"><button id="share-button">Copy my score</button><button id="home-button">Back to arcade</button></div></div>`;
   $("#again-button").onclick = beginRun;
   $("#home-button").onclick = goHome;
   $("#share-button").onclick = async () => {
@@ -363,6 +418,7 @@ function finishRun() {
   );
 }
 function goHome() {
+  reviewRun = false;
   clearInterval(countdownTimer);
   model.reset();
   model.state = "ready";
@@ -438,7 +494,7 @@ function openDialog(type) {
   if (model.state === "running") model.command("pause");
   if (type === "how")
     $("#dialog-content").innerHTML =
-      `<span class="small-tag">BREEZEWAY RUSH · FIELD GUIDE</span><h2 id="dialog-title">Find your flow.</h2><p class="dialog-intro">You’re the valet. The breezeway is your route.<br>Make this your cleanest shift yet.</p><div class="guide-grid"><div>${icon("arrow", 28)}<h3>Pick your lane</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Move between three lanes.</p></div><div>${icon("jump", 28)}<h3>Clear the boxes</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Jump over cardboard boxes.</p></div><div>${icon("slide", 28)}<h3>Keep a low profile</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Slide under striped barriers.</p></div></div><div class="guide-details"><p>${icon("bag")} <span><b>Pick up green-ringed trash bags.</b> Each bag earns 25 points. Every 8 consecutive bags raises your multiplier, up to 5×.</span></p><p>${icon("bolt")} <span><b>Grab the glowing magnet.</b> Pull in bags from every lane for 9 seconds.</span></p><p>${icon("heart")} <span><b>Watch out for bulk furniture.</b> Change lanes around tall furniture piles. You have 3 chances; a collision resets your streak.</span></p></div><p class="dialog-note">Pause with <kbd>Esc</kbd> or <kbd>P</kbd>. Your best shifts are saved on this device. No account needed.</p><button class="play-button" id="guide-done">GOT IT ${icon("arrow", 18)}</button>`;
+      `<span class="small-tag">BREEZEWAY RUSH · FIELD GUIDE</span><h2 id="dialog-title">Find your flow.</h2><p class="dialog-intro">You’re the valet. The breezeway is your route.<br>Make this your cleanest shift yet.</p><div class="guide-grid"><div>${icon("arrow", 28)}<h3>Pick your lane</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Move between three lanes.</p></div><div>${icon("jump", 28)}<h3>Clear the boxes</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Jump over cardboard boxes.</p></div><div>${icon("slide", 28)}<h3>Keep a low profile</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Slide under striped barriers.</p></div></div><div class="guide-details"><p>${icon("bag")} <span><b>Pick up tied trash bags.</b> Each bag earns 25 points. Every 8 consecutive bags raises your multiplier, up to 5×.</span></p><p>${icon("bolt")} <span><b>Grab the glowing magnet.</b> Pull in bags from every lane for 9 seconds.</span></p><p>${icon("heart")} <span><b>Watch out for bulk furniture.</b> Change lanes around tall furniture piles. You have 3 chances; a collision resets your streak.</span></p></div><p class="dialog-note">Pause with <kbd>Esc</kbd> or <kbd>P</kbd>. Your best shifts are saved on this device. No account needed.</p><div class="guide-actions"><button class="play-button" id="guide-done">GOT IT ${icon("arrow", 18)}</button><button class="secondary-button" id="guide-practice">Try the magnet</button></div>`;
   if (type === "records")
     $("#dialog-content").innerHTML =
       `<span class="small-tag">YOUR CORNER OF THE ARCADE</span><h2 id="dialog-title">Best shifts.</h2><p class="dialog-intro">A little friendly competition. With yourself.</p>${records.length ? `<div class="records-list">${records.map((r, i) => `<div><span class="rank">${String(i + 1).padStart(2, "0")}</span><span><b>${format(r.score)} pts</b><small>${format(r.bags)} bags · ${format(r.distance)} m</small></span><time>${new Date(r.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</time>${i === 0 ? icon("trophy", 20) : ""}</div>`).join("")}</div>` : `<div class="empty-records">${icon("trophy", 44)}<h3>Your first shift is calling.</h3><p>Finish a run to put your name on the board.</p></div>`}<p class="dialog-note">Personal records live in this browser on this device.</p>`;
@@ -447,6 +503,10 @@ function openDialog(type) {
       `<span class="small-tag">MAKE YOURSELF AT HOME</span><h2 id="dialog-title">Your setup.</h2><p class="dialog-intro">A few small tweaks for your kind of play.</p><div class="settings-list"><label><span><b>Arcade audio</b><small>A light beat and satisfying little pickups.</small></span><input type="checkbox" id="audio-setting" ${!settings.muted ? "checked" : ""}></label><label><span><b>Extra motion</b><small>Camera feedback, particles, and moving preview.</small></span><input type="checkbox" id="motion-setting" ${settings.motion ? "checked" : ""}></label><label><span><b>Graphics quality</b><small>Try Performance for a smoother run.</small></span><select id="quality-setting"><option value="auto">Balanced</option><option value="high">Cinematic</option><option value="low">Performance</option></select></label></div><p class="dialog-note">Keyboard: arrows or WASD · Jump: Space · Pause: Esc</p>`;
   dialog.showModal();
   $("#guide-done")?.addEventListener("click", () => dialog.close());
+  $("#guide-practice")?.addEventListener("click", () => {
+    dialog.close();
+    rehearseShift("magnet");
+  });
   if (type === "settings") {
     $("#quality-setting").value = settings.quality;
     $("#audio-setting").onchange = (e) => {
@@ -491,6 +551,7 @@ dialog.addEventListener("click", (event) => {
 dialog.addEventListener("close", () => {
   if (model.state === "paused")
     $("#resume-button")?.focus({ preventScroll: true });
+  else if (model.state === "running") stage.focus({ preventScroll: true });
   else previousFocus?.focus({ preventScroll: true });
 });
 document.documentElement.classList.toggle("reduced-motion", !settings.motion);
@@ -506,10 +567,64 @@ if (debug) {
     "position:fixed;bottom:8px;left:8px;background:#111e;color:#cf9;padding:10px;z-index:99;font:11px monospace;pointer-events:none";
   document.body.append(meter);
 }
+function rehearseShift(kind) {
+  if (!world || $("#play-button").disabled) return;
+  clearInterval(countdownTimer);
+  world.reset();
+  model.start(420);
+  reviewRun = true;
+  saved = true;
+  accumulator = 0;
+  model.nextRow = Infinity;
+  model.items = [];
+  if (kind === "magnet") {
+    model.items.push({
+      id: "review-magnet",
+      type: "magnet",
+      lane: 1,
+      z: -3,
+      done: false,
+    });
+    for (let row = 0; row < 8; row++)
+      for (let lane = 0; lane < 3; lane++)
+        model.items.push({
+          id: `review-${row}-${lane}`,
+          type: "bag",
+          lane,
+          z: -15 - row * 6 - lane * 0.7,
+          done: false,
+        });
+  }
+  $("#menu-overlay").hidden = true;
+  $("#hud").hidden = false;
+  $("#countdown").hidden = true;
+  hideCenter();
+  stage.classList.add("playing");
+  input.active = true;
+  audio.unlock();
+  updateHUD();
+
+  stage.focus({ preventScroll: true });
+  toast(
+    kind === "magnet"
+      ? "PRACTICE SHIFT · FOLLOW THE PULL"
+      : "ANIMATION REHEARSAL",
+  );
+}
+const review = debug
+  ? mountReviewControls({
+      command: (action) => model.command(action),
+      home: goHome,
+      rehearse: rehearseShift,
+    })
+  : { speed: 1, frozen: false, step: 0 };
 let last = performance.now();
 function frame(now) {
   const elapsed = (now - last) / 1000;
-  const dt = Math.min(0.05, elapsed);
+  const dt = review.frozen
+    ? review.step
+    : Math.min(0.05, elapsed) * review.speed;
+  review.step = 0;
   last = now;
   if (!document.hidden) {
     accumulator += dt;
@@ -517,8 +632,17 @@ function frame(now) {
       model.update(STEP);
       accumulator -= STEP;
     }
-    world?.update(dt, model);
-    audio.update(model.time, model.state === "running");
+    if (reviewRun && model.state === "running" && model.distance > 115) {
+      model.state = "over";
+      finishRun();
+    }
+    if (dt > 0) world?.update(dt, model);
+    else world?.render();
+    audio.update(
+      model.time,
+      model.state === "running",
+      model.y < 0.04 && model.slide <= 0,
+    );
     uiElapsed += dt;
     if (uiElapsed > 0.09) {
       updateHUD();
@@ -528,7 +652,7 @@ function frame(now) {
       sampleTime += elapsed;
       sampleFrames++;
       if (sampleTime >= 1) {
-        meter.textContent = `${Math.round(sampleFrames / sampleTime)} fps · ${world.renderer.info.render.calls} draws · ${format(world.renderer.info.render.triangles)} triangles · ${world.renderer.info.memory.geometries} geometries · ${model.items.length} items · ${model.state}`;
+        meter.textContent = `${Math.round(sampleFrames / sampleTime)} fps · ${world.renderer.info.render.calls} draws · ${format(world.renderer.info.render.triangles)} triangles · ${world.renderer.info.memory.geometries} geometries · ${model.items.length} items · ${world.effects.flights.length} in flight · ${model.state}`;
         sampleTime = 0;
         sampleFrames = 0;
       }

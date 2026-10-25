@@ -4,6 +4,8 @@ export class GameAudio {
     this.context = null;
     this.nextBeat = 0;
     this.beat = 0;
+    this.nextStep = 0;
+    this.noiseBuffer = null;
   }
   unlock() {
     try {
@@ -28,13 +30,47 @@ export class GameAudio {
     oscillator.start(at);
     oscillator.stop(at + duration + 0.02);
   }
+  noise(duration, volume, cutoff = 900, delay = 0) {
+    if (this.muted || !this.context || this.context.state !== "running") return;
+    if (!this.noiseBuffer) {
+      this.noiseBuffer = this.context.createBuffer(
+        1,
+        this.context.sampleRate,
+        this.context.sampleRate,
+      );
+      const data = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    const at = this.context.currentTime + delay;
+    const source = this.context.createBufferSource();
+    source.buffer = this.noiseBuffer;
+    const filter = this.context.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = cutoff;
+    filter.Q.value = 0.6;
+    const gain = this.context.createGain();
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(volume, at + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + duration);
+    source.connect(filter).connect(gain).connect(this.context.destination);
+    source.start(at);
+    source.stop(at + duration + 0.02);
+  }
   effect(type) {
+    if (type === "pull") {
+      this.noise(0.28, 0.055, 1800);
+      this.tone(180, 0.3, "sine", 0.018, 0, 440);
+    }
     if (type === "pickup") {
+      this.noise(0.12, 0.075, 1400);
       this.tone(740, 0.09, "sine", 0.08);
       this.tone(1110, 0.16, "sine", 0.05, 0.055);
     }
     if (type === "jump") this.tone(210, 0.19, "triangle", 0.07, 0, 580);
-    if (type === "slide") this.tone(350, 0.15, "triangle", 0.05, 0, 100);
+    if (type === "slide") {
+      this.noise(0.35, 0.055, 700);
+      this.tone(350, 0.15, "triangle", 0.035, 0, 100);
+    }
     if (type === "hit") this.tone(120, 0.3, "sawtooth", 0.045, 0, 40);
     if (type === "magnet")
       [523, 659, 784, 1047].forEach((f, i) =>
@@ -45,10 +81,15 @@ export class GameAudio {
         this.tone(f, 0.3, "triangle", 0.1, i * 0.12),
       );
   }
-  update(time, running) {
+  update(time, running, grounded = true) {
     if (!running) {
       this.nextBeat = time;
+      this.nextStep = time;
       return;
+    }
+    if (grounded && time > this.nextStep) {
+      this.nextStep = time + 0.32;
+      this.noise(0.045, 0.022, 500);
     }
     if (time > this.nextBeat) {
       this.nextBeat = time + 0.26;

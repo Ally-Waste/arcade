@@ -1,0 +1,32 @@
+import { spawnSync } from "node:child_process";
+import { mkdirSync, renameSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const blender =
+  process.env.ALLY_BLENDER_BIN ??
+  (process.platform === "darwin"
+    ? "/Applications/Blender.app/Contents/MacOS/Blender"
+    : "blender");
+const run = (command, args) => {
+  const result = spawnSync(command, args, { cwd: root, stdio: "inherit" });
+  if (result.status !== 0)
+    throw new Error(`${command} failed (${result.status})`);
+};
+mkdirSync(path.join(root, "tools/.cache"), { recursive: true });
+for (const [script, name] of [
+  ["build_valet.py", "valet"],
+  ["build_bags.py", "trash-bags"],
+]) {
+  run(blender, ["--background", "--python", `tools/${script}`]);
+  const target = `public/assets/models/${name}.glb`,
+    compressed = `tools/.cache/${name}-compressed.glb`;
+  run(process.platform === "win32" ? "npx.cmd" : "npx", [
+    "--yes",
+    "@gltf-transform/cli@4.5.1",
+    "meshopt",
+    target,
+    compressed,
+  ]);
+  renameSync(path.join(root, compressed), path.join(root, target));
+}

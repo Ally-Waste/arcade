@@ -3,3 +3,6 @@ dist/
 .DS_Store
 *.tgz
 *.tar.gz
+tools/*.blend1
+tools/*-review.png
+tools/.cache/

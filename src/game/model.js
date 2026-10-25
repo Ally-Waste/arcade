@@ -160,7 +160,7 @@ export class RunnerModel {
         item.done = true;
         if (item.type === "magnet") {
           this.magnet = 9;
-          this.onEvent({ type: "magnet", lane: item.lane });
+          this.onEvent({ type: "magnet", id: item.id, z: item.z, lane: item.lane });
         } else {
           this.bags++;
           this.combo++;
@@ -168,6 +168,9 @@ export class RunnerModel {
           this.score += points;
           this.onEvent({
             type: "pickup",
+            id: item.id,
+            z: item.z,
+            magnetic: !!reach,
             points,
             lane: item.lane,
             combo: this.combo,

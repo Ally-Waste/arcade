@@ -13,6 +13,7 @@ import {
   brick,
   surface,
   plant,
+  leafMesh,
   palm,
   tree,
   waterMaterial,
@@ -278,29 +279,90 @@ function floor(parent, theme) {
   }
 }
 function flowerBox(parent, side, x, y, z) {
-  box(parent, mat("#977154", 0.7), side * x, y, z, 0.42, 0.35, 1.9, 0.05);
-  for (let j = -4; j <= 4; j++) {
-    ellipsoid(
-      parent,
-      mat(j % 2 ? "#6e9145" : "#83a950", 0.8),
-      side * (x - 0.06),
-      y + 0.27,
-      z + j * 0.2,
-      0.24,
-      0.25,
-      0.19,
+  const planter = new THREE.Group();
+  planter.position.set(side * x, y, z);
+  parent.add(planter);
+  const clay = mat("#ad7959", 0.83),
+    rim = mat("#c08d65", 0.8);
+  box(planter, clay, 0, 0, 0, 0.42, 0.35, 1.9, 0.045);
+  box(planter, mat("#433c2d", 0.96), 0, 0.178, 0, 0.34, 0.012, 1.78, 0);
+  for (const dx of [-0.2, 0.2])
+    box(planter, rim, dx, 0.18, 0, 0.045, 0.055, 1.93, 0.012);
+  for (const dz of [-0.935, 0.935])
+    box(planter, rim, 0, 0.18, dz, 0.42, 0.055, 0.045, 0.012);
+  const stem = mat("#627942", 0.79);
+  const colors = ["#497244", "#5f8c4d", "#769d51", "#3e6644"];
+  const sprig = (points, radius = 0.0035) => {
+    const curve = new THREE.CatmullRomCurve3(
+      points.map((p) => new THREE.Vector3(...p)),
     );
-    if (j % 2 === 0)
-      ellipsoid(
-        parent,
-        j % 3 ? "#d78296" : "#eabbaa",
-        side * (x - 0.16),
-        y + 0.45,
-        z + j * 0.2,
-        0.115,
-        0.08,
-        0.12,
+    const mesh = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 4, radius, 4, false),
+      stem,
+    );
+    planter.add(mesh);
+  };
+  for (let j = -4; j <= 4; j++) {
+    const origin = new THREE.Vector3(0, 0.19, j * 0.2);
+    for (let i = 0; i < 4; i++) {
+      const angle = i * 2.399 + j * 0.74;
+      const hanging = i === 3 && j % 2 === 0;
+      const end = new THREE.Vector3(
+        hanging ? -side * 0.31 : Math.cos(angle) * 0.21,
+        hanging ? 0.05 : 0.3 + 0.095 * Math.sin(i * 1.73 + j) ** 2,
+        origin.z + Math.sin(angle) * 0.19,
       );
+      sprig(
+        [
+          origin.toArray(),
+          [(origin.x + end.x) * 0.52, 0.28, (origin.z + end.z) * 0.5],
+          end.toArray(),
+        ],
+        0.0035,
+      );
+      const blade = leafMesh(
+        planter,
+        mat(colors[(i + j + 8) % colors.length], 0.72),
+        i % 3 === 0 ? "spear" : "broad",
+      );
+      blade.position.copy(origin).lerp(end, 0.67);
+      blade.quaternion.setFromUnitVectors(
+        new THREE.Vector3(0, 0, 1),
+        end.clone().sub(origin).normalize(),
+      );
+      blade.scale.set(0.052, 0.12, origin.distanceTo(end) * 0.48);
+    }
+    if (j % 2 === 0) {
+      const bloom = new THREE.Group();
+      bloom.position.set(
+        -side * (0.08 + 0.05 * Math.sin(j)),
+        0.43 + 0.035 * Math.cos(j),
+        origin.z,
+      );
+      bloom.rotation.z = -side * 0.34;
+      planter.add(bloom);
+      sprig(
+        [
+          origin.toArray(),
+          [-side * 0.04, 0.34, origin.z],
+          bloom.position.toArray(),
+        ],
+        0.004,
+      );
+      for (let p = 0; p < 5; p++) {
+        const angle = (p * Math.PI * 2) / 5;
+        const petal = leafMesh(
+          bloom,
+          mat(j % 3 ? "#dc8e99" : "#f1d7bb", 0.78),
+          "petal",
+          false,
+        );
+        petal.position.set(Math.sin(angle) * 0.043, 0, Math.cos(angle) * 0.043);
+        petal.rotation.y = angle;
+        petal.scale.set(0.032, 0.08, 0.055);
+      }
+      cylinder(bloom, mat("#d7ae55", 0.8), 0, 0.012, 0, 0.019, 0.019, 0.018, 8);
+    }
   }
 }
 function garden(g, variant) {

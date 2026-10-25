@@ -2075,3 +2075,84 @@ dialog .play-button {
     font-size: 20px;
   }
 }
+
+.review-controls {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 1500;
+  width: 176px;
+  padding: 12px;
+  border: 1px solid #b1d96c55;
+  border-radius: 12px;
+  background: #172016ed;
+  box-shadow: 0 8px 30px #0005;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.review-controls > span {
+  grid-column: 1/-1;
+  color: #badd83;
+  font: 9px monospace;
+  letter-spacing: 0.1em;
+  margin-bottom: 5px;
+}
+.review-controls button {
+  padding: 8px 5px;
+  border-radius: 5px;
+  color: #e8f0de;
+  background: #ffffff0c;
+  font:
+    10px Geist,
+    sans-serif;
+}
+.review-controls button[aria-pressed="true"] {
+  color: #14200d;
+  background: #badd83;
+}
+.power {
+  overflow: hidden;
+  padding-bottom: 12px;
+  box-shadow: 0 3px 16px #355c2330;
+}
+.power-meter {
+  position: absolute;
+  height: 3px;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  background: #376319;
+  transform-origin: left;
+  transition: transform 0.1s linear;
+}
+.power.expiring {
+  background: #e3e58a;
+}
+.guide-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.guide-actions .play-button {
+  width: auto;
+  min-width: 160px;
+}
+#pickup-feedback {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  overflow: hidden;
+}
+.pickup-points {
+  position: absolute;
+  color: #e3ffc2;
+  font:
+    600 23px Geist,
+    sans-serif;
+  letter-spacing: -0.06em;
+  text-shadow:
+    0 2px 4px #294415,
+    0 0 12px #26402099;
+}

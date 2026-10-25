@@ -5,6 +5,9 @@ import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { CollectionEffects } from "./magnet-effects.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
@@ -28,61 +31,9 @@ import { routeTheme, COMMUNITY_DISTANCE } from "./route.js";
 
 const CHUNKS = 9,
   LENGTH = 14;
-function bag() {
-  const g = new THREE.Group();
-  const plastic = physical("bag-plastic", {
-    color: "#344a38",
-    roughness: 0.38,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.28,
-  });
-  const geometry = new THREE.SphereGeometry(0.49, 32, 24),
-    p = geometry.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i),
-      y = p.getY(i),
-      z = p.getZ(i),
-      a = Math.atan2(z, x),
-      r =
-        1 + 0.045 * Math.sin(a * 9 + y * 7) + 0.018 * Math.sin(a * 17 - y * 5);
-    p.setXYZ(i, x * r * 0.87, y * 1.12, z * r * 0.86);
-  }
-  geometry.computeVertexNormals();
-  const body = new THREE.Mesh(geometry, plastic);
-  body.position.y = 0.57;
-  g.add(body);
-  ellipsoid(g, plastic, 0.1, 0.48, 0.14, 0.3, 0.39, 0.26);
-  cylinder(g, plastic, 0, 1.06, 0, 0.07, 0.13, 0.18, 12);
-  for (const sign of [-1, 1])
-    box(
-      g,
-      mat("#b2cd76", 0.5),
-      sign * 0.09,
-      1.15,
-      0,
-      0.18,
-      0.045,
-      0.06,
-      0.018,
-    ).rotation.z = sign * 0.4;
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.61, 0.025, 8, 48),
-    glow("#b6e66a", 2),
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.08;
-  g.add(ring);
-  const shard = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.085),
-    glow("#dcff9c", 2.4),
-  );
-  shard.position.y = 1.43;
-  g.add(shard);
-  return g;
-}
 function makeItem(type) {
   const g = new THREE.Group();
-  if (type === "bag") return bag();
+  if (type === "bag") return g;
   if (type === "box") {
     box(g, mat("#bb8c52", 0.92), 0, 0.52, 0, 1.42, 1.04, 1.18, 0.055);
     box(g, mat("#d5ac70", 0.88), 0, 1.055, 0, 1.45, 0.045, 1.2, 0.018);
@@ -406,6 +357,17 @@ export class GameWorld {
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.position.set(0, 0.08, PLAYER_Z);
     this.scene.add(this.shadow);
+    this.collectionTarget = new THREE.Vector3();
+    this.footPositions = [new THREE.Vector3(), new THREE.Vector3()];
+    this.footShadows = this.footPositions.map(() => {
+      const shadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.52, 0.65),
+        this.shadow.material.clone(),
+      );
+      shadow.rotation.x = -Math.PI / 2;
+      this.scene.add(shadow);
+      return shadow;
+    });
     this.itemMeshes = new Map();
     this.pools = new Map();
     this.prototypes = new Map(
@@ -464,7 +426,38 @@ export class GameWorld {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.setQuality(quality);
-    this.ready = Promise.all([this.ready, materialsReady()]);
+    this.effects = new CollectionEffects(this.scene, {
+      onArrival: (event) => this.onCollectionArrival?.(event),
+    });
+    this.bagVariants = [];
+    const bagsReady = new GLTFLoader()
+      .setMeshoptDecoder(MeshoptDecoder)
+      .loadAsync("/assets/models/trash-bags.glb")
+      .then((gltf) => {
+        for (const name of ["Bag_Tall", "Bag_Full", "Bag_Leaning"]) {
+          const group = gltf.scene.getObjectByName(name);
+          if (!group) throw new Error(`Missing bag asset ${name}`);
+          group.traverse((mesh) => {
+            if (mesh.isMesh) mesh.castShadow = mesh.receiveShadow = true;
+          });
+          this.bagVariants.push(group);
+        }
+        this.prototypes.set("bag", this.bagVariants[0]);
+        // Replace loading placeholders in the attract scene with the actual assets.
+        const placeholders = this.previewProps.children.slice(0, 3);
+        placeholders.forEach((old, i) => {
+          const mesh = this.bagVariants[i].clone(true);
+          mesh.position.copy(old.position);
+          this.previewProps.remove(old);
+          this.previewProps.add(mesh);
+        });
+      });
+    this.ready = Promise.all([
+      this.ready,
+      materialsReady(),
+      this.player.ready,
+      bagsReady,
+    ]);
   }
   setupPost() {
     const target = new THREE.WebGLRenderTarget(1, 1, {
@@ -602,8 +595,55 @@ export class GameWorld {
   currentTheme(model) {
     return routeTheme(model.distance, this.startTheme);
   }
+  collectionScreenPoint(model) {
+    const point = new THREE.Vector3(
+      model.x + 0.36,
+      model.y + 1.4,
+      PLAYER_Z,
+    ).project(this.camera);
+    return {
+      x: (point.x * 0.5 + 0.5) * this.container.clientWidth,
+      y: (-0.5 * point.y + 0.5) * this.container.clientHeight,
+    };
+  }
+  collect(event) {
+    let entry = this.itemMeshes.get(event.id);
+    if (!entry) {
+      const mesh = this.getItemMesh(
+        event.type === "magnet" ? "magnet" : "bag",
+        event.id,
+      );
+      mesh.position.set(LANES[event.lane], 0, event.z ?? PLAYER_Z);
+      this.scene.add(mesh);
+      entry = { mesh, type: event.type === "magnet" ? "magnet" : "bag" };
+    }
+    this.itemMeshes.delete(event.id);
+    const type = entry.type;
+    this.effects.collect(entry.mesh, event, (mesh) => {
+      this.scene.remove(mesh);
+      if (!this.pools.has(type)) this.pools.set(type, []);
+      this.pools.get(type).push(mesh);
+    });
+  }
+  getItemMesh(type, id = "") {
+    const pooled = this.pools.get(type)?.pop();
+    if (pooled) {
+      pooled.scale.setScalar(1);
+      return pooled;
+    }
+    const variant =
+      type === "bag" && this.bagVariants?.length
+        ? this.bagVariants[
+            [...String(id)].reduce((n, c) => n + c.charCodeAt(0), 0) % 3
+          ]
+        : this.prototypes.get(type);
+    return variant.clone(true);
+  }
   burst(lane, hit = false) {
-    if (hit) this.shake = 0.3;
+    if (hit) {
+      this.shake = 0.3;
+      this.player.react();
+    }
     for (let i = 0; i < (this.lowMotion ? 5 : 22); i++)
       this.particles.push({
         x: LANES[lane],
@@ -619,6 +659,7 @@ export class GameWorld {
   reset() {
     for (const [id, entry] of this.itemMeshes) this.release(id, entry);
     this.particles = [];
+    this.effects.reset();
     this.shake = 0;
     this.resetSections();
   }
@@ -707,12 +748,18 @@ export class GameWorld {
       preview: this.preview,
       lowMotion: this.lowMotion,
     });
-    this.player.root.visible = true;
     this.shadow.position.set(model.x, 0.082, PLAYER_Z + this.preview * 0.6);
     this.shadow.scale.setScalar(
       (1 + this.preview * 0.45) * (1 - model.y * 0.15),
     );
-    this.shadow.material.opacity = 1 - model.y * 0.2;
+    this.shadow.material.opacity = 0.55 * (1 - model.y * 0.2);
+    this.player.getFeet(this.footPositions);
+    this.footShadows.forEach((shadow, i) => {
+      const p = this.footPositions[i];
+      shadow.position.set(p.x, 0.078, p.z);
+      shadow.material.opacity = Math.max(0, 0.95 - (p.y - 0.22) * 3.5);
+      shadow.scale.setScalar(1 + this.preview * 0.25);
+    });
     const active = new Set(
       model.items
         .filter((i) => !i.done || !["bag", "magnet"].includes(i.type))
@@ -724,9 +771,7 @@ export class GameWorld {
       if (!active.has(item.id)) continue;
       let entry = this.itemMeshes.get(item.id);
       if (!entry) {
-        const mesh =
-          this.pools.get(item.type)?.pop() ??
-          this.prototypes.get(item.type).clone();
+        const mesh = this.getItemMesh(item.type, item.id);
         entry = { mesh, type: item.type };
         this.scene.add(mesh);
         this.itemMeshes.set(item.id, entry);
@@ -734,7 +779,7 @@ export class GameWorld {
       entry.mesh.position.set(
         LANES[item.lane],
         item.type === "bag"
-          ? Math.sin(t * 3 + item.z) * 0.045
+          ? 0
           : item.type === "magnet"
             ? Math.sin(t * 3) * 0.12
             : 0,
@@ -742,6 +787,8 @@ export class GameWorld {
       );
       if (item.type === "magnet") entry.mesh.rotation.y = t * 1.7;
     }
+    this.player.getCollectionPoint(this.collectionTarget);
+    this.effects.update(dt, model, this.lowMotion, this.collectionTarget);
     this.particles = this.particles.filter((p) => p.life > 0);
     this.particleMesh.count = this.particles.length;
     this.particles.forEach((p, i) => {
@@ -779,6 +826,7 @@ export class GameWorld {
   destroy() {
     this.resizeObserver.disconnect();
     this.player.dispose();
+    this.effects.dispose();
     this.environment.dispose();
     this.composer.dispose();
     this.renderer.dispose();

@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+function document(name) {
+  const b = readFileSync(
+    new URL(`../public/assets/models/${name}.glb`, import.meta.url),
+  );
+  assert.equal(b.readUInt32LE(0), 0x46546c67);
+  assert.equal(b.readUInt32LE(8), b.length);
+  return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
+}
+test("deployed valet retains skin, all four animation clips, and blinking morph targets", () => {
+  const d = document("valet");
+  assert.ok(d.skins.length > 0);
+  assert.deepEqual(d.animations.map((a) => a.name).sort(), [
+    "Idle",
+    "Jump",
+    "Run",
+    "Slide",
+  ]);
+  for (const clip of d.animations) {
+    assert.ok(clip.channels.length > 10);
+    assert.ok(clip.samplers.every((s) => d.accessors[s.input].max[0] > 0));
+  }
+  assert.ok(d.meshes.some((m) => m.extras?.targetNames?.includes("Blink")));
+  assert.ok(d.extensionsRequired.includes("EXT_meshopt_compression"));
+});
+test("bag asset provides three distinct roots, packed materials, and compression", () => {
+  const d = document("trash-bags");
+  for (const name of ["Bag_Tall", "Bag_Full", "Bag_Leaning"])
+    assert.ok(d.nodes.some((n) => n.name === name));
+  assert.ok(d.images.every((image) => image.bufferView !== undefined));
+  assert.ok(d.materials.some((m) => m.normalTexture));
+  assert.ok(d.extensionsRequired.includes("EXT_meshopt_compression"));
+});

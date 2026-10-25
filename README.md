@@ -47,7 +47,7 @@ The simulation runs at 120 fixed steps per second independently of rendering. Th
 - `src/game/cinematic-world.js`: renderer, scene lifecycle, effects, lighting, and object pools.
 - `src/game/communities.js`: five distinct architectural kits.
 - `src/game/world-kit.js`: shared geometry, material, texture, and batching helpers.
-- `src/game/character.js`: original articulated valet character and animation rig.
+- `src/game/character.js`: glTF character loader, authored clip blending, blink morphs, and movement responses.
 - `src/game/audio.js`: synthesized effects and a light original arcade beat.
 - `src/main.js`: accessible HTML interface, state transitions, settings, and local records.
 
@@ -67,4 +67,6 @@ Personal records currently live only in `localStorage`, capped at ten. Audio, gr
 
 ## Research, assets, and review
 
-See [RESEARCH.md](RESEARCH.md) for primary-source research and design decisions. See [QA.md](QA.md) for verification results and limits. All character, architecture, props, animations, UI icons, and procedural artwork were authored for this game. Ally’s logo was copied from the provided website checkout. Geist fonts use SIL OFL 1.1. The HDRI and material maps are CC0 Poly Haven assets already used in that checkout. License notices are included in `public/`.
+See [RESEARCH.md](RESEARCH.md) for primary-source research and design decisions. See [QA.md](QA.md) for verification results and limits. See [ART_PIPELINE.md](ART_PIPELINE.md) for the Blender assets, compressed glTF pipeline, animation review controls, and next quality gates. The field guide now includes a magnet practice shift whose scores are not saved.
+
+All character, architecture, props, animations, UI icons, and procedural artwork were authored for this game. Ally’s logo was copied from the provided website checkout. Geist fonts use SIL OFL 1.1. The HDRI and material maps are CC0 Poly Haven assets already used in that checkout. License notices are included in `public/`.

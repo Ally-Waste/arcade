@@ -198,14 +198,98 @@ export function ellipsoid(group, m, x, y, z, rx, ry = rx, rz = rx) {
   group.add(mesh);
   return mesh;
 }
+// A closed, gently cupped blade: 136 triangles, UVs, a pointed tip, a raised
+// midrib and curled edges. Closed film avoids double-sided shadow artifacts.
+// Local Z follows the blade, with its stem at -1 and its tip at +1.
+function leafGeometry(shape = "broad", vein = false) {
+  const key = `crafted-leaf/${shape}/${vein}`;
+  if (geometries.has(key)) return geometries.get(key);
+  const positions = [],
+    uv = [],
+    indices = [];
+  const rows = 6,
+    cols = vein ? 1 : 4;
+  const blade = (t, u, layer = 0) => {
+    const envelope = Math.sin(Math.PI * t);
+    const width = Math.pow(
+      Math.max(0.002, envelope),
+      shape === "spear" ? 1.12 : shape === "petal" ? 0.52 : 0.74,
+    );
+    const x = u * width * (1 - 0.18 * t);
+    const center = 0.52 * envelope - 0.26 * t * t;
+    const cup = -0.26 * Math.pow(Math.abs(u), 1.25) * envelope;
+    const curl = 0.07 * Math.sin(t * Math.PI * 2) * u;
+    return [x, center + cup + curl + (vein ? 0.026 : layer * 0.012), t * 2 - 1];
+  };
+  const layers = vein ? 1 : 2;
+  for (let layer = 0; layer < layers; layer++) {
+    for (let j = 0; j <= rows; j++) {
+      for (let i = 0; i <= cols; i++) {
+        const t = j / rows;
+        const u = ((i / cols) * 2 - 1) * (vein ? 0.035 : 1);
+        positions.push(...blade(t, u, layer ? -1 : 1));
+        uv.push(i / cols, t);
+      }
+    }
+  }
+  const layerSize = (rows + 1) * (cols + 1);
+  for (let layer = 0; layer < layers; layer++) {
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        const a = layer * layerSize + j * (cols + 1) + i;
+        // +Y upper surface. The lower surface has reversed winding.
+        const quad = [
+          a,
+          a + cols + 1,
+          a + 1,
+          a + 1,
+          a + cols + 1,
+          a + cols + 2,
+        ];
+        indices.push(
+          ...(layer
+            ? [quad[0], quad[2], quad[1], quad[3], quad[5], quad[4]]
+            : quad),
+        );
+      }
+    }
+  }
+  if (!vein) {
+    const edge = [];
+    for (let i = 0; i <= cols; i++) edge.push(i);
+    for (let j = 1; j <= rows; j++) edge.push(j * (cols + 1) + cols);
+    for (let i = cols - 1; i >= 0; i--) edge.push(rows * (cols + 1) + i);
+    for (let j = rows - 1; j > 0; j--) edge.push(j * (cols + 1));
+    for (let i = 0; i < edge.length; i++) {
+      const a = edge[i],
+        b = edge[(i + 1) % edge.length];
+      indices.push(a, b, a + layerSize, b, b + layerSize, a + layerSize);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(positions, 3),
+  );
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  geometries.set(key, geometry);
+  return geometry;
+}
+export function leafMesh(group, material, shape = "broad", veined = true) {
+  const mesh = new THREE.Mesh(leafGeometry(shape), getMaterial(material));
+  group.add(mesh);
+  if (veined) {
+    const vein = new THREE.Mesh(leafGeometry(shape, true), mat("#a3b66a", 0.7));
+    mesh.add(vein);
+  }
+  return mesh;
+}
 function palmLeaf(group, m, x, y, z, rx, ry, rz) {
-  const key = "palm-leaf";
-  if (!geometries.has(key))
-    geometries.set(key, new THREE.SphereGeometry(1, 10, 6));
-  const mesh = new THREE.Mesh(geometries.get(key), m);
+  const mesh = leafMesh(group, m, "spear");
   mesh.position.set(x, y, z);
   mesh.scale.set(rx, ry, rz);
-  group.add(mesh);
   return mesh;
 }
 export function cylinder(group, m, x, y, z, top, bottom, h, segments = 16) {
@@ -308,68 +392,164 @@ export function bake(group) {
   return result;
 }
 export function plant(group, x, z, scale = 1, flower = false) {
-  cylinder(
-    group,
-    mat("#ad7754", 0.75),
-    x,
-    0.28 * scale,
-    z,
-    0.33 * scale,
-    0.23 * scale,
-    0.56 * scale,
-    20,
-  );
-  cylinder(
-    group,
-    "#c99970",
-    x,
-    0.55 * scale,
-    z,
-    0.36 * scale,
-    0.36 * scale,
-    0.09 * scale,
-    20,
-  );
-  cylinder(
-    group,
-    "#4e4930",
-    x,
-    0.575 * scale,
-    z,
-    0.3 * scale,
-    0.3 * scale,
-    0.015,
-    20,
-  );
-  const rand = seededRandom(Math.floor((x + 50) * 1000 + z * 100));
-  for (let i = 0; i < 12; i++) {
-    const a = i * 2.4;
-    const r = 0.13 + rand() * 0.25;
-    ellipsoid(
-      group,
-      mat(i % 3 === 0 ? "#97b15c" : i % 3 === 1 ? "#75984c" : "#4d773b", 0.75),
-      x + Math.cos(a) * r * scale,
-      (0.75 + rand() * 0.5) * scale,
-      z + Math.sin(a) * r * scale,
-      0.18 * scale,
-      0.27 * scale,
-      0.18 * scale,
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.scale.setScalar(scale);
+  group.add(g);
+  const key = "terracotta-thrown-pot";
+  if (!geometries.has(key)) {
+    const profile = [
+      [0, 0.015],
+      [0.205, 0.015],
+      [0.227, 0.03],
+      [0.236, 0.09],
+      [0.31, 0.475],
+      [0.325, 0.505],
+      [0.349, 0.511],
+      [0.357, 0.532],
+      [0.355, 0.558],
+      [0.343, 0.578],
+      [0.322, 0.58],
+      [0.308, 0.565],
+      [0.303, 0.535],
+      [0.28, 0.39],
+      [0.235, 0.1],
+      [0, 0.1],
+    ];
+    geometries.set(
+      key,
+      new THREE.LatheGeometry(
+        profile.map(([r, h]) => new THREE.Vector2(r, h)),
+        32,
+      ),
     );
   }
-  if (flower)
-    for (let i = 0; i < 9; i++) {
-      const a = i * 2.4;
-      ellipsoid(
-        group,
-        i % 2 ? "#e79f9e" : "#b95a80",
-        x + Math.cos(a) * 0.3 * scale,
-        1.25 * scale,
-        z + Math.sin(a) * 0.3 * scale,
-        0.1 * scale,
-        0.07 * scale,
-        0.1 * scale,
+  g.add(new THREE.Mesh(geometries.get(key), mat("#b77c57", 0.88)));
+  cylinder(g, mat("#433c2d", 0.96), 0, 0.523, 0, 0.301, 0.301, 0.018, 24);
+  // A fine incised line under the rolled lip reads as pottery at close range.
+  cylinder(g, mat("#986345", 0.9), 0, 0.488, 0, 0.317, 0.315, 0.012, 32);
+  const rand = seededRandom(Math.floor((x + 50) * 1000 + z * 100));
+  const foliage = ["#497244", "#5f8c4d", "#769d51", "#3e6644"];
+  const stemMaterial = mat("#627942", 0.79);
+  const spear = !flower && rand() > 0.52;
+  const stalks = flower ? 3 : 4;
+  for (let i = 0; i < stalks; i++) {
+    const angle = i * 2.399 + rand() * 0.35;
+    const top = new THREE.Vector3(
+      Math.cos(angle) * 0.105,
+      (flower ? 1.03 : 1.27) + rand() * 0.22,
+      Math.sin(angle) * 0.105,
+    );
+    tube(
+      g,
+      stemMaterial,
+      [[0, 0.52, 0], [top.x * 0.6, top.y * 0.72, top.z * 0.6], top.toArray()],
+      0.009,
+    );
+    for (let j = 0; j < 4; j++) {
+      const a = angle + j * 2.1;
+      const start = new THREE.Vector3(
+        top.x * 0.65,
+        0.67 + j * 0.13,
+        top.z * 0.65,
+      );
+      const rise = spear ? 0.29 + rand() * 0.19 : 0.12 + rand() * 0.1;
+      const reach = spear ? 0.25 + rand() * 0.13 : 0.3 + rand() * 0.17;
+      const end = new THREE.Vector3(
+        start.x + Math.cos(a) * reach,
+        start.y + rise,
+        start.z + Math.sin(a) * reach,
+      );
+      tube(
+        g,
+        stemMaterial,
+        [
+          start.toArray(),
+          [(start.x + end.x) * 0.5, start.y + 0.05, (start.z + end.z) * 0.5],
+          end.toArray(),
+        ],
+        0.004,
+      );
+      const blade = leafMesh(
+        g,
+        mat(foliage[(i + j) % foliage.length], 0.72),
+        spear ? "spear" : "broad",
+      );
+      blade.position.copy(start).lerp(end, 0.56);
+      blade.quaternion.setFromUnitVectors(
+        new THREE.Vector3(0, 0, 1),
+        end.clone().sub(start).normalize(),
+      );
+      // Tapered blades overlap into a lush crown without becoming a solid blob.
+      blade.scale.set(
+        spear ? 0.065 : 0.105 + rand() * 0.035,
+        0.18,
+        start.distanceTo(end) * 0.58,
       );
     }
+    const shootBase = top.clone().add(new THREE.Vector3(0, -0.16, 0));
+    const shootTip = top
+      .clone()
+      .add(
+        new THREE.Vector3(Math.cos(angle) * 0.13, 0.12, Math.sin(angle) * 0.13),
+      );
+    const shoot = leafMesh(g, mat("#769d51", 0.72), "spear");
+    shoot.position.copy(shootBase).lerp(shootTip, 0.5);
+    shoot.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 0, 1),
+      shootTip.clone().sub(shootBase).normalize(),
+    );
+    shoot.scale.set(0.07, 0.17, shootBase.distanceTo(shootTip) * 0.5);
+  }
+  if (flower) {
+    for (let i = 0; i < 6; i++) {
+      const a = i * 2.399;
+      const head = new THREE.Vector3(
+        Math.cos(a) * (0.12 + rand() * 0.11),
+        1.15 + rand() * 0.24,
+        Math.sin(a) * (0.12 + rand() * 0.11),
+      );
+      tube(
+        g,
+        stemMaterial,
+        [
+          [0, 0.61, 0],
+          [head.x * 0.75, head.y - 0.22, head.z * 0.75],
+          head.toArray(),
+        ],
+        0.005,
+      );
+      const bloom = new THREE.Group();
+      bloom.position.copy(head);
+      bloom.rotation.set(0.2 * Math.sin(a), a, 0.17 * Math.cos(a));
+      g.add(bloom);
+      for (let p = 0; p < 5; p++) {
+        const angle = (p * Math.PI * 2) / 5;
+        const petal = leafMesh(
+          bloom,
+          mat(
+            i % 3 === 0 ? "#f1d7bb" : i % 3 === 1 ? "#dc8e99" : "#c56881",
+            0.78,
+          ),
+          "petal",
+          false,
+        );
+        petal.position.set(Math.sin(angle) * 0.053, 0, Math.cos(angle) * 0.053);
+        petal.rotation.y = angle;
+        petal.scale.set(0.038, 0.09, 0.068);
+      }
+      const pollenKey = "flower-pollen";
+      if (!geometries.has(pollenKey))
+        geometries.set(pollenKey, new THREE.IcosahedronGeometry(0.024, 1));
+      const pollen = new THREE.Mesh(
+        geometries.get(pollenKey),
+        mat("#d7ae55", 0.8),
+      );
+      pollen.position.y = 0.012;
+      pollen.scale.y = 0.65;
+      bloom.add(pollen);
+    }
+  }
 }
 export function palm(group, x, z, height = 5.6) {
   const bark = surface("palm_bark", "#b39a77", 1, 0.3);
