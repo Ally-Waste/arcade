@@ -1,0 +1,70 @@
+# Ally Arcade — Breezeway Rush
+
+A complete browser game and the first entry in an Ally Waste marketing arcade. Original animated-film-inspired characters and environments, Ally black/green branding, Geist and Geist Pixel, and a keyboard-first endless runner.
+
+## Run locally
+
+Requires Node 20.19+ or 22.12+.
+
+```sh
+npm install
+npm run dev
+```
+
+Vite prints the local URL. `npm run build` creates the portable static site in `dist/`. `npm run preview` serves that production build. `npm test` runs the gameplay and route tests.
+
+## Play
+
+| Action           | Keys                |
+| ---------------- | ------------------- |
+| Change lanes     | Left / Right, A / D |
+| Jump             | Up, W, Space        |
+| Slide            | Down, S             |
+| Pause / resume   | Esc, P              |
+| Start from title | Enter or Let’s Roll |
+
+Collect bags for 25 points each, build a multiplier every eight pickups without a collision, and collect the magnet for nine seconds of collection across all lanes. Jump boxes, slide below striped maintenance barriers, and change lanes around tall bulk-furniture piles. Three collisions end the shift. A hit gives a brief recovery window and resets the multiplier. Distance and successful obstacle clearances also score points.
+
+The route visits a new community every 280 metres. The five starting locations can be previewed and selected from the title screen:
+
+1. Palm Terrace — garden apartments, arched windows, stucco, planters, and terracotta.
+2. Foundry Lofts — brick urban apartments, steel fire escapes, utility details, and large windows.
+3. The Oasis — poolside resort communities, reflective water, palms, loungers, and parasols.
+4. Parkline Residences — enclosed corridors with wood doors, paneling, art, carpet, and cove lights.
+5. Cedar & Glass — contemporary mid-rises, balconies, wood accents, glass, and elevated planting.
+
+These are fictional game environments, not named Ally customers.
+
+## Rendering and gameplay
+
+The default **Cinematic** setting uses Three.js WebGL 2, physically based materials, a floating-point multipass renderer, multisample antialiasing, HDR image-based lighting, GTAO contact shadows, bloom, 4096px directional shadows, and preview-only depth of field. Balanced and Performance settings are available, but high-end visuals set the default. Scene architecture is material-batched and instanced, and scenery, obstacles, and particles have bounded lifetimes.
+
+The simulation runs at 120 fixed steps per second independently of rendering. The model, controller, renderer, and audio are separate:
+
+- `src/game/model.js`: game state, seeded obstacle generation, collision rules, score, effects.
+- `src/game/input.js`: semantic actions, currently keyboard plus touch-button input.
+- `src/game/route.js`: community sequence and route boundaries.
+- `src/game/cinematic-world.js`: renderer, scene lifecycle, effects, lighting, and object pools.
+- `src/game/communities.js`: five distinct architectural kits.
+- `src/game/world-kit.js`: shared geometry, material, texture, and batching helpers.
+- `src/game/character.js`: original articulated valet character and animation rig.
+- `src/game/audio.js`: synthesized effects and a light original arcade beat.
+- `src/main.js`: accessible HTML interface, state transitions, settings, and local records.
+
+Use `?debug=1` to inspect FPS, draw calls, submitted triangles across all rendering passes, resident geometry count, active items, and game state. These counters measure the complete composer frame, not just its final fullscreen pass. They are absent from normal play.
+
+## Future camera controls
+
+`InputController.dispatch(action, source)` is the integration seam. Supported actions are `left`, `right`, `jump`, `slide`, and `pause`. A future pose adapter should calibrate the player’s center, smooth measurements, use confidence thresholds and hysteresis, and emit discrete actions. Run inference away from the render loop and pause on lost tracking. The current game does not access a camera.
+
+## Cloudflare roadmap
+
+The current game needs no server. `wrangler.jsonc` describes a static-assets Worker serving `dist/`; it contains no account ID, credentials, custom-domain route, or Durable Object binding. It has not been deployed to the Ally Cloudflare account or connected to `arcade.allywaste.com`.
+
+When a shared backend becomes useful, add a Worker API and a SQLite-backed Durable Object for a named challenge or competition room. Use server-issued run seeds, versioned rules, action logs and score verification before accepting competitive scores. A browser’s local record is not a trusted public leaderboard result. Keep rendering and input responsiveness in the browser; use Durable Objects for coordination and durable shared state.
+
+Personal records currently live only in `localStorage`, capped at ten. Audio, graphics, and motion preferences also stay local. There are no accounts, analytics, cookies, purchases, or fabricated global leaderboard entries.
+
+## Research, assets, and review
+
+See [RESEARCH.md](RESEARCH.md) for primary-source research and design decisions. See [QA.md](QA.md) for verification results and limits. All character, architecture, props, animations, UI icons, and procedural artwork were authored for this game. Ally’s logo was copied from the provided website checkout. Geist fonts use SIL OFL 1.1. The HDRI and material maps are CC0 Poly Haven assets already used in that checkout. License notices are included in `public/`.
