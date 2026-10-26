@@ -5,6 +5,8 @@ import { GameWorld } from "./game/cinematic-world.js";
 import { COMMUNITIES, COMMUNITY_DISTANCE } from "./game/route.js";
 import { mountReviewControls } from "./game/review-controls.js";
 import { GameAudio } from "./game/audio.js";
+import { autopilotAction } from "./game/autopilot.js";
+import { startMeasurement } from "./game/measure.js";
 
 const icon = (name, size = 20) => {
   const paths = {
@@ -234,10 +236,11 @@ try {
   console.error("Could not initialize the game renderer:", error);
 }
 
+let playable = Promise.resolve();
 if (world) {
   $("#play-button").disabled = true;
   $("#play-button").textContent = "Loading…";
-  world.ready
+  playable = world.ready
     .then(() => {
       if (model.state === "ready") {
         try {
@@ -632,7 +635,9 @@ dialog.addEventListener("close", () => {
 });
 document.documentElement.classList.toggle("reduced-motion", !settings.motion);
 
-const debug = new URLSearchParams(location.search).has("debug");
+const params = new URLSearchParams(location.search);
+const debug = params.has("debug");
+const autopilot = params.has("autopilot") || params.has("measure");
 let meter = null,
   sampleTime = 0,
   sampleFrames = 0;
@@ -712,6 +717,10 @@ function frame(now) {
   if (!document.hidden) {
     accumulator += dt;
     while (accumulator >= STEP) {
+      if (autopilot) {
+        const action = autopilotAction(model);
+        if (action) model.command(action);
+      }
       model.update(STEP);
       accumulator -= STEP;
     }
@@ -748,6 +757,15 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+if (params.has("measure") && world)
+  startMeasurement({
+    model,
+    world,
+    settings,
+    beginRun,
+    playable,
+    overlay: $("#center-overlay"),
+  });
 
 // The input contract is deliberately independent of keyboard, camera, or gamepad.
 export const arcade = {
