@@ -100,3 +100,11 @@ All 37 tests pass. Objective tests cover exact-once awards, missed targets, dupl
 Browser review confirmed the opening 6/6 Clean Sweep adds 250 points, readable active/complete/missed goal displays, and clear dry deck breaks between finite pools. Pool geometry has an 8.2 m water extent, four-sided coping, finite vertices, and no strip-boundary overflow. The beach/ocean remains continuous.
 
 Final production preview: no console errors or warnings. A completed 248 m run showed 23 bags, one Clean Sweep, zero Safe Communities, and the included +250 service bonus in a readable shift summary. Production build and whitespace checks passed. Review was on desktop Chromium; other devices were not newly tested.
+
+## Website simplification
+
+Applied the intent of Jakub's “Less is more, more or less”: the landing page now contains the Ally Arcade identity, “Good, clean fun.”, the game, a compact starting-community picker, and a minimal footer. Removed eyebrow labels, decorative badges/stars, repeated slogans, marketing cards, future-game teaser, duplicate record panel, and their unused styles. Records remain accessible from the start screen; instructions and scoring details use an on-demand dialog/disclosure. Pause, results, settings and credits copy is also simplified.
+
+All 37 existing tests pass. Reviewed desktop and a 390-pixel-wide embedded browser viewport, community selection, records, and the instruction disclosure. No physical mobile device test was performed. Gameplay assets and mechanics are unchanged.
+
+Production review confirmed game start, pause/resume and results; no console warnings or errors. Review caught and corrected a result-card height issue in short game windows, with compact spacing and scroll overflow for constrained heights.

@@ -73,30 +73,27 @@ const best = () => Math.max(0, ...records.map((r) => Number(r.score) || 0));
 document.querySelector("#app").innerHTML = `
   <a class="skip-link" href="#play-button">Skip to game</a>
   <header class="site-header wrap">
-    <a class="brand" href="#games" aria-label="Ally Waste Arcade home"><span class="brand-art" aria-hidden="true"><span class="brand-leaf"></span><span class="brand-wordmark"></span></span><span class="brand-divider"></span><span class="arcade-word">ARCADE<span class="pixel-dot"></span></span></a>
-    <nav aria-label="Main navigation"><a href="#games" class="active">The arcade <span>01</span></a><button data-dialog="how">How to play</button><a href="https://allywaste.com" target="_blank" rel="noopener">Meet Ally ${icon("external", 15)}</a></nav>
+    <a class="brand" href="#games" aria-label="Ally Waste Arcade home"><span class="brand-art" aria-hidden="true"><span class="brand-leaf"></span><span class="brand-wordmark"></span></span><span class="brand-divider"></span><span class="arcade-word">ARCADE</span></a>
+    <nav aria-label="Main navigation"><button data-dialog="how">How to play</button></nav>
   </header>
   <main class="wrap">
-    <section class="intro" id="games"><div><p class="eyebrow"><span class="status-dot"></span> OFF THE CLOCK. ON A ROLL.</p><h1>Good, clean <span>fun.</span><span class="twinkle" aria-hidden="true">✳</span></h1></div><p>Big on service. A little competitive.<br>Welcome to the lighter side of Ally Waste.</p></section>
+    <section class="intro" id="games"><h1>Good, clean <span>fun.</span></h1></section>
     <section class="game-shell" aria-label="Breezeway Rush arcade game">
-      <div class="cabinet-top"><span><span class="status-dot"></span> NOW PLAYING <b>001</b></span><span>BREEZEWAY RUSH</span><span class="cabinet-right">FREE PLAY ${icon("bolt", 12)}</span></div>
       <div class="game-stage" id="game-stage" tabindex="-1">
         <div class="world" id="world"></div><div class="scene-vignette"></div>
-        <div class="scene-label"><span class="sun-icon">◒</span><span id="zone-label">PALM TERRACE<span>GARDEN APARTMENTS</span></span></div>
+        <div class="scene-label"><span id="zone-label">PALM TERRACE<span>GARDEN APARTMENTS</span></span></div>
         <div class="hud" id="hud" hidden>
           <div class="hud-score"><span>SHIFT SCORE</span><strong id="score">000000</strong><div><span>${icon("bag", 14)} <b id="bags">0</b></span><span><b id="distance">0</b> m</span><span id="multiplier">×1</span></div></div>
           <div class="route-meter"><span id="route-caption">NEXT NEIGHBORHOOD</span><strong id="route-name">FOUNDRY LOFTS</strong><div><i id="route-progress"></i></div><small id="route-remaining">280 m to go</small></div>
           <div class="hud-right"><div class="lives" id="lives" aria-label="3 chances remaining">${icon("heart")}${icon("heart")}${icon("heart")}</div><button class="icon-button pause-button" id="pause-button" aria-label="Pause game">${icon("pause")}</button></div>
           <section class="service-objectives" id="service-objectives" aria-label="Service objectives">
-            <span class="service-heading">SERVICE OBJECTIVES</span>
             <div class="service-goal" id="sweep-goal"><div><strong>Clean Sweep</strong><b id="sweep-count">0 / 6</b></div><small id="sweep-detail">Collect every marked bag · +250</small><div class="service-progress" id="sweep-progress" role="progressbar" aria-label="Clean Sweep bags" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0"><i></i></div></div>
             <div class="service-goal" id="safety-goal"><div><strong>Safe Service</strong><b id="safety-count">280 m</b></div><small id="safety-detail">Collision-free community · +500</small><div class="service-progress" id="safety-progress" role="progressbar" aria-label="Collision-free community progress" aria-valuemin="0" aria-valuemax="280" aria-valuenow="0"><i></i></div></div>
           </section>
           <div class="power" id="power" hidden>${icon("magnet", 16)} BAG MAGNET <span id="power-time">9s</span><i class="power-meter" id="power-meter"></i></div>
         </div>
         <div class="menu-overlay" id="menu-overlay">
-          <div class="game-intro" id="game-intro"><div class="game-category"><span>THE FIRST SHIFT</span><span>ENDLESS RUNNER</span></div><h2>BREEZEWAY<br><span>RUSH</span><span class="title-star" aria-hidden="true">✦</span></h2><p>High-vis on. Game on.<br>Grab the bags. Dodge the bulk. Own the shift.</p><button class="play-button" id="play-button">LET’S ROLL ${icon("arrow", 22)}</button><span class="start-hint">${icon("keyboard", 16)} Keyboard ready <span>·</span> Press Enter to start</span><div class="personal-best">${icon("trophy", 16)} YOUR BEST <strong id="intro-best">${format(best())}</strong></div></div>
-          <div class="scene-sticker"><span>YOUR NEXT SHIFT<br>LOOKS A LITTLE DIFFERENT.</span><svg width="50" height="44" viewBox="0 0 50 44" aria-hidden="true"><path d="M4 3c24-1 31 10 25 28m-7-8 7 10 10-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="game-intro" id="game-intro"><h2>BREEZEWAY<br><span>RUSH</span></h2><p class="game-message" role="status"></p><button class="play-button" id="play-button">Play ${icon("play", 20)}</button><span class="start-hint">or press <kbd>Enter</kbd></span><button class="personal-best" data-dialog="records">Your best <strong id="intro-best">${format(best())}</strong></button></div>
         </div>
         <div class="center-overlay" id="center-overlay" hidden></div>
         <div id="pickup-feedback" aria-hidden="true"></div>
@@ -106,12 +103,9 @@ document.querySelector("#app").innerHTML = `
       </div>
       <div class="game-toolbar"><div class="keyboard-guide"><span><kbd>←</kbd><kbd>→</kbd> Move</span><span><kbd>↑</kbd> Jump</span><span><kbd>↓</kbd> Slide</span><span class="pause-guide"><kbd>esc</kbd> Pause</span></div><div class="tool-buttons"><button id="sound-button" aria-label="Mute sound" title="Toggle sound">${icon("sound", 18)}</button><button data-dialog="settings" aria-label="Game settings" title="Settings">${icon("settings", 18)}</button><span></span><button id="fullscreen-button" aria-label="Expand game" title="Expand game">${icon("expand", 18)}</button></div></div>
     </section>
-    <section class="community-tour" aria-label="Choose your starting community"><div class="community-heading"><span class="small-tag">SAME ALLY. A WHOLE NEW NEIGHBORHOOD.</span><span id="tour-hint">Pick your first stop. Explore all five as you run.</span></div><div class="community-options">${COMMUNITIES.map((c, i) => `<button class="community-option ${i === 0 ? "selected" : ""}" data-community="${i}" aria-pressed="${i === 0}" style="--community-color:${c.color}"><span class="community-art art-${c.id}" aria-hidden="true"><i></i><i></i><i></i></span><span class="community-number">0${i + 1}</span><strong>${c.name}</strong><small>${c.type}</small><span class="community-arrow">↗</span></button>`).join("")}</div></section>
-    <section class="below-game" aria-label="Game tips and personal records"><div class="game-description"><span class="small-tag">ONE MORE RUN?</span><h3>The best kind of trash run.</h3><p>Three lanes. Endless breezeways. A whole lot of bags.<br>Find your flow, stack your streak, and beat your best shift.</p><button class="text-button" data-dialog="how">Get the field guide ${icon("arrow", 16)}</button></div><div class="quick-tip"><span class="tip-icon safety-icon">${icon("vest", 26)}</span><span class="small-tag">SAFETY. EVERY SHIFT.</span><h4>Looking out for our team.</h4><p>High-vis vest. Gloves. Work shoes. Care for every community starts with care for our people.</p></div><button class="record-card" data-dialog="records"><span class="record-heading">${icon("trophy", 18)} PERSONAL BEST ${icon("external", 16)}</span><strong class="pixel" id="record-best">${format(best()).padStart(5, "0")}</strong><span>Big shift energy. <span>Your records →</span></span></button></section>
-    <section class="next-section"><div><span class="small-tag">A GROWING COLLECTION</span><h3>First game. Many more good times.</h3><p>The arcade is just getting started. There’s more play on the way.</p></div><div class="next-game"><span class="locked-icon">${icon("lock", 20)}</span><div><span>GAME 002</span><strong>Next shift: loading…</strong></div><span class="coming-soon">COMING SOON</span></div></section>
-    <section class="brand-cta"><span class="cta-symbol">${icon("leaf", 36)}</span><div><h3>We make real trash disappear, too.</h3><p>Valet trash. Bulk removal. Better communities.</p></div><a href="https://allywaste.com/services/" target="_blank" rel="noopener">See what Ally can do ${icon("external", 18)}</a></section>
+    <section class="community-tour" aria-labelledby="community-heading"><h2 id="community-heading">Starting community</h2><div class="community-options">${COMMUNITIES.map((c, i) => `<button class="community-option ${i === 0 ? "selected" : ""}" data-community="${i}" aria-pressed="${i === 0}" style="--community-color:${c.color}"><span class="community-art art-${c.id}" aria-hidden="true"><i></i><i></i><i></i></span><strong>${c.name}</strong></button>`).join("")}</div></section>
   </main>
-  <footer class="wrap"><span>© ${new Date().getFullYear()} Ally Waste. All play, all Ally. <button class="credits-button" data-dialog="credits">Game credits</button></span><span>MADE FOR A LITTLE FRIENDLY COMPETITION <span class="pixel-dot"></span></span></footer>
+  <footer class="wrap"><a href="https://allywaste.com" target="_blank" rel="noopener">© ${new Date().getFullYear()} Ally Waste</a><button class="credits-button" data-dialog="credits">Game credits</button></footer>
   <dialog id="info-dialog" aria-labelledby="dialog-title"><button class="dialog-close icon-button" aria-label="Close dialog">${icon("close")}</button><div id="dialog-content"></div></dialog>
   <div class="sr-only" id="announcement" role="status" aria-live="polite"></div>
 `;
@@ -234,7 +228,7 @@ try {
   };
 } catch (error) {
   $("#play-button").disabled = true;
-  $("#play-button").textContent = "3D UNAVAILABLE";
+  $("#play-button").textContent = "3D unavailable";
   $("#game-intro p").textContent =
     "This game needs WebGL 2. Try a current browser with graphics acceleration enabled.";
   console.error("Could not initialize the game renderer:", error);
@@ -242,7 +236,7 @@ try {
 
 if (world) {
   $("#play-button").disabled = true;
-  $("#play-button").textContent = "LOADING YOUR SHIFT…";
+  $("#play-button").textContent = "Loading…";
   world.ready
     .then(() => {
       if (model.state === "ready") {
@@ -259,10 +253,10 @@ if (world) {
     })
     .then(() => {
       $("#play-button").disabled = false;
-      $("#play-button").innerHTML = `LET’S ROLL ${icon("arrow", 22)}`;
+      $("#play-button").innerHTML = `Play ${icon("play", 20)}`;
     })
     .catch((error) => {
-      $("#play-button").textContent = "ASSETS COULD NOT LOAD";
+      $("#play-button").textContent = "Couldn’t load game";
       $("#game-intro p").textContent =
         "Please refresh to try loading the game again.";
       console.error("Game assets failed to load", error);
@@ -442,7 +436,7 @@ function beginRun() {
 function showPause() {
   $("#center-overlay").hidden = false;
   $("#center-overlay").innerHTML =
-    `<div class="result-card pause-card"><span class="small-tag">TAKE A BREATHER</span><h2>ON A BREAK.</h2><p>Your shift will be right here.</p><button class="play-button" id="resume-button">KEEP ROLLING ${icon("play", 19)}</button><button class="secondary-button" id="restart-button">Start a fresh shift</button><button class="pause-home" id="pause-home">Back to arcade</button><span class="start-hint">Press Esc to resume</span></div>`;
+    `<div class="result-card pause-card"><h2>Paused</h2><button class="play-button" id="resume-button">Resume ${icon("play", 19)}</button><button class="secondary-button" id="restart-button">Restart</button><button class="pause-home" id="pause-home">Back to menu</button><span class="start-hint">Press Esc to resume</span></div>`;
   $("#resume-button").onclick = () => {
     audio.unlock();
     model.command("pause");
@@ -474,11 +468,11 @@ function finishRun() {
     saved = true;
   }
   $("#intro-best").textContent = format(best());
-  $("#record-best").textContent = format(best()).padStart(5, "0");
+
   $("#touch-controls").hidden = true;
   $("#center-overlay").hidden = false;
   $("#center-overlay").innerHTML =
-    `<div class="result-card"><span class="small-tag">${reviewRun ? "PRACTICE COMPLETE" : score > previousBest ? "NEW PERSONAL BEST ✦" : "THAT’S A WRAP"}</span><h2>SHIFT COMPLETE.</h2><div class="result-score pixel">${format(score)}</div><span class="score-label">TOTAL POINTS</span><div class="result-stats"><span><b>${model.bags}</b>BAGS COLLECTED</span><span><b>${format(model.distance)} m</b>DISTANCE COVERED</span></div>${serviceSummary}<button class="play-button" id="again-button">ONE MORE SHIFT ${icon("arrow", 20)}</button><div class="result-actions"><button id="share-button">Copy my score</button><button id="home-button">Back to arcade</button></div></div>`;
+    `<div class="result-card"><h2>${reviewRun ? "Practice complete" : "Shift complete"}</h2>${!reviewRun && score > previousBest ? '<p class="new-best">New personal best</p>' : ""}<div class="result-score pixel">${format(score)}</div><span class="score-label">TOTAL POINTS</span><div class="result-stats"><span><b>${model.bags}</b>BAGS COLLECTED</span><span><b>${format(model.distance)} m</b>DISTANCE COVERED</span></div>${serviceSummary}<button class="play-button" id="again-button">Play again ${icon("arrow", 20)}</button><div class="result-actions"><button id="share-button">Copy my score</button><button id="home-button">Back to menu</button></div></div>`;
   $("#again-button").onclick = beginRun;
   $("#home-button").onclick = goHome;
   $("#share-button").onclick = async () => {
@@ -564,7 +558,7 @@ world?.renderer.domElement.addEventListener("webglcontextlost", (event) => {
   input.active = false;
   $("#center-overlay").hidden = false;
   $("#center-overlay").innerHTML =
-    '<div class="result-card"><h2>QUICK PIT STOP.</h2><p>The graphics connection was interrupted. Reload to get rolling again.</p><button class="play-button" onclick="location.reload()">RELOAD GAME</button></div>';
+    '<div class="result-card"><h2>Game interrupted</h2><p>The graphics connection was interrupted. Reload to get rolling again.</p><button class="play-button" onclick="location.reload()">RELOAD GAME</button></div>';
 });
 
 const dialog = $("#info-dialog");
@@ -573,16 +567,16 @@ function openDialog(type) {
   if (model.state === "running") model.command("pause");
   if (type === "how")
     $("#dialog-content").innerHTML =
-      `<span class="small-tag">BREEZEWAY RUSH · FIELD GUIDE</span><h2 id="dialog-title">Find your flow.</h2><p class="dialog-intro">You’re the valet. The breezeway is your route.<br>Make this your cleanest shift yet.</p><div class="guide-grid"><div>${icon("arrow", 28)}<h3>Pick your lane</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Move between three lanes.</p></div><div>${icon("jump", 28)}<h3>Clear the boxes</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Jump over cardboard boxes.</p></div><div>${icon("slide", 28)}<h3>Keep a low profile</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Slide under striped barriers.</p></div></div><div class="guide-details"><p>${icon("bag")} <span><b>Pick up tied trash bags.</b> Each bag earns 25 points. Every 8 consecutive bags raises your multiplier, up to 5×.</span></p><p>${icon("bolt")} <span><b>Grab the glowing magnet.</b> Pull in bags from every lane for 9 seconds.</span></p><p>${icon("trophy")} <span><b>Complete your service objectives.</b> Collect every green-ringed bag in a stretch for a 250-point Clean Sweep. Finish a whole community without a collision for 500 Safe Service points. A missed goal resets at the next stretch or community.</span></p><p>${icon("heart")} <span><b>Follow the rhythm.</b> Bag trails guide you through short obstacle sequences, with clear stretches between them. Jump or slide to stay on the bag trail, or take an open lane.</span></p><p>${icon("heart")} <span><b>Watch out for bulk furniture.</b> Change lanes around tall furniture piles. You have 3 chances; a collision resets your streak.</span></p></div><p class="dialog-note">Pause with <kbd>Esc</kbd> or <kbd>P</kbd>. Your best shifts are saved on this device. No account needed.</p><div class="guide-actions"><button class="play-button" id="guide-done">GOT IT ${icon("arrow", 18)}</button><button class="secondary-button" id="guide-practice">Try the magnet</button></div>`;
+      `<h2 id="dialog-title">How to play</h2><p class="dialog-intro">Collect bags. Avoid obstacles. Three collisions end your shift.</p><div class="guide-grid"><div><h3>Move</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Change lanes to avoid furniture.</p></div><div><h3>Jump</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Clear cardboard boxes.</p></div><div><h3>Slide</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Pass under striped barriers.</p></div></div><details class="scoring-guide"><summary>Scoring and bonuses</summary><p>Bags earn 25 points. Every 8 consecutive bags increases your multiplier, up to 5×. A collision resets your streak.</p><p><b>Clean Sweep · +250</b><br>Collect every green-ringed bag in a stretch.</p><p><b>Safe Service · +500</b><br>Complete a community without collisions. Missed goals reset at the next stretch or community.</p><p><b>Magnet</b><br>Collect bags from every lane for 9 seconds.</p></details><p class="dialog-note">Pause with <kbd>Esc</kbd> or <kbd>P</kbd>.</p><div class="guide-actions"><button class="play-button" id="guide-done">Done</button><button class="secondary-button" id="guide-practice">Try the magnet</button></div>`;
   if (type === "credits")
     $("#dialog-content").innerHTML =
-      `<span class="small-tag">THE PEOPLE BEHIND THE PLAY</span><h2 id="dialog-title">Game credits.</h2><div class="credits-content"><h3>Our valet</h3><p>Based on <a href="https://studio.blender.org/characters/snow/v4/" target="_blank" rel="noopener">Snow v4</a>. Snow Rig (CC) Blender Foundation | <a href="https://studio.blender.org" target="_blank" rel="noopener">studio.blender.org</a>.</p><p>Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>. Adapted for Ally Waste with safety workwear, branding, game animation, materials, and web optimization. Blender Foundation does not endorse this game.</p><h3>World &amp; sound</h3><p>Original community scenery, trash bags, gameplay effects, and synthesized arcade audio. Selected environment textures and daylight lighting from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p><h3>Type &amp; technology</h3><p>Geist and Geist Pixel by Vercel. Built with Three.js and Meshoptimizer. <a href="/SNOW-LICENSE.txt" target="_blank" rel="noopener">Character attribution and license</a>.</p></div>`;
+      `<h2 id="dialog-title">Game credits</h2><div class="credits-content"><h3>Our valet</h3><p>Based on <a href="https://studio.blender.org/characters/snow/v4/" target="_blank" rel="noopener">Snow v4</a>. Snow Rig (CC) Blender Foundation | <a href="https://studio.blender.org" target="_blank" rel="noopener">studio.blender.org</a>.</p><p>Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>. Adapted for Ally Waste with safety workwear, branding, game animation, materials, and web optimization. Blender Foundation does not endorse this game.</p><h3>World &amp; sound</h3><p>Original community scenery, trash bags, gameplay effects, and synthesized arcade audio. Selected environment textures and daylight lighting from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p><h3>Type &amp; technology</h3><p>Geist and Geist Pixel by Vercel. Built with Three.js and Meshoptimizer. <a href="/SNOW-LICENSE.txt" target="_blank" rel="noopener">Character attribution and license</a>.</p></div>`;
   if (type === "records")
     $("#dialog-content").innerHTML =
-      `<span class="small-tag">YOUR CORNER OF THE ARCADE</span><h2 id="dialog-title">Best shifts.</h2><p class="dialog-intro">A little friendly competition. With yourself.</p>${records.length ? `<div class="records-list">${records.map((r, i) => `<div><span class="rank">${String(i + 1).padStart(2, "0")}</span><span><b>${format(r.score)} pts</b><small>${format(r.bags)} bags · ${format(r.distance)} m</small></span><time>${new Date(r.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</time>${i === 0 ? icon("trophy", 20) : ""}</div>`).join("")}</div>` : `<div class="empty-records">${icon("trophy", 44)}<h3>Your first shift is calling.</h3><p>Finish a run to put your name on the board.</p></div>`}<p class="dialog-note">Personal records live in this browser on this device.</p>`;
+      `<h2 id="dialog-title">Your best shifts</h2>${records.length ? `<div class="records-list">${records.map((r, i) => `<div><span class="rank">${String(i + 1).padStart(2, "0")}</span><span><b>${format(r.score)} pts</b><small>${format(r.bags)} bags · ${format(r.distance)} m</small></span><time>${new Date(r.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</time>${i === 0 ? icon("trophy", 20) : ""}</div>`).join("")}</div>` : `<div class="empty-records">${icon("trophy", 44)}<p>Finish a run to save your first score.</p></div>`}<p class="dialog-note">Personal records live in this browser on this device.</p>`;
   if (type === "settings")
     $("#dialog-content").innerHTML =
-      `<span class="small-tag">MAKE YOURSELF AT HOME</span><h2 id="dialog-title">Your setup.</h2><p class="dialog-intro">A few small tweaks for your kind of play.</p><div class="settings-list"><label><span><b>Arcade audio</b><small>A light beat and satisfying little pickups.</small></span><input type="checkbox" id="audio-setting" ${!settings.muted ? "checked" : ""}></label><label><span><b>Extra motion</b><small>Camera feedback, particles, and moving preview.</small></span><input type="checkbox" id="motion-setting" ${settings.motion ? "checked" : ""}></label><label><span><b>Graphics quality</b><small>Try Performance for a smoother run.</small></span><select id="quality-setting"><option value="auto">Balanced</option><option value="high">Cinematic</option><option value="low">Performance</option></select></label></div><p class="dialog-note">Keyboard: arrows or WASD · Jump: Space · Pause: Esc</p>`;
+      `<h2 id="dialog-title">Settings</h2><div class="settings-list"><label><span><b>Sound</b></span><input type="checkbox" id="audio-setting" ${!settings.muted ? "checked" : ""}></label><label><span><b>Extra motion</b><small>Camera feedback, particles, and moving preview.</small></span><input type="checkbox" id="motion-setting" ${settings.motion ? "checked" : ""}></label><label><span><b>Graphics quality</b><small>Try Performance for a smoother run.</small></span><select id="quality-setting"><option value="auto">Balanced</option><option value="high">Cinematic</option><option value="low">Performance</option></select></label></div><p class="dialog-note">Keyboard: arrows or WASD · Jump: Space · Pause: Esc</p>`;
   dialog.showModal();
   $("#guide-done")?.addEventListener("click", () => dialog.close());
   $("#guide-practice")?.addEventListener("click", () => {
