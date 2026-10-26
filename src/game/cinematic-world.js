@@ -239,6 +239,11 @@ export class GameWorld {
     this.elapsed = 0;
     this.preview = 1;
     this.shake = 0;
+    this.punch = 0;
+    this.dip = 0;
+    this.camX = 0;
+    this.roll = 0;
+    this.wasAirborne = false;
     this.night = 0;
     // The phone tier draws straight to the canvas, so hardware multisampling
     // is its only antialiasing. The composer tiers resolve a quad through it.
@@ -518,7 +523,19 @@ export class GameWorld {
       materialsReady(),
       this.player.ready,
       bagsReady,
-    ]);
+    ]).then(() => this.warmUp());
+  }
+  // Compiles the shaders a run will need before Play is enabled: the magnet
+  // effect, and one of each obstacle, which otherwise compile on first sight.
+  async warmUp() {
+    const samples = ["box", "cart", "bar", "magnet"].map((type, i) => {
+      const mesh = this.prototypes.get(type).clone();
+      mesh.position.set(LANES[i % 3], 0, -40 - i * 4);
+      this.scene.add(mesh);
+      return mesh;
+    });
+    await this.effects.warm(this.renderer, this.scene, this.camera);
+    for (const mesh of samples) this.scene.remove(mesh);
   }
   setupPost() {
     const target = new THREE.WebGLRenderTarget(1, 1, {
@@ -757,6 +774,7 @@ export class GameWorld {
   burst(lane, hit = false) {
     if (hit) {
       this.shake = 0.3;
+      this.punch = 1;
       this.player.react();
     }
     for (let i = 0; i < (this.lowMotion ? 5 : 22); i++)
@@ -939,18 +957,43 @@ export class GameWorld {
     });
     this.particleMesh.instanceMatrix.needsUpdate = true;
     this.shake = Math.max(0, this.shake - dt);
+    // The camera leans into a lane change a beat late, rolls a touch against
+    // it, dips when the valet lands, and punches in on a hit.
+    const airborne = model.y > 0.04;
+    if (this.wasAirborne && !airborne && running && !this.lowMotion) this.dip = 1;
+    this.wasAirborne = airborne;
+    this.dip = THREE.MathUtils.damp(this.dip, 0, 9, dt);
+    this.punch = THREE.MathUtils.damp(this.punch, 0, 6, dt);
+    this.camX = THREE.MathUtils.damp(this.camX, model.x * 0.22, 7, dt);
+    const laneX = LANES[model.lane] ?? 0;
+    this.roll = THREE.MathUtils.damp(
+      this.roll,
+      this.lowMotion ? 0 : (laneX - model.x) * -0.016,
+      10,
+      dt,
+    );
+    // Portrait phones get a taller field of view from higher and further
+    // back, aimed lower, so all three lanes and the road ahead fill the
+    // screen instead of the sky.
+    const portrait = this.camera.aspect < 1;
     const kick = this.lowMotion ? 0 : this.shake,
       offset = this.camera.aspect > 1.25 ? this.preview * 2.25 : 0;
     this.camera.position.set(
-      -offset + model.x * 0.09 + (Math.random() - 0.5) * kick,
-      3.3 + (Math.random() - 0.5) * kick * 0.4,
-      9.7,
+      -offset + this.camX + (Math.random() - 0.5) * kick,
+      (portrait ? 4.8 : 3.3) - this.dip * 0.07 + (Math.random() - 0.5) * kick * 0.4,
+      portrait ? 11.0 : 9.7,
     );
-    this.camera.lookAt(-offset * 0.85, 1.65, -15);
+    this.camera.lookAt(
+      -offset * 0.85 + this.camX * 0.4,
+      portrait ? -0.9 : 1.65,
+      -15,
+    );
+    this.camera.rotateZ(this.roll);
+    const baseFov = portrait ? 80 : 53;
     this.camera.fov = THREE.MathUtils.damp(
       this.camera.fov,
-      running ? 53 + (model.speed - 11) * 0.35 : 53,
-      3,
+      (running ? baseFov + (model.speed - 11) * 0.35 : baseFov) - this.punch * 5,
+      running ? 14 : 3,
       dt,
     );
     this.camera.updateProjectionMatrix();

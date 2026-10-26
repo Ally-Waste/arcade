@@ -89,6 +89,8 @@ The title scene is stationary. Snow’s smile is baked from the original facial 
 
 `tools/asset-compression.config.mjs` is loaded by the pinned glTF Transform CLI to preserve unquantized repeating UVs while compressing the character. `ALLY_SKIP_REVIEW_RENDERS=1` skips only the optional Blender still renders when rebuilding.
 
-### Faster difficulty curve
+### Difficulty curve and feel
 
-Route speed rises from 11 to the unchanged 23-unit cap over 720 m (about 44 seconds of play). The first three phrases teach steering, jumping and sliding in three beats each. Mixed patterns begin around 26 seconds; two-lane obstacle rows arrive after 200 m. Mature phrases allow at least 1.08 seconds between encounters and 2.1 seconds of recovery, with pickup spacing preserved.
+Route speed rises from 12 to 25 m/s over 520 m (about 30 seconds). The first three phrases teach steering, jumping and sliding in three beats each; mixed patterns begin around 22 seconds. After the lessons, action beats become forced rows with the obstacle in every lane: every other one at first, two of three past 700 m. Mature phrases allow 1.08 s between beats at 300 m tightening to 0.88 s by 1,100 m, and 2.1 s of recovery tightening to 1.5 s, with a 42 m floor so pickups never crowd the next trail.
+
+The jump launches at 9.3 m/s with gravity 30 rising and 42 falling: a 1.44 m apex and 0.57 s in the air. A tight clearance (leaving the obstacle's lane under 0.3 s before it passes, clearing a box below 1.2 m, or a bar with under 0.25 s of slide left) is a close call worth 25 points. A hit freezes the sim for 70 ms with a camera punch. The slide is a baseball slide: both legs forward along the floor, torso leaning back. `docs/design/changes/feel.md` records the numbers.

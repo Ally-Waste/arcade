@@ -135,6 +135,7 @@ let world,
   lastZone = 0,
   accumulator = 0,
   uiElapsed = 0,
+  hitstop = 0,
   saved = false;
 let previousFocus = null;
 function announce(message) {
@@ -177,9 +178,14 @@ function onEvent(event) {
   }
   if (event.type === "hit") {
     world?.burst(event.lane, true);
+    hitstop = settings.motion ? 0.07 : 0;
     stage.classList.add("hit");
     setTimeout(() => stage.classList.remove("hit"), 220);
     announce(`${model.lives} chances remaining`);
+  }
+  if (event.type === "near") {
+    toast(`Close call +${event.points}`);
+    pulse($("#score"));
   }
   if (event.type === "paused") showPause();
   if (event.type === "running") {
@@ -699,7 +705,9 @@ function frame(now) {
   review.step = 0;
   last = now;
   if (!document.hidden) {
-    accumulator += dt;
+    // A hit freezes the sim for a few frames while the world still draws.
+    if (hitstop > 0) hitstop -= elapsed;
+    else accumulator += dt;
     while (accumulator >= STEP) {
       if (autopilot) {
         const action = autopilotAction(model);

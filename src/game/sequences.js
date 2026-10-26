@@ -52,16 +52,29 @@ export const SEQUENCES = [
   },
 ];
 
-export const speedAt = (distance) => Math.min(23, 11 + Math.max(0, distance) / 60);
+// 12 to 25 m/s over 520 m, about half a minute of play.
+export const speedAt = (distance) => Math.min(25, 12 + Math.max(0, distance) / 40);
+// A beat forces its action (box or bar across every lane) once the learning
+// phrases are done: every other action beat at first, two of three later.
+export const forcedBeat = (start, index, beat) =>
+  start >= 220 && (start < 700 ? (index + beat) % 2 === 1 : (index + beat) % 3 !== 0);
 
 export function composeSequence(template, start, index, mirrored = false) {
   // Teach each control once, then bring on the mixed patterns. Budget against
   // speed beyond the phrase, so acceleration never steals the reaction window.
   const learning = index < 3;
   const futureSpeed = speedAt(start + 250);
-  const spacing = Math.max(18, Math.ceil(futureSpeed * (learning ? 1.22 : 1.08)));
+  // Response time per beat tightens from 1.08 s at 300 m to 0.88 s by 1,100 m;
+  // recovery between phrases from 2.1 s to 1.5 s by 1,500 m.
+  const response = learning
+    ? 1.12
+    : Math.max(0.88, 1.08 - Math.max(0, start - 300) / 4000);
+  const breather = learning
+    ? 1.8
+    : Math.max(1.5, 2.1 - Math.max(0, start - 300) / 2000);
+  const spacing = Math.max(18, Math.ceil(futureSpeed * response));
   // 42 m also separates the last recovery pickup from the next bag trail.
-  const recovery = Math.max(42, Math.ceil(futureSpeed * (learning ? 2.7 : 2.1)));
+  const recovery = Math.max(42, Math.ceil(futureSpeed * breather));
   const events = [],
     beats = [];
   const laneAt = (lane) => (mirrored ? 2 - lane : lane);
@@ -91,6 +104,9 @@ export function composeSequence(template, start, index, mirrored = false) {
           others.find((l) => l !== blocked),
           distance,
         );
+    } else if (!learning && forcedBeat(start, index, i)) {
+      // No open lane: the player has to jump or slide.
+      for (const l of [0, 1, 2]) add(action === "jump" ? "box" : "bar", l, distance);
     } else {
       add(action === "jump" ? "box" : "bar", lane, distance);
       escape = lane === 1 ? laneAt(0) : 1;
@@ -104,7 +120,13 @@ export function composeSequence(template, start, index, mirrored = false) {
     // Approach bags announce the chosen line; the reward sits beyond the
     // obstacle, never hidden inside its geometry.
     for (const offset of [-12, -6, 6]) add("bag", lane, distance + offset);
-    beats.push({ distance, lane, action, escape });
+    beats.push({
+      distance,
+      lane,
+      action,
+      escape,
+      forced: action !== "run" && !learning && forcedBeat(start, index, i),
+    });
   });
   const last = beats.at(-1).distance;
   const serviceId = `stretch-${index}`;
@@ -141,7 +163,7 @@ export class SequenceDirector {
   constructor(random, onPhrase = () => {}) {
     this.onPhrase = onPhrase;
     this.random = random;
-    this.nextStart = 76;
+    this.nextStart = 64;
     this.index = 0;
     this.pending = [];
     this.phrases = [];
