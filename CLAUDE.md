@@ -17,6 +17,12 @@ A PR that touches rendering, assets, or the sim posts before and after numbers f
 
 Baseline at the start of the polish program (2026-10-26, Mac, Chrome, production build): 8.3 MB first load, 615 draw calls, 8.1 M triangles per frame, p95 17.4 ms at 1440×900@2x.
 
+After the render-budget branch (same machine): 1.9 MB first load; desktop tier 270 draws, 3.2 M triangles, p95 8.9 ms; phone tier at 390×844 153 draws, 1.9 M triangles. The triangle budget is not yet met on the phone tier because the shadow pass redraws the scenery; the next cut waits for a real phone number.
+
+## Tiers
+
+`quality` in settings. `high` is the booth and desktop tier: composer with GTAO, bloom and title-screen bokeh, 4096 shadow map. `auto` is the same stack with a 2048 shadow map at 1.5× DPR. `low` is the phone tier: direct render with hardware multisampling, 1024 PCF shadow map over a short range, no rect-area softbox, nearer fog and culling. Coarse-pointer touch devices with a small screen start on `low`. Anything drawn with a custom shader must include the tone-mapping and colour-space output chunks so it matches across tiers.
+
 ## Working here
 
 - `npm test` runs the sim and route tests. `npm run build` must pass before a PR.
