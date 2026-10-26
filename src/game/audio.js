@@ -76,6 +76,10 @@ export class GameAudio {
       [523, 659, 784, 1047].forEach((f, i) =>
         this.tone(f, 0.2, "sine", 0.07, i * 0.07),
       );
+    if (type === "service")
+      [659, 880, 1318].forEach((f, i) =>
+        this.tone(f, 0.24, "sine", 0.055, i * 0.09),
+      );
     if (type === "over")
       [392, 330, 262].forEach((f, i) =>
         this.tone(f, 0.3, "triangle", 0.1, i * 0.12),

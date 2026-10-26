@@ -377,6 +377,22 @@ export class GameWorld {
       return shadow;
     });
     this.itemMeshes = new Map();
+    this.serviceMarkers = new THREE.InstancedMesh(
+      new THREE.RingGeometry(0.54, 0.7, 32),
+      new THREE.MeshBasicMaterial({
+        color: "#72be36",
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+      64,
+    );
+    this.serviceMarkers.count = 0;
+    this.serviceMarkers.frustumCulled = false;
+    this.serviceMarkers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.serviceMarkerMatrix = new THREE.Matrix4();
+    this.scene.add(this.serviceMarkers);
     this.pools = new Map();
     this.prototypes = new Map(
       ["bag", "box", "cart", "bar", "magnet"].map((type) => [
@@ -703,6 +719,7 @@ export class GameWorld {
     for (const [id, entry] of this.itemMeshes) this.release(id, entry);
     this.particles = [];
     this.effects.reset();
+    this.serviceMarkers.count = 0;
     this.shake = 0;
     this.resetSections();
   }
@@ -831,6 +848,26 @@ export class GameWorld {
       );
       if (item.type === "magnet") entry.mesh.rotation.y = t * 1.7;
     }
+    const marked =
+      model.servicesEnabled && !ready
+        ? model.items
+            .filter(
+              (item) =>
+                item.type === "bag" &&
+                item.serviceId &&
+                !item.done &&
+                !item.serviceResolved,
+            )
+            .slice(0, 64)
+        : [];
+    this.serviceMarkers.count = marked.length;
+    marked.forEach((item, i) => {
+      this.serviceMarkerMatrix
+        .makeRotationX(-Math.PI / 2)
+        .setPosition(LANES[item.lane], 0.09, item.z);
+      this.serviceMarkers.setMatrixAt(i, this.serviceMarkerMatrix);
+    });
+    this.serviceMarkers.instanceMatrix.needsUpdate = true;
     this.player.getCollectionPoint(this.collectionTarget);
     this.effects.update(dt, model, this.lowMotion, this.collectionTarget);
     this.particles = this.particles.filter((p) => p.life > 0);
@@ -871,6 +908,8 @@ export class GameWorld {
     this.resizeObserver.disconnect();
     this.player.dispose();
     this.effects.dispose();
+    this.serviceMarkers.geometry.dispose();
+    this.serviceMarkers.material.dispose();
     this.environment.dispose();
     this.composer.dispose();
     this.renderer.dispose();

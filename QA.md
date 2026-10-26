@@ -89,3 +89,14 @@ Replaced independent random rows with seven authored patterns. The first three i
 All 28 tests pass. New checks cover 60 deterministic seeds over 60 phrases each, unlock order, anti-repeat behavior, lane validity, pickup/hazard separation, minimum time between encounters, recovery gaps, streaming without duplicate events, and bounded pending queues. Fixed-step gameplay simulations clear 24 stitched patterns across four seeds using both the intended jump/slide route and escape lanes, with no invincibility or collisions, through the speed cap. Existing character, collection effect, scoring, pause, and long-run bounds tests remain passing.
 
 Production build passed. Reviewed the new field-guide copy, first sequence, bag-trail readability, keyboard steering, collision/game-over behavior, and unsaved sequence rehearsal in the browser. Production preview had no console errors or warnings. Automated clearance checks do not replace broader human playtesting of difficulty and feel.
+
+
+## Service objectives and compact pools
+
+Added marked Clean Sweep stretches (+250) and collision-free community objectives (+500), live progress, success/missed-goal states, completion audio/announcements, and an end-of-run bonus breakdown. Goal completions take toast priority over community announcements. Green floor rings identify the bags that count; recovery pickups remain unmarked.
+
+All 37 tests pass. Objective tests cover exact-once awards, missed targets, duplicate/foreign pickups, magnet collection, boundary attribution, grace-period contacts, pause/restart, and bounded tracker memory. Full gameplay simulations also verify safety bonuses across community transitions and at least 20 completed stretches on the recommended route through 24 patterns.
+
+Browser review confirmed the opening 6/6 Clean Sweep adds 250 points, readable active/complete/missed goal displays, and clear dry deck breaks between finite pools. Pool geometry has an 8.2 m water extent, four-sided coping, finite vertices, and no strip-boundary overflow. The beach/ocean remains continuous.
+
+Final production preview: no console errors or warnings. A completed 248 m run showed 23 bags, one Clean Sweep, zero Safe Communities, and the included +250 service bonus in a readable shift summary. Production build and whitespace checks passed. Review was on desktop Chromium; other devices were not newly tested.

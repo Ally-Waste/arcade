@@ -104,6 +104,13 @@ export function composeSequence(template, start, index, mirrored = false) {
     beats.push({ distance, lane, action, escape });
   });
   const last = beats.at(-1).distance;
+  const serviceId = `stretch-${index}`;
+  const bagIds = events
+    .filter((event) => event.type === "bag")
+    .map((event) => {
+      event.serviceId = serviceId;
+      return event.id;
+    });
   const magnet = index % 3 === 2;
   for (const offset of [14, 22, 30])
     add(magnet && offset === 14 ? "magnet" : "bag", 1, last + offset);
@@ -123,11 +130,13 @@ export function composeSequence(template, start, index, mirrored = false) {
     spacing,
     beats,
     events,
+    service: { id: serviceId, start: start - 12, end: last + 6, bagIds },
   };
 }
 
 export class SequenceDirector {
-  constructor(random) {
+  constructor(random, onPhrase = () => {}) {
+    this.onPhrase = onPhrase;
     this.random = random;
     this.nextStart = 90;
     this.index = 0;
@@ -169,6 +178,7 @@ export class SequenceDirector {
     this.seen.add(template.id);
     this.lastTemplate = template.id;
     this.nextStart = phrase.nextStart;
+    this.onPhrase(phrase);
     return phrase;
   }
   takeThrough(distance, ahead = 90) {

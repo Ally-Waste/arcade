@@ -87,6 +87,11 @@ document.querySelector("#app").innerHTML = `
           <div class="hud-score"><span>SHIFT SCORE</span><strong id="score">000000</strong><div><span>${icon("bag", 14)} <b id="bags">0</b></span><span><b id="distance">0</b> m</span><span id="multiplier">×1</span></div></div>
           <div class="route-meter"><span id="route-caption">NEXT NEIGHBORHOOD</span><strong id="route-name">FOUNDRY LOFTS</strong><div><i id="route-progress"></i></div><small id="route-remaining">280 m to go</small></div>
           <div class="hud-right"><div class="lives" id="lives" aria-label="3 chances remaining">${icon("heart")}${icon("heart")}${icon("heart")}</div><button class="icon-button pause-button" id="pause-button" aria-label="Pause game">${icon("pause")}</button></div>
+          <section class="service-objectives" id="service-objectives" aria-label="Service objectives">
+            <span class="service-heading">SERVICE OBJECTIVES</span>
+            <div class="service-goal" id="sweep-goal"><div><strong>Clean Sweep</strong><b id="sweep-count">0 / 6</b></div><small id="sweep-detail">Collect every marked bag · +250</small><div class="service-progress" id="sweep-progress" role="progressbar" aria-label="Clean Sweep bags" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0"><i></i></div></div>
+            <div class="service-goal" id="safety-goal"><div><strong>Safe Service</strong><b id="safety-count">280 m</b></div><small id="safety-detail">Collision-free community · +500</small><div class="service-progress" id="safety-progress" role="progressbar" aria-label="Collision-free community progress" aria-valuemin="0" aria-valuemax="280" aria-valuenow="0"><i></i></div></div>
+          </section>
           <div class="power" id="power" hidden>${icon("magnet", 16)} BAG MAGNET <span id="power-time">9s</span><i class="power-meter" id="power-meter"></i></div>
         </div>
         <div class="menu-overlay" id="menu-overlay">
@@ -146,7 +151,11 @@ document.querySelectorAll("[data-community]").forEach(
 function announce(message) {
   $("#announcement").textContent = message;
 }
-function toast(message) {
+let serviceToastUntil = 0;
+function toast(message, service = false) {
+  const now = performance.now();
+  if (!service && now < serviceToastUntil) return;
+  if (service) serviceToastUntil = now + 2400;
   $("#game-toast").textContent = message;
   $("#game-toast").classList.add("visible");
   clearTimeout(toastTimer);
@@ -162,6 +171,15 @@ function onEvent(event) {
     if (event.magnetic) audio.effect("pull");
     if (event.combo % 8 === 0 && event.combo <= 32)
       toast(`${Math.min(5, 1 + event.combo / 8)}× MULTIPLIER · KEEP IT CLEAN`);
+  }
+  if (event.type === "service") {
+    const message = event.awards
+      .map((award) => `${award.title.toUpperCase()} · +${award.points}`)
+      .join(" / ");
+    toast(message, true);
+    announce(
+      `${event.awards.map((award) => award.title).join(" and ")} complete. ${event.points} bonus points.`,
+    );
   }
   if (event.type === "magnet") {
     world?.collect(event);
@@ -262,7 +280,51 @@ function updateSound() {
   write("ally-arcade-settings-v2", settings);
 }
 updateSound();
+function updateServiceGoals() {
+  const enabled = model.servicesEnabled;
+  $("#service-objectives").hidden = !enabled;
+  $("#hud").classList.toggle("no-services", !enabled);
+  if (!enabled) return;
+  const { sweep, safety } = model.services.view(model.distance, model.time);
+  $("#sweep-goal").dataset.state = sweep.state;
+  $("#sweep-count").textContent =
+    sweep.state === "waiting" ? "NEXT UP" : `${sweep.count} / ${sweep.total}`;
+  $("#sweep-detail").textContent =
+    sweep.state === "complete"
+      ? "Every bag collected · +250"
+      : sweep.state === "missed"
+        ? "Bag missed · next stretch ahead"
+        : sweep.state === "waiting"
+          ? sweep.remaining === null
+            ? "A fresh stretch is coming"
+            : `Next marked trail in ${sweep.remaining} m`
+          : "Collect every marked bag · +250";
+  const sweepProgress = sweep.total ? sweep.count / sweep.total : 0;
+  $("#sweep-progress i").style.transform = `scaleX(${sweepProgress})`;
+  $("#sweep-progress").setAttribute("aria-valuemax", String(sweep.total || 1));
+  $("#sweep-progress").setAttribute("aria-valuenow", String(sweep.count));
+  $("#safety-goal").dataset.state = safety.state;
+  $("#safety-count").textContent =
+    safety.state === "complete" ? "COMPLETE" : `${safety.remaining} m`;
+  $("#safety-detail").textContent =
+    safety.state === "complete"
+      ? "Community cleared safely · +500"
+      : safety.state === "missed"
+        ? "Fresh chance next community"
+        : "Collision-free community · +500";
+  $("#safety-progress i").style.transform =
+    `scaleX(${safety.state === "complete" ? 1 : safety.progress})`;
+  $("#safety-progress").setAttribute(
+    "aria-valuenow",
+    String(
+      safety.state === "complete"
+        ? COMMUNITY_DISTANCE
+        : COMMUNITY_DISTANCE - safety.remaining,
+    ),
+  );
+}
 function updateHUD() {
+  updateServiceGoals();
   $("#score").textContent = String(model.totalScore).padStart(6, "0");
   $("#bags").textContent = model.bags;
   $("#distance").textContent = format(model.distance);
@@ -328,6 +390,7 @@ let reviewRun = false,
   reviewDistance = 115,
   reviewKind = "magnet";
 function beginRun() {
+  serviceToastUntil = 0;
   reviewRun = false;
   if (!world || model.state === "countdown" || $("#play-button").disabled)
     return;
@@ -393,11 +456,17 @@ function finishRun() {
   updateHUD();
   const score = model.totalScore;
   const previousBest = best();
+  const serviceSummary = model.servicesEnabled
+    ? `<div class="result-services"><span><b>${model.services.cleanSweeps}</b> CLEAN SWEEPS</span><span><b>${model.services.safeCommunities}</b> SAFE COMMUNITIES</span><small>+${format(model.services.bonus)} service bonus included in your score</small></div>`
+    : "";
   if (!saved && !reviewRun) {
     records.push({
       score,
       bags: model.bags,
       distance: Math.floor(model.distance),
+      cleanSweeps: model.services.cleanSweeps,
+      safeCommunities: model.services.safeCommunities,
+      serviceBonus: model.services.bonus,
       date: new Date().toISOString(),
     });
     records = records.sort((a, b) => b.score - a.score).slice(0, 10);
@@ -409,7 +478,7 @@ function finishRun() {
   $("#touch-controls").hidden = true;
   $("#center-overlay").hidden = false;
   $("#center-overlay").innerHTML =
-    `<div class="result-card"><span class="small-tag">${reviewRun ? "PRACTICE COMPLETE" : score > previousBest ? "NEW PERSONAL BEST ✦" : "THAT’S A WRAP"}</span><h2>SHIFT COMPLETE.</h2><div class="result-score pixel">${format(score)}</div><span class="score-label">TOTAL POINTS</span><div class="result-stats"><span><b>${model.bags}</b>BAGS COLLECTED</span><span><b>${format(model.distance)} m</b>DISTANCE COVERED</span></div><button class="play-button" id="again-button">ONE MORE SHIFT ${icon("arrow", 20)}</button><div class="result-actions"><button id="share-button">Copy my score</button><button id="home-button">Back to arcade</button></div></div>`;
+    `<div class="result-card"><span class="small-tag">${reviewRun ? "PRACTICE COMPLETE" : score > previousBest ? "NEW PERSONAL BEST ✦" : "THAT’S A WRAP"}</span><h2>SHIFT COMPLETE.</h2><div class="result-score pixel">${format(score)}</div><span class="score-label">TOTAL POINTS</span><div class="result-stats"><span><b>${model.bags}</b>BAGS COLLECTED</span><span><b>${format(model.distance)} m</b>DISTANCE COVERED</span></div>${serviceSummary}<button class="play-button" id="again-button">ONE MORE SHIFT ${icon("arrow", 20)}</button><div class="result-actions"><button id="share-button">Copy my score</button><button id="home-button">Back to arcade</button></div></div>`;
   $("#again-button").onclick = beginRun;
   $("#home-button").onclick = goHome;
   $("#share-button").onclick = async () => {
@@ -504,7 +573,7 @@ function openDialog(type) {
   if (model.state === "running") model.command("pause");
   if (type === "how")
     $("#dialog-content").innerHTML =
-      `<span class="small-tag">BREEZEWAY RUSH · FIELD GUIDE</span><h2 id="dialog-title">Find your flow.</h2><p class="dialog-intro">You’re the valet. The breezeway is your route.<br>Make this your cleanest shift yet.</p><div class="guide-grid"><div>${icon("arrow", 28)}<h3>Pick your lane</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Move between three lanes.</p></div><div>${icon("jump", 28)}<h3>Clear the boxes</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Jump over cardboard boxes.</p></div><div>${icon("slide", 28)}<h3>Keep a low profile</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Slide under striped barriers.</p></div></div><div class="guide-details"><p>${icon("bag")} <span><b>Pick up tied trash bags.</b> Each bag earns 25 points. Every 8 consecutive bags raises your multiplier, up to 5×.</span></p><p>${icon("bolt")} <span><b>Grab the glowing magnet.</b> Pull in bags from every lane for 9 seconds.</span></p><p>${icon("heart")} <span><b>Follow the rhythm.</b> Bag trails guide you through short obstacle sequences, with clear stretches between them. Jump or slide to stay on the bag trail, or take an open lane.</span></p><p>${icon("heart")} <span><b>Watch out for bulk furniture.</b> Change lanes around tall furniture piles. You have 3 chances; a collision resets your streak.</span></p></div><p class="dialog-note">Pause with <kbd>Esc</kbd> or <kbd>P</kbd>. Your best shifts are saved on this device. No account needed.</p><div class="guide-actions"><button class="play-button" id="guide-done">GOT IT ${icon("arrow", 18)}</button><button class="secondary-button" id="guide-practice">Try the magnet</button></div>`;
+      `<span class="small-tag">BREEZEWAY RUSH · FIELD GUIDE</span><h2 id="dialog-title">Find your flow.</h2><p class="dialog-intro">You’re the valet. The breezeway is your route.<br>Make this your cleanest shift yet.</p><div class="guide-grid"><div>${icon("arrow", 28)}<h3>Pick your lane</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Move between three lanes.</p></div><div>${icon("jump", 28)}<h3>Clear the boxes</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Jump over cardboard boxes.</p></div><div>${icon("slide", 28)}<h3>Keep a low profile</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Slide under striped barriers.</p></div></div><div class="guide-details"><p>${icon("bag")} <span><b>Pick up tied trash bags.</b> Each bag earns 25 points. Every 8 consecutive bags raises your multiplier, up to 5×.</span></p><p>${icon("bolt")} <span><b>Grab the glowing magnet.</b> Pull in bags from every lane for 9 seconds.</span></p><p>${icon("trophy")} <span><b>Complete your service objectives.</b> Collect every green-ringed bag in a stretch for a 250-point Clean Sweep. Finish a whole community without a collision for 500 Safe Service points. A missed goal resets at the next stretch or community.</span></p><p>${icon("heart")} <span><b>Follow the rhythm.</b> Bag trails guide you through short obstacle sequences, with clear stretches between them. Jump or slide to stay on the bag trail, or take an open lane.</span></p><p>${icon("heart")} <span><b>Watch out for bulk furniture.</b> Change lanes around tall furniture piles. You have 3 chances; a collision resets your streak.</span></p></div><p class="dialog-note">Pause with <kbd>Esc</kbd> or <kbd>P</kbd>. Your best shifts are saved on this device. No account needed.</p><div class="guide-actions"><button class="play-button" id="guide-done">GOT IT ${icon("arrow", 18)}</button><button class="secondary-button" id="guide-practice">Try the magnet</button></div>`;
   if (type === "credits")
     $("#dialog-content").innerHTML =
       `<span class="small-tag">THE PEOPLE BEHIND THE PLAY</span><h2 id="dialog-title">Game credits.</h2><div class="credits-content"><h3>Our valet</h3><p>Based on <a href="https://studio.blender.org/characters/snow/v4/" target="_blank" rel="noopener">Snow v4</a>. Snow Rig (CC) Blender Foundation | <a href="https://studio.blender.org" target="_blank" rel="noopener">studio.blender.org</a>.</p><p>Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>. Adapted for Ally Waste with safety workwear, branding, game animation, materials, and web optimization. Blender Foundation does not endorse this game.</p><h3>World &amp; sound</h3><p>Original community scenery, trash bags, gameplay effects, and synthesized arcade audio. Selected environment textures and daylight lighting from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p><h3>Type &amp; technology</h3><p>Geist and Geist Pixel by Vercel. Built with Three.js and Meshoptimizer. <a href="/SNOW-LICENSE.txt" target="_blank" rel="noopener">Character attribution and license</a>.</p></div>`;
@@ -581,6 +650,7 @@ if (debug) {
   document.body.append(meter);
 }
 function rehearseShift(kind) {
+  serviceToastUntil = 0;
   if (!world || $("#play-button").disabled) return;
   clearInterval(countdownTimer);
   world.reset();
@@ -592,7 +662,8 @@ function rehearseShift(kind) {
   saved = true;
   accumulator = 0;
   model.spawning = kind === "sequence";
-  model.items = [];
+  model.servicesEnabled = kind === "sequence";
+  if (kind !== "sequence") model.items = [];
   if (kind === "magnet") {
     model.items.push({
       id: "review-magnet",

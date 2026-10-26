@@ -703,56 +703,105 @@ function coast(g, variant = 0) {
   box(g, stone, 8.55, -0.29, 0, 9.1, 0.31, 14, 0);
   box(g, mat("#d5c29a", 0.97), 16.5, -0.43, 0, 7, 0.22, 14, 0);
   box(g, mat("#bcae8b", 0.95), 19.2, -0.41, 0, 1.6, 0.12, 14, 0);
-  // The pool has a recessed basin and a broad pale coping edge.
-  box(g, stoneLight, 7.25, -0.11, 0, 5.05, 0.18, 14, 0);
-  for (const x of [4.82, 9.68])
-    box(g, stoneLight, x, 0.055, 0, 0.19, 0.15, 14, 0.025);
-  box(g, mat("#4e949d", 0.55), 7.25, -0.012, 0, 4.55, 0.045, 14, 0);
-  box(g, waterMaterial(), 7.25, 0.015, 0, 4.38, 0.025, 14, 0);
-  for (const dx of [-2.25, 2.25])
-    for (let z = -6.75; z < 7; z += 0.5)
-      box(
+  if (!variant) {
+    // A finite residential pool, with visible end walls and coping on all four
+    // sides. The other three route strips are dry deck, not more pool water.
+    const poolLength = 8.2,
+      outerLength = 9.0;
+    box(g, stoneLight, 7.25, -0.11, 0, 5.05, 0.18, outerLength, 0.06);
+    for (const x of [4.82, 9.68]) {
+      box(g, stoneLight, x, 0.055, 0, 0.19, 0.15, outerLength, 0.025);
+    }
+    for (const z of [-4.4, 4.4]) {
+      const wall = box(
         g,
-        mat("#80b7bb", 0.42),
-        7.25 + dx,
-        0.037,
+        mat("#4e949d", 0.55),
+        7.25,
+        -0.13,
         z,
-        0.12,
-        0.025,
-        0.41,
-        0.008,
+        4.86,
+        0.5,
+        0.22,
+        0.018,
       );
+      wall.name = "Resort_pool_end_wall";
+      box(g, stoneLight, 7.25, 0.055, z, 5.05, 0.15, 0.22, 0.025);
+    }
+    box(
+      g,
+      mat("#4e949d", 0.55),
+      7.25,
+      -0.012,
+      0,
+      4.55,
+      0.045,
+      poolLength + 0.2,
+      0.035,
+    );
+    const water = box(
+      g,
+      waterMaterial(),
+      7.25,
+      0.015,
+      0,
+      4.38,
+      0.025,
+      poolLength,
+      0.025,
+    );
+    water.name = "Resort_pool_water";
+    const tile = mat("#80b7bb", 0.42);
+    for (const dx of [-2.25, 2.25])
+      for (let z = -3.9; z <= 4; z += 0.5) {
+        box(g, tile, 7.25 + dx, 0.037, z, 0.12, 0.025, 0.41, 0.008);
+      }
+    for (const z of [-4.17, 4.17])
+      for (let x = 5.2; x < 9.5; x += 0.5) {
+        box(g, tile, x, 0.037, z, 0.41, 0.025, 0.12, 0.008);
+      }
+    // Curved stainless ladder is present only beside an actual pool.
+    for (const z of [-3.2, -2.65])
+      tube(
+        g,
+        steel,
+        [
+          [4.85, -0.08, z],
+          [4.9, 0.65, z],
+          [5.25, 0.76, z],
+          [5.6, 0.42, z],
+          [5.6, -0.2, z],
+        ],
+        0.038,
+      );
+    for (const y of [0.03, 0.27]) {
+      const rung = cylinder(g, steel, 5.59, y, -2.925, 0.025, 0.025, 0.56, 10);
+      rung.rotation.x = Math.PI / 2;
+    }
+  } else {
+    // Broad dry resort gardens separate the pool landmarks. Floor height is
+    // continuous at each strip boundary and planting stays below the sea view.
+    const seating = new THREE.Group();
+    seating.name = "Resort_dry_deck_garden";
+    seating.position.y = -0.135;
+    g.add(seating);
+    for (const z of [-4.65, 4.65]) {
+      box(seating, stoneLight, 6.35, 0.22, z, 2.9, 0.44, 1.7, 0.12);
+      box(seating, soil, 6.35, 0.446, z, 2.58, 0.025, 1.38, 0.02);
+      const planting = new THREE.Group();
+      planting.position.y = 0.42;
+      seating.add(planting);
+      for (const x of [5.7, 6.8]) shrub(planting, x, z, 0.85, true);
+    }
+    bench(seating, 6.3, 0, Math.PI / 2);
+    cylinder(seating, steel, 7.5, 0.28, 0.65, 0.045, 0.055, 0.56, 10);
+    cylinder(seating, stoneLight, 7.5, 0.59, 0.65, 0.4, 0.4, 0.075, 24);
+    for (const z of [-6.3, -2.1, 2.1, 6.3]) {
+      box(seating, mat("#b8ad94", 0.95), 7.5, 0.003, z, 6.7, 0.008, 0.022, 0);
+    }
+  }
   for (const dz of variant ? [-3.7, 3.8] : [-1.5, 2.7]) {
     lounge(g, variant ? 10.8 : 11.15, dz, variant ? 0.12 : -0.12);
     umbrella(g, 12.0, dz - (variant ? 0.3 : 0.5));
-  }
-  // Curved stainless ladder, with rungs visible at the near end of the water.
-  for (const z of variant ? [0.2, 0.75] : [-4.0, -3.45])
-    tube(
-      g,
-      steel,
-      [
-        [4.85, -0.08, z],
-        [4.9, 0.65, z],
-        [5.25, 0.76, z],
-        [5.6, 0.42, z],
-        [5.6, -0.2, z],
-      ],
-      0.038,
-    );
-  for (const y of [0.03, 0.27]) {
-    const rung = cylinder(
-      g,
-      steel,
-      5.59,
-      y,
-      variant ? 0.475 : -3.72,
-      0.025,
-      0.025,
-      0.56,
-      10,
-    );
-    rung.rotation.x = Math.PI / 2;
   }
   vistaPalm(
     g,

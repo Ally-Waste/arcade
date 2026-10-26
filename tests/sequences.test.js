@@ -145,8 +145,13 @@ for (const escapeOnly of [false, true]) {
       }
       assert.equal(model.state, "running");
       assert.equal(model.speed, 23);
+      assert.equal(
+        model.services.safeCommunities,
+        Math.floor(model.distance / 280),
+      );
       if (!escapeOnly) {
         assert.ok(model.bags > 200);
+        assert.ok(model.services.cleanSweeps >= 20);
         assert.ok(
           dodges >= 10,
           "recommended route must actually clear jump / slide obstacles",

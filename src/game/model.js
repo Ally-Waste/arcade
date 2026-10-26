@@ -1,3 +1,4 @@
+import { ServiceObjectives } from "./service-objectives.js";
 import { SequenceDirector, speedAt } from "./sequences.js";
 
 export const LANES = [-2.25, 0, 2.25];
@@ -37,7 +38,11 @@ export class RunnerModel {
     this.jumpBuffer = 0;
     this.items = [];
     this.spawning = true;
-    this.director = new SequenceDirector(this.random);
+    this.servicesEnabled = true;
+    this.services = new ServiceObjectives();
+    this.director = new SequenceDirector(this.random, (phrase) =>
+      this.services.register(phrase.service),
+    );
     this.sequence = null;
     this.time = 0;
     this.speed = 11;
@@ -46,11 +51,18 @@ export class RunnerModel {
     this.reset(seed);
     this.items = Array.from({ length: 6 }, (_, i) => ({
       id: `intro-${i}`,
+      serviceId: "intro",
       type: "bag",
       lane: 1,
       z: -14 - i * 6,
       done: false,
     }));
+    this.services.register({
+      id: "intro",
+      start: 0,
+      end: 46,
+      bagIds: this.items.map((item) => item.id),
+    });
     this.state = "running";
     this.onEvent({ type: "start" });
   }
@@ -100,6 +112,8 @@ export class RunnerModel {
           id: event.id,
           type: event.type,
           lane: event.lane,
+          serviceId: event.serviceId,
+          routeDistance: event.distance,
           // New items are advanced below along with existing items.
           z: PLAYER_Z + this.distance - event.distance - this.speed * dt,
           done: false,
@@ -130,6 +144,8 @@ export class RunnerModel {
             lane: item.lane,
           });
         } else {
+          if (this.servicesEnabled)
+            this.services.collect(item.serviceId, item.id);
           this.bags++;
           this.combo++;
           const points = 25 * Math.min(5, 1 + Math.floor(this.combo / 8));
@@ -145,6 +161,16 @@ export class RunnerModel {
           });
         }
       }
+      if (
+        this.servicesEnabled &&
+        item.type === "bag" &&
+        !item.serviceResolved &&
+        !item.done &&
+        item.z >= PLAYER_Z + 1
+      ) {
+        this.services.miss(item.serviceId, item.id);
+        item.serviceResolved = true;
+      }
       if (!pickup && before < PLAYER_Z && item.z >= PLAYER_Z && inLane) {
         const cleared =
           item.type === "box"
@@ -152,6 +178,13 @@ export class RunnerModel {
             : item.type === "bar"
               ? this.slide > 0 && this.y < 0.2
               : false;
+        if (!cleared && this.servicesEnabled) {
+          // Attribute the contact to its exact crossing distance, including a
+          // collision on either side of a community boundary in this step.
+          this.services.collide(
+            item.routeDistance ?? this.distance - (item.z - PLAYER_Z),
+          );
+        }
         if (!cleared && this.invincible <= 0) {
           this.lives--;
           this.combo = 0;
@@ -159,7 +192,6 @@ export class RunnerModel {
           this.onEvent({ type: "hit", lane: item.lane });
           if (this.lives === 0) {
             this.state = "over";
-            this.onEvent({ type: "over" });
           }
         } else if (cleared) {
           this.score += 10;
@@ -169,6 +201,15 @@ export class RunnerModel {
       }
     }
     this.items = this.items.filter((item) => item.z < 15);
+    if (this.servicesEnabled) {
+      const awards = this.services.update(this.distance, this.time);
+      if (awards.length) {
+        const points = awards.reduce((total, award) => total + award.points, 0);
+        this.score += points;
+        this.onEvent({ type: "service", awards, points });
+      }
+    }
+    if (this.state === "over") this.onEvent({ type: "over" });
   }
   get totalScore() {
     return Math.floor(this.distance) + this.score;

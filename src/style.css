@@ -2188,3 +2188,128 @@ dialog .play-button {
 .safety-icon {
   color: #e3ed59;
 }
+
+.service-objectives {
+  position: absolute;
+  top: 126px;
+  left: 0;
+  width: 215px;
+  color: #eaf2db;
+  background: #1e2b20ed;
+  border: 1px solid #84996966;
+  border-radius: 8px;
+  padding: 12px;
+  box-shadow: 0 3px 16px #29372320;
+}
+.service-heading {
+  display: block;
+  font-size: 8px;
+  letter-spacing: 1.3px;
+  color: #c5d5b2;
+  margin-bottom: 10px;
+}
+.service-goal + .service-goal {
+  margin-top: 13px;
+}
+.service-goal > div:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.service-goal strong {
+  font-size: 12px;
+  font-weight: 550;
+}
+.service-goal b {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: #cae6a3;
+}
+.service-goal small {
+  display: block;
+  font-size: 9px;
+  line-height: 1.5;
+  margin: 5px 0 7px;
+  color: #bfccb1;
+}
+.service-progress {
+  height: 3px;
+  overflow: hidden;
+  background: #6b7c584d;
+  border-radius: 3px;
+}
+.service-progress i {
+  display: block;
+  height: 100%;
+  background: #b9e27c;
+  transform-origin: left;
+}
+.service-goal[data-state="complete"] strong,
+.service-goal[data-state="complete"] small {
+  color: #c8ed91;
+}
+.service-goal[data-state="missed"] small,
+.service-goal[data-state="missed"] b {
+  color: #e4c99a;
+}
+.service-goal[data-state="missed"] .service-progress i {
+  background: #b7a27e;
+}
+.hud .power {
+  top: 300px;
+}
+.hud.no-services .power {
+  top: 119px;
+}
+.result-services {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px 0;
+  margin: -8px 0 10px;
+  border-top: 1px solid #80916755;
+  border-bottom: 1px solid #80916755;
+  font-size: 8px;
+  color: #c1d4ae;
+}
+.result-services b {
+  color: #c8e99a;
+  margin-right: 4px;
+  font-size: 17px;
+}
+.result-services small {
+  grid-column: 1 / -1;
+  font-size: 9px;
+  color: #d6e2c8;
+}
+@media (max-width: 700px) {
+  .service-objectives {
+    top: 107px;
+    left: 0;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    padding: 10px;
+  }
+  .service-heading {
+    display: none;
+  }
+  .service-goal + .service-goal {
+    margin-top: 0;
+  }
+  .service-goal strong {
+    font-size: 10px;
+  }
+  .service-goal b {
+    font-size: 9px;
+  }
+  .service-goal small {
+    min-height: 27px;
+    font-size: 8px;
+  }
+  .hud .power {
+    top: 207px;
+  }
+}
