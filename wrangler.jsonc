@@ -5,5 +5,7 @@
   // run_worker_first: otherwise asset paths are served before the auth check.
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true },
   "preview_urls": true,
+  // Workers Builds runs `wrangler preview` for every branch except main.
+  "previews": {},
   "routes": [{ "pattern": "arcade.allywaste.com", "custom_domain": true }],
 }
