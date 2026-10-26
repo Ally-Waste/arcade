@@ -13,6 +13,10 @@ Run `npm run dev` in this worktree and open `/tools/character-review.html?model=
 | View | Image |
 | --- | --- |
 | Idle, front | ![idle](squirrel/idle-front.webp) |
+| Idle, three-quarter front | ![idle three-quarter](squirrel/idle-threequarter.webp) |
+| Face, front | ![face front](squirrel/face-front.webp) |
+| Face, three-quarter | ![face three-quarter](squirrel/face-threequarter.webp) |
+| Face, side | ![face side](squirrel/face-side.webp) |
 | Run, front | ![run front](squirrel/run-front.webp) |
 | Run, side | ![run side](squirrel/run-side.webp) |
 | Run, back | ![run back](squirrel/run-back.webp) |
@@ -21,12 +25,16 @@ Run `npm run dev` in this worktree and open `/tools/character-review.html?model=
 | Slide, front | ![slide front](squirrel/slide-front.webp) |
 | Run, game camera | ![game](squirrel/run-game.webp) |
 | Run, game camera, cropped to the character | ![game detail](squirrel/run-game-detail.webp) |
+| Run, game camera, three phases | ![game phases](squirrel/run-game-phases.webp) |
+| Under the game's own lighting | ![game lighting](squirrel/game-light-sheet.webp) |
+| Pass 2, run, front (before) | ![pass 2 run front](squirrel/pass2-run-front.webp) |
+| Pass 2, run, game camera (before) | ![pass 2 game](squirrel/pass2-run-game.webp) |
 | Pass 1, run, front (before) | ![pass 1 run front](squirrel/pass1-run-front.webp) |
 | Pass 1, run, game camera, tail streaming (before) | ![pass 1 game](squirrel/pass1-run-game.webp) |
 | Pass 1, run, game camera, tail upright (rejected) | ![tail up](squirrel/run-game-tail-up.webp) |
 | Valet, game camera, for scale | ![valet](squirrel/valet-run-game.webp) |
 
-The images were captured headless in Chrome from the review page by a Playwright script outside the repo. They are 600 px reductions of the originals. The images without a "Pass 1" label show pass 2, described in section 6. Sections 1 to 5 describe pass 1.
+The images were captured headless in Chrome from the review page by a Playwright script outside the repo. They are 600 px reductions of the originals. The images without a "Pass 1" or "Pass 2" label show pass 3, described in section 7. Section 6 describes pass 2, and sections 1 to 5 describe pass 1. The game-lighting sheet comes from a scratch copy of the review page that swaps in the lights from `src/game/cinematic-world.js`.
 
 ## 1. Source
 
@@ -149,3 +157,43 @@ What the scripted approach does not reach:
 - **Profile.** In side views the eyeballs bulge past the head outline. Fixing that means sculpting eye sockets, which a metaball field does not give cleanly.
 - **Colour steps.** Vertex colour follows the voxel grid, so the edge of the eye mask steps when seen close up. A baked texture would fix it at the cost of a texture fetch.
 - **Animation.** The clips are still procedural. They read as competent rather than charming, as section 5 says.
+
+## 7. Pass 3
+
+Nick saw pass 2 and two figure renders of a classic cartoon chipmunk, then asked for that face and those proportions: "the face isn't right", and "this may be more chipmunk than squirrel but so be it". The face came first. The tail, the colour wash and the side profile from the pass 2 list came second. Proportions were set from a per-height-band table measured off the figure's mesh, not by eye. No part of that mesh is used.
+
+**Face.** The glossy black eyeballs are gone. Each eye is a tall white oval with a big dark pupil and a small highlight. It is a flattened ellipsoid sunk into the forehead so only about 4 mm stands proud. The eyes sit close together, look forward and lean apart slightly at the top. A thin dark line runs along each upper lid. The forehead sits in front of the eyes, so in profile the eye stays inside the head outline. The eyelids are now ellipsoid shells sized to the oval. Blink covers the whole eye and the rest pose hides inside the head. A short blunt muzzle ends in a round black nose bulb, the front-most point of the head. Two buck teeth sit apart under a smile line with a short philtrum above it. Big cheek pouches flare behind the muzzle and overhang the jaw. The cream covers soft ellipses round each eye, the muzzle, the pouches and the chin. Brown fur runs down between the eyes to the top of the muzzle. The ears are small rounded cups set high and back. A crest of three tufts sits on the crown. A shaggy cream ruff spills from the vest neckline. The cranium, forehead, muzzle and pouches are separate metaball elements in the one body field, so the face is still part of the single fur mesh.
+
+**Proportions.** In the figure the head is 38% of standing height, widest at the pouches. In pass 2 it was 30%. The head now scales by 1.22 about the chin and drops 4 cm. This is a blend on each vertex's head skin weight, the same as scaling the head bone, so the neck stays smooth and every face feature scales with it. Idle leans forward from the hips (0.26 rad) with soft knees and holds the paws in front of the chest. Run and Jog lean further, and the legs are compensated so the gait is unchanged. The feet are longer (0.29 authoring units heel to toe) and set wider, with three toes and claws. The finger balls are smaller and further apart, so the paws show fingers rather than mittens.
+
+**Tail.** It is smaller again. Peak radius is 0.10 authoring units against 0.14 in pass 2 and 0.215 in pass 1. The tip curls out at head height instead of above it. The section is round. The surface carries staggered clumps in a brick pattern around the tail. Each clump is longer than it is wide, tapers and lifts slightly at its tip, and the lumps stay within about 11% of the radius, so no groove runs the whole length. Three soft swells break the outline, and the tip closes as a hemisphere. The base colour is darker than the back (`#451905`). The clump crests and the tip are frosted, and a light frost runs along the outer side. Small cone tufts were tried twice, as thin spikes and as low scallops. Both read as thorns or a pine cone, so they were dropped. The vest back and both straps stay visible from the chase camera at three Run phases (`run-game-phases.webp`).
+
+**Why the fur looked washed out.** Three causes, each measured from rendered fur pixels (mean saturation and the share of pixels under 0.55 saturation):
+
+- The sheen export ignored its weight. Blender's glTF exporter writes Sheen Tint straight to `sheenColorFactor` and reads Sheen Weight only as on or off. Pass 2's "sheen 0.3" shipped as a full-strength peach lobe, `(1, 0.5, 0.28)`. Stripping it from the pass 2 file moved the review page's run-side shot from 0.54 to 0.58 saturation and from 53% to 42% pale pixels. The strength now lives in the tint, `(0.25, 0.155, 0.10)`, and roughness rose from 0.86 to 0.90.
+- The chestnut was too light for the game's ACES exposure. Pass 2 fur rendered at a mean value of about 200 out of 255, twice the reference's 100. Red compressed on the curve's shoulder and the hue slid to peach. The base is now `#82401c`, with a darker back and tail. Under the game's lights the fur now holds 0.70 to 0.72 saturation with 3% pale pixels on the lit side.
+- The review page lights the sides and back harder than the game does. Its rim is 2.0 against the game's 1.2, and its environment runs at 1.0 against 0.45. The same pass 3 file shows 0.58 saturation and 42% pale pixels in the review page's side view, against 0.70 and 3% under the game's lights (`game-light-sheet.webp`). The page was left unchanged because the valet's reviews use it too.
+
+The valet rendered with the same script held its colour on the review page, because its albedos sit lower. The vest base dropped from `#e4ec32` to `#d6e21e`. The vest's mean saturation in the review page's front view rose from 0.41 to 0.56, which matches the valet's vest.
+
+**Draws.** The eye whites, highlights and teeth share one material, so the file has 8 draws instead of 9.
+
+| | Pass 2 | Pass 3 |
+| --- | --- | --- |
+| File | 371 KB (379,800 bytes) | 388 KB (397,716 bytes) |
+| Draw calls | 9 | 8 |
+| Fur triangles | 46,416 | 49,526 |
+| Slide max height (clip / runtime) | 1.449 / 1.448, limit 1.585 | 1.395 / 1.394 |
+| Run gait, backward ground travel per foot (forward) | 0.435 (0.095) | 0.399 (0) |
+| Runtime gaits, worst max contact | 0.084, limit 0.10 | 0.084 |
+| Lowest vertex, all clips | -0.022 (Slide), limit -0.08 | -0.002 (runtime gait at speed 15.5) |
+
+`node tools/audit-character.mjs public/assets/models/squirrel.glb` exits 0.
+
+What pass 3 does not reach:
+
+- **Mouth.** The figure has an open smiling mouth. A dark lens sunk under the smile line was tried and read as a stray spot from the side, so the closed smile stays.
+- **Review lighting.** The review page still washes the sides and back. Matching it to the game's lights would change the valet's review images too, so that is Nick's call.
+- **Fur.** The tail reads as sculpted clumps, not hair. Soft wisps at the silhouette need cards or a groom.
+- **Saddle.** The dark saddle runs down the back as in the figure, but the vest covers most of it.
+- **Colour steps.** Vertex colour still follows the voxel grid, so the edges of the cream mask step close up.
