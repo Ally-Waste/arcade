@@ -34,11 +34,12 @@ def mirror(v,sign):return Vector((sign*v.x,v.y,v.z))
 for sign,side in [(-1,'L'),(1,'R')]:
  bones+=[('upper_arm_'+side,mirror(SH,sign),mirror(EL,sign),'spine'),('forearm_'+side,mirror(EL,sign),mirror(WR,sign),'upper_arm_'+side),
   ('hand_'+side,mirror(WR,sign),mirror(PW,sign)+Vector((0,.01,-.05)),'forearm_'+side),('thigh_'+side,(sign*.12,0,.40),(sign*.13,.06,.22),'hips'),
-  ('shin_'+side,(sign*.13,.06,.22),(sign*.12,-.01,.08),'thigh_'+side),('foot_'+side,(sign*.12,-.01,.08),(sign*.12,.15,.02),'shin_'+side)]
+  ('shin_'+side,(sign*.13,.06,.22),(sign*.12,-.01,.08),'thigh_'+side),('foot_'+side,(sign*.12,-.01,.08),(sign*.12,.22,.02),'shin_'+side)]
 
 # The tail rises in an S behind and to the squirrel's left, so it frames the
-# body instead of standing behind the spine and hiding the vest.
-TAIL=[Vector(p) for p in [(0,-.15,.36),(-.05,-.33,.31),(-.15,-.47,.41),(-.24,-.53,.62),(-.30,-.50,.86),(-.33,-.46,1.07),(-.36,-.48,1.25),(-.41,-.54,1.37),(-.50,-.58,1.42),(-.61,-.60,1.36)]]
+# body instead of standing behind the spine and hiding the vest. The tip
+# curls out at head height.
+TAIL=[Vector(p) for p in [(0,-.15,.36),(-.05,-.31,.31),(-.14,-.43,.40),(-.21,-.48,.57),(-.26,-.47,.76),(-.29,-.45,.93),(-.33,-.47,1.06),(-.39,-.52,1.14),(-.46,-.55,1.14)]]
 def catmull(points,n):
  out=[]
  for i in range(n+1):
@@ -60,11 +61,17 @@ def chain(into,a,b,ra,rb,bone,n=4):
 body=[]
 HZ=1.14 # head centre height; every face feature is placed relative to it
 ell(body,(0,.03,.47),(.205,.19,.235),'hips');ell(body,(0,.0,.75),(.145,.13,.16),'spine');ball(body,(0,.0,.92),.10,'neck')
-ell(body,(0,.03,HZ),(.215,.185,.19),'head');ell(body,(0,.16,HZ-.09),(.085,.075,.06),'head');ell(body,(0,.10,HZ+.12),(.13,.08,.045),'head')
+# Head in the classic chipmunk shape: a round cranium, a forehead that slopes
+# into a short muzzle, and cheek pouches that flare behind it and overhang the jaw.
+ell(body,(0,-.015,HZ+.05),(.165,.15,.175),'head');ell(body,(0,.05,HZ+.05),(.135,.12,.10),'head')
+MUZZLE=(Vector((0,.175,HZ-.06)),Vector((.08,.11,.072)));ell(body,MUZZLE[0],MUZZLE[1],'head');ball(body,(0,.16,HZ-.14),.05,'head')
+CHEEKS=[]
 for sign,side in [(-1,'L'),(1,'R')]:
- ball(body,(sign*.125,.075,HZ-.10),.105,'head');ell(body,(sign*.14,.02,.29),(.125,.155,.145),'thigh_'+side)
- chain(body,(sign*.13,.05,.22),(sign*.12,-.01,.085),.058,.042,'shin_'+side,3);ell(body,(sign*.12,.06,.035),(.055,.105,.035),'foot_'+side)
- for k in (-1,0,1):ball(body,(sign*.12+k*.034,.155-.01*abs(k),.03),.024,'foot_'+side)
+ CHEEKS+=[(Vector((sign*.115,.10,HZ-.115)),.095)]
+ ell(body,CHEEKS[-1][0],(.095,.09,.082),'head')
+ ell(body,(sign*.14,.02,.29),(.125,.155,.145),'thigh_'+side)
+ chain(body,(sign*.13,.05,.22),(sign*.12,-.01,.085),.058,.042,'shin_'+side,3);ell(body,(sign*.14,.085,.035),(.064,.145,.034),'foot_'+side)
+ for k in (-1,0,1):ball(body,(sign*.165+k*.038,.225-.014*abs(k),.03),.027,'foot_'+side)
 # Arms are separate shells so the implicit surface cannot web them to the
 # torso. Shoulder balls sit on the joint and sink into the chest, under the vest.
 arms=[]
@@ -73,7 +80,7 @@ for sign,side in [(-1,'L'),(1,'R')]:
  ball(A,sh,.056,'upper_arm_'+side);chain(A,sh,el,.047,.036,'upper_arm_'+side,4)
  ball(A,el,.037,'forearm_'+side);chain(A,el.lerp(wr,.25),wr,.041,.03,'forearm_'+side,3)
  ell(A,pw,(.031,.044,.048),'hand_'+side)
- for k in range(4):ball(A,pw+Vector((sign*.003,-.03+.02*k,-.048+.007*abs(k-1.5))),.018,'hand_'+side)
+ for k in range(4):ball(A,pw+Vector((sign*.003,-.036+.024*k,-.052+.008*abs(k-1.5))),.0155,'hand_'+side)
  arms.append(A)
 
 def shell(elems,res,voxel=None):
@@ -107,41 +114,71 @@ armMeshes=[(A,shell(A,.007,.0085)) for A in arms]
 fur={'v':[],'f':[],'c':[],'w':[]}
 def addpart(part,vs,fs,cols,ws):
  o=len(part['v']);part['v']+=[Vector(v) for v in vs];part['f']+=[tuple(i+o for i in f) for f in fs];part['c']+=cols;part['w']+=ws
-RUST=rgb('#a8461a');BACK=rgb('#5e260c');CREAM=rgb('#f1dbb4');PAW=rgb('#5b2f17');EAR=rgb('#d79677');TAILC=rgb('#8f3a14');FROST=rgb('#d99a62')
+# Colours are set for the game's ACES exposure: lighter chestnuts hit the
+# shoulder of the curve under the sun, where red compresses and fur turns peach.
+RUST=rgb('#82401c');BACK=rgb('#4e220c');STRIPE=rgb('#24120a');CREAM=rgb('#e6c79a');PAW=rgb('#4e2512');EAR=rgb('#b97a5c');TAILC=rgb('#451905');FROST=rgb('#93552f')
 bvh=BVHTree.FromPolygons([v.co for v in bodyMesh.vertices],[p.vertices for p in bodyMesh.polygons])
 torsoMesh=shell([e for e in body if e[4] in ('hips','spine','neck')],.02)
 torsoBvh=BVHTree.FromPolygons([v.co for v in torsoMesh.vertices],[p.vertices for p in torsoMesh.polygons])
 def hit(origin,direction):
  loc,n,i,d=bvh.ray_cast(Vector(origin),Vector(direction).normalized());return loc,n
-EYE_Z=HZ+.03;eyes=[]
+# Tall oval eyes set close together on the front of the face. Each is a
+# flattened ellipsoid sunk into the head so only a few millimetres stand
+# proud; the forehead in front of it keeps the eye inside the profile.
+EYE_X,EYE_Z=.065,HZ+.05;ERX,ERY,ERZ=.052,.03,.085;BROW_Z=EYE_Z+ERZ;eyes=[]
 for sign in (-1,1):
- loc,n=hit((sign*.088,1,EYE_Z),(0,-1,0));eyes.append((loc,n))
+ loc,n=hit((sign*EYE_X,1,EYE_Z),(0,-1,0));fwd=(n+Vector((0,2.2,0))).normalized()
+ up=(Vector((0,0,1))-fwd*fwd.z).normalized();right=fwd.cross(up)
+ # The tops of the ovals lean apart a little, as hand-drawn eyes do.
+ tilt=sign*.08;up,right=up*cos(tilt)+right*sin(tilt),right*cos(tilt)-up*sin(tilt)
+ eyes.append({'c':loc-fwd*(ERY-.004),'fwd':fwd,'up':up,'right':right,'sign':sign})
 def furColour(p,n,w):
- c=mix(RUST,BACK,smooth(-.15,-.75,n.y)*.8+smooth(1.27,1.40,p.z)*.35)
+ c=mix(RUST,BACK,min(1,smooth(-.15,-.75,n.y)*.8+smooth(HZ+.10,HZ+.22,p.z)*.55))
+ # A narrow stripe over the crown widens into a dark saddle down the back.
+ stripe=max(smooth(.055,.02,abs(p.x))*smooth(BROW_Z+.04,BROW_Z+.10,p.z),smooth(.13,.08,abs(p.x))*smooth(-.1,-.4,n.y)*smooth(.42,.55,p.z)*smooth(1.02,.92,p.z))
+ c=mix(c,STRIPE,stripe*.8)
  bib=smooth(.15,.55,n.y)*smooth(mix(.10,.16,smooth(.25,.5,p.z)),mix(.06,.11,smooth(.25,.5,p.z)),abs(p.x))*smooth(.14,.22,p.z)*smooth(1.0,.95,p.z)
- muzzle=smooth(-.05,.40,n.y)*smooth(1.0,.6,(p.x/.17)**2+((p.z-HZ+.10)/.075)**2)
- ring=max(smooth(.085,.066,(p-e[0]).length) for e in eyes)
- c=mix(c,CREAM,max(bib,muzzle,ring))
- return mix(c,PAW,smooth(.45,.85,sum(w.get(b+'_'+s,0) for b in ('hand','foot') for s in 'LR'))*.75)
+ # Cream covers a mask round each eye, the muzzle, the cheek pouches and the
+ # chin, each a soft ellipsoid so the patches merge without hard edges.
+ front=smooth(-.2,.15,n.y)
+ eye=max(smooth(1.1,.8,((p.x-e['c'].x)/(ERX*1.5))**2+((p.z-e['c'].z+.02)/(ERZ*1.15))**2) for e in eyes)*front
+ mz=smooth(1.15,.85,sum(((p[i]-MUZZLE[0][i])/(MUZZLE[1][i]*1.35))**2 for i in range(3)))
+ cheek=max(smooth(cr+.02,cr-.005,(p-cc).length) for cc,cr in CHEEKS)*smooth(-.5,-.15,n.y)
+ c=mix(c,CREAM,max(bib,eye,mz,cheek))
+ # Brown fur runs down between the eyes to the top of the muzzle.
+ c=mix(c,RUST,smooth(.028,.008,abs(p.x))*smooth(EYE_Z-.06,EYE_Z-.01,p.z)*front)
+ return mix(c,PAW,smooth(.45,.85,sum(w.get(b+'_'+s,0) for b in ('hand','foot') for s in 'LR'))*.6)
 def addShell(me,elems):
  ws=[normalize(field(v.co,elems)) for v in me.vertices]
  addpart(fur,[v.co for v in me.vertices],[tuple(p.vertices) for p in me.polygons],[furColour(v.co,v.normal,w) for v,w in zip(me.vertices,ws)],ws)
 addShell(bodyMesh,body)
 for A,me in armMeshes:addShell(me,A)
 
-# Tail: a lofted volume on a parallel-transport frame. A few long, round
-# helical locks give the soft stepped outline that reads as fur at 250 px.
-rings=len(tailLine)-1;around=40;vs=[];cols=[];ws=[];side=Vector((1,0,0))
+# Tail: a lofted volume on a parallel-transport frame. The section stays
+# round. Staggered clumps, a few broad swells and a hemispherical tip read as
+# one plump brush rather than carved grooves.
+rings=len(tailLine)-1;around=56;vs=[];cols=[];ws=[];side=Vector((1,0,0))
+arc=[0]
+for i in range(rings):arc.append(arc[-1]+(tailLine[i+1]-tailLine[i]).length)
+CAP=.095;NTIER,NCLUMP=7,8;OUTER=Vector((-1,-.7,.25)).normalized()
 for i,p in enumerate(tailLine):
  t=i/rings;tan=(tailLine[min(i+1,rings)]-tailLine[max(i-1,0)]).normalized()
  side=(side-tan*side.dot(tan)).normalized();up=tan.cross(side)
- r=.055+.085*smooth(0,.32,t)-.05*smooth(.7,1,t)
- if t>.86:r*=math.sqrt(max(0,1-((t-.86)/.14)**2))
+ r=(.042+.06*smooth(0,.3,t))*(1+.11*sin(2*pi*3.3*t+.5)*smooth(.06,.22,t))
+ rem=arc[-1]-arc[i]
+ if rem<CAP:r*=max(.1,math.sqrt(max(0,1-((CAP-rem)/CAP)**2)))
+ twist=2*pi*.35*t+.5*sin(2*pi*1.3*t);fade=smooth(.03,.14,t)
  for j in range(around):
-  a=j/around*2*pi;lock=(.5+.5*sin(9*a+30*t+1.4*sin(4*a+7*t)))**1.6;tip=smooth(.02,.14,t)*smooth(1,.94,t)
-  rr=r*(1+.32*lock*tip)
-  vs.append(p+side*cos(a)*rr+up*sin(a)*rr+tan*(.35*r*lock*tip))
-  cols.append(mix(mix(TAILC,BACK,.6*(1-lock)),FROST,lock*tip*.3))
+  a=j/around*2*pi;d=side*cos(a)+up*sin(a)
+  # Staggered clumps, longer than wide, that taper and lift at their tips:
+  # a brick pattern around the tail so no groove runs the whole length.
+  col0=math.floor(((a+twist)/(2*pi)*NCLUMP)%NCLUMP);ut=t*NTIER+.61*((col0*.618)%1)
+  ti=math.floor(ut);ft=ut-ti;fa=(((a+twist)/(2*pi)*NCLUMP)+.5*(ti%2))%1
+  width=.5*(1-.55*ft);clump=smooth(width,width*.35,abs(fa-.5))*(.35+.65*ft**1.4)
+  lump=.14*clump-.05+.02*sin(5*a-2*pi*5.3*t+1.3)
+  vs.append(p+d*r*(1+lump*fade))
+  frost=.22*smooth(.3,.9,d.dot(OUTER))+.45*smooth(.86,1,t)+.35*clump*ft
+  cols.append(mix(mix(TAILC,BACK,.45*(1-clump)),FROST,min(.7,frost*fade)))
   s=t*4-.5;k=max(0,min(3,math.floor(s)));f=max(0,min(1,s-k)) if s>0 else 0
   w={'tail_%d'%(k+1):1-f} if k<3 else {'tail_4':1}
   if k<3 and f>0:w['tail_%d'%(k+2)]=f
@@ -150,7 +187,7 @@ for i,p in enumerate(tailLine):
 fs=[]
 for i in range(rings):
  for j in range(around):fs.append((i*around+j,i*around+(j+1)%around,(i+1)*around+(j+1)%around,(i+1)*around+j))
-fs.append(tuple(reversed(range(around))))
+fs.append(tuple(reversed(range(around))));fs.append(tuple(rings*around+j for j in range(around)))
 TAILRANGE=(len(fur['v']),len(fur['v'])+len(vs))
 addpart(fur,vs,fs,cols,ws)
 
@@ -159,43 +196,45 @@ def cone(base,direction,length,radius,col,tipcol,bone,seg=6,flat=1.0):
  vs=[Vector(base)+(u*cos(j*2*pi/seg)+v*sin(j*2*pi/seg)*flat)*radius for j in range(seg)]+[Vector(base)+d*length]
  fs=[(j,(j+1)%seg,seg) for j in range(seg)]+[tuple(reversed(range(seg)))]
  addpart(fur,vs,fs,[col]*seg+[tipcol],[{bone:1}]*(seg+1))
-# Ears: tall flattened lofted points with a pale inner face and a long tip tuft.
+# Ears: small rounded cups set high and back on the head, pale inside.
 for sign in (-1,1):
- loc,n=hit((sign*.11,0,2),(0,0,-1));base=loc-Vector((0,0,.025));axis=Vector((sign*.24,-.06,1)).normalized()
+ loc,n=hit((sign*.13,-.06,2),(0,0,-1));base=loc-Vector((0,0,.02));axis=Vector((sign*.45,-.3,1)).normalized()
  lateral=Vector((1,0,0));depth=axis.cross(lateral).normalized();lateral=depth.cross(axis).normalized()
  vs=[];cols=[];seg=12;rows=8
  for i in range(rows+1):
-  h=i/rows;w=.064*math.sqrt(max(0,1-h**1.6))*(1+.25*sin(h*pi));center=base+axis*(.20*h)
+  h=i/rows;w=.058*math.sqrt(max(0,1-h**2.2))*(1+.15*sin(h*pi));center=base+axis*(.105*h)
   for j in range(seg):
    a=j/seg*2*pi
-   vs.append(center+lateral*cos(a)*w+depth*sin(a)*w*.38)
-   cols.append(mix(RUST,EAR,.85*smooth(.0,.6,sin(a))*smooth(.95,.6,h)))
+   vs.append(center+lateral*cos(a)*w+depth*sin(a)*w*.45)
+   cols.append(mix(BACK,EAR,.9*smooth(.0,.6,sin(a))*smooth(.95,.55,h)*smooth(.05,.25,h)))
  fs=[(i*seg+j,i*seg+(j+1)%seg,(i+1)*seg+(j+1)%seg,(i+1)*seg+j) for i in range(rows) for j in range(seg)]+[tuple(reversed(range(seg))),tuple(rows*seg+j for j in range(seg))]
  addpart(fur,vs,fs,cols,[{'head':1}]*len(vs))
- tip=base+axis*.17
- for k in range(9):
-  spread=(k-4)*.08;d=(axis+lateral*spread+depth*.14*(k%3-1)).normalized()
-  cone(tip-axis*.01,d,.14-.01*abs(k-4),.008,BACK,BACK,'head',5)
-# Chest fluff spills out of the vest neckline.
+# A small crest of tufts on the crown between the ears, swept forward.
+for k in range(3):
+ x=(k-1)*.026;loc,n=hit((x,-.01-.01*abs(k-1),2),(0,0,-1))
+ cone(loc-Vector((0,0,.018)),(x*4,.9,1),.07-.012*abs(k-1),.024,BACK,STRIPE,'head',8,.5)
+# A shaggy cream ruff spills out of the vest neckline in a V.
+for k in range(9):
+ u=(k-4)/4;loc,n=hit((.05*u,1,.895-.03*u*u),(0,-1,0));cone(loc-Vector((0,.02,0)),(.45*u,1.3,-1.1),.105-.02*abs(u),.045,CREAM,CREAM,'spine',7,.45)
 for k in range(5):
- loc,n=hit((.025*(k-2),1,.875-.012*abs(k-2)),(0,-1,0));cone(loc-Vector((0,.025,0)),(.3*(k-2),1,-1.3+.15*abs(k-2)),.075-.008*abs(k-2),.03,CREAM,CREAM,'spine',6,.6)
-# Small dark claws on the toes.
+ u=(k-2)/2;loc,n=hit((.04*u,1,.84),(0,-1,0));cone(loc-Vector((0,.02,0)),(.35*u,1.2,-1.4),.085,.04,CREAM,CREAM,'spine',7,.45)
+# Small dark claws on the long toes.
 for sign,side in [(-1,'L'),(1,'R')]:
  for k in (-1,0,1):
-  loc,n=hit((sign*.12+k*.034,1,.028),(0,-1,0));cone(loc-Vector((0,.012,0)),(k*.15,1,-.35),.03,.008,PAW,BACK,'foot_'+side,5)
+  loc,n=hit((sign*.165+k*.038,1,.028),(0,-1,0));cone(loc-Vector((0,.012,0)),(k*.15,1,-.35),.032,.009,PAW,STRIPE,'foot_'+side,5)
 
-# Face: glossy eyes with highlights, eyelids carrying the Blink morph, nose, smile, buck teeth.
+# Face: white eyes with big dark pupils, eyelids carrying the Blink morph, a
+# round nose bulb at the front of the muzzle, a smile and two buck teeth.
 parts={}
 def part(name):
  parts.setdefault(name,{'v':[],'f':[],'c':[],'w':[],'blink':[]});return parts[name]
-def sphere(name,c,radii,bone,rings=10,seg=16):
- pp=part(name);o=len(pp['v']);vs=[];fs=[]
+def blob(name,c,frame,radii,bone='head',rings=12,seg=20):
+ right,fwd,up=frame;pp=part(name);o=len(pp['v'])
  for i in range(rings+1):
   ph=i/rings*pi
-  for j in range(seg):a=j/seg*2*pi;vs.append(Vector(c)+Vector((radii[0]*sin(ph)*cos(a),radii[1]*sin(ph)*sin(a),radii[2]*cos(ph))))
- for i in range(rings):
-  for j in range(seg):fs.append((i*seg+j,i*seg+(j+1)%seg,(i+1)*seg+(j+1)%seg,(i+1)*seg+j))
- pp['v']+=vs;pp['f']+=[tuple(k+o for k in f) for f in fs];pp['w']+=[{bone:1}]*len(vs);pp['blink']+=vs
+  for j in range(seg):a=j/seg*2*pi;pp['v'].append(c+right*(radii[0]*sin(ph)*cos(a))+fwd*(radii[1]*sin(ph)*sin(a))+up*(radii[2]*cos(ph)))
+ pp['f']+=[(o+i*seg+j,o+i*seg+(j+1)%seg,o+(i+1)*seg+(j+1)%seg,o+(i+1)*seg+j) for i in range(rings) for j in range(seg)];pp['w']+=[{bone:1}]*((rings+1)*seg)
+AXES=(Vector((1,0,0)),Vector((0,1,0)),Vector((0,0,1)))
 def tube(dest,points,radius,weight,sides=8):
  o=len(dest['v'])
  for k,p in enumerate(points):
@@ -203,35 +242,48 @@ def tube(dest,points,radius,weight,sides=8):
   nn=t.cross(Vector((0,1,0)));nn=nn if nn.length>.01 else t.cross(Vector((1,0,0)));nn.normalize();b=t.cross(nn)
   for j in range(sides):dest['v'].append(p+radius*(nn*cos(j*2*pi/sides)+b*sin(j*2*pi/sides)));dest['w'].append(weight(p))
  dest['f']+=[(o+k*sides+j,o+k*sides+(j+1)%sides,o+(k+1)*sides+(j+1)%sides,o+(k+1)*sides+j) for k in range(len(points)-1) for j in range(sides)]
-ER=.058
-for loc,n in eyes:
- c=loc-n*.024;sphere('Squirrel_eyes',c,(ER,ER,ER),'head')
- fwd=n.normalized();up=(Vector((0,0,1))-fwd*fwd.z).normalized();right=fwd.cross(up)
- sphere('Squirrel_eye_highlights',c+(fwd*.86+up*.38+right*.2).normalized()*ER*.98,(.012,.012,.012),'head',6,8)
- lid=part('Squirrel_eyelids');o=len(lid['v']);R=ER*1.07;rows=8;cols=18
+def furTube(points,radius,col,bone='head'):
+ t={'v':[],'f':[],'w':[]};tube(t,points,radius,lambda p:{bone:1},6);addpart(fur,t['v'],t['f'],[col]*len(t['v']),t['w'])
+LID=(1.08,1.32,1.06)
+for e in eyes:
+ c,fwd,up,right,sign=e['c'],e['fwd'],e['up'],e['right'],e['sign'];F=(right,fwd,up)
+ blob('Squirrel_eye_whites',c,F,(ERX,ERY,ERZ))
+ pc=c+fwd*(ERY-.013)-up*.004-right*(sign*.008);blob('Squirrel_pupils',pc,F,(.034,.017,.046))
+ blob('Squirrel_eye_whites',pc+fwd*.014+up*.018+right*(sign*.010),F,(.008,.006,.008),'head',6,8)
+ lid=part('Squirrel_eyelids');o=len(lid['v']);rows=8;cols=18
  for i in range(rows+1):
   for j in range(cols+1):
    a=(-1+2*j/cols)*1.9
-   for target,store in ((.55,lid['v']),(2.15,lid['blink'])):
-    ph=i/rows*target;store.append(c+(up*cos(ph)+(fwd*cos(a)+right*sin(a))*sin(ph))*R)
+   for target,store in ((.3,lid['v']),(2.5,lid['blink'])):
+    ph=i/rows*target;store.append(c+up*(cos(ph)*ERZ*LID[2])+(fwd*(cos(a)*ERY*LID[1])+right*(sin(a)*ERX*LID[0]))*sin(ph))
  lid['f']+=[(o+i*(cols+1)+j,o+i*(cols+1)+j+1,o+(i+1)*(cols+1)+j+1,o+(i+1)*(cols+1)+j) for i in range(rows) for j in range(cols)]
  lid['w']+=[{'head':1}]*((rows+1)*(cols+1))
-loc,n=hit((0,1,HZ-.06),(0,-1,0));sphere('Squirrel_nose',loc+Vector((0,.004,.004)),(.032,.022,.022),'head')
-SMILE_Z=HZ-.107
+ brow=[]
+ for k in range(9):
+  th=mix(.05,.75,k/8)*pi;th=th if sign>0 else pi-th
+  o2=c+right*(cos(th)*ERX*1.03)+up*(sin(th)*ERZ*1.02);loc,n=hit(o2+fwd*.5,-fwd)
+  if loc:brow.append(loc+n*.0015)
+ furTube(brow,.0048,STRIPE)
+loc,n=hit((0,1,HZ-.04),(0,-1,0));NOSE=loc+Vector((0,.014,.006));blob('Squirrel_nose',NOSE,AXES,(.05,.042,.042))
+SMILE_Z=HZ-.112
 smile=[]
-for k in range(9):
- u=(k-4)/4;loc,n=hit((u*.05,1,SMILE_Z+.014*u*u),(0,-1,0));smile.append(loc+n*.002)
-tube(part('Squirrel_nose'),smile,.0042,lambda p:{'head':1},6)
-loc,n=hit((0,1,SMILE_Z-.004),(0,-1,0))
+for k in range(11):
+ u=(k-5)/5;loc,n=hit((u*.062,1,SMILE_Z+.026*u*u+.012*u**4),(0,-1,0));smile.append(loc+n*.002)
+tube(part('Squirrel_nose'),smile,.0045,lambda p:{'head':1},6)
+phil=[]
+for k in range(4):
+ loc,n=hit((0,1,mix(NOSE.z-.032,SMILE_Z,k/3)),(0,-1,0));phil.append(loc+n*.002)
+tube(part('Squirrel_nose'),phil,.004,lambda p:{'head':1},6)
+loc,n=hit((0,1,SMILE_Z-.008),(0,-1,0))
 for sign in (-1,1):
- pp=part('Squirrel_teeth');o=len(pp['v']);x0=sign*.0015;x1=sign*.019;y0=loc.y-.008;y1=loc.y+.005;z0=loc.z-.034;z1=loc.z+.002
+ pp=part('Squirrel_eye_whites');o=len(pp['v']);x0=sign*.003;x1=sign*.021;y0=loc.y-.012;y1=loc.y+.007;z0=SMILE_Z-.036;z1=SMILE_Z+.003
  vs=[Vector((x,y,z)) for x in (x0,x1) for y in (y0,y1) for z in (z0,z1)]
  fs=[(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)]
- pp['v']+=vs;pp['f']+=[tuple(k+o for k in f) for f in fs];pp['w']+=[{'head':1}]*8;pp['blink']+=vs
+ pp['v']+=vs;pp['f']+=[tuple(k+o for k in f) for f in fs];pp['w']+=[{'head':1}]*8
 
 # Vest: rings cast outward from the torso axis onto the egg torso, then
 # pushed off the fur. Arm holes and a V neck are cut; tape bands are faces.
-yellow=material('Ally fluorescent yellow safety vest','#e4ec32',.78);reflect=material('Silver reflective safety tape','#d9e2dc',.32,.3);edge=material('Charcoal bound vest edge','#252b24',.8)
+yellow=material('Ally fluorescent yellow safety vest','#d6e21e',.8);reflect=material('Silver reflective safety tape','#d9e2dc',.32,.3);edge=material('Charcoal bound vest edge','#252b24',.8)
 VB,VT=.50,.915;BANDS=((.565,.615),(.69,.74));ARMHOLE=.70;VNECK=.725
 zs=sorted(set([round(VB+(VT-VB)*i/18,3) for i in range(19)]+[z for b in BANDS for z in b]));around=64;grid={}
 for i,z in enumerate(zs):
@@ -292,14 +344,26 @@ def obj(name,vs,fs,mats,ws,cols=None,blink=None):
   o.shape_key_add(name='Basis');k=o.shape_key_add(name='Blink');k.value=0
   for d,co in zip(k.data,blink):d.co=co
  weights[o.name]=ws;exports.append(o);return o
+# The head grows about the chin as a weighted blend on the head skin weight,
+# the same as scaling the head bone, so the neck stays smooth. The figure
+# reference puts the head at 38% of standing height, widest at the pouches.
+HK=float(os.environ.get('ALLY_SQUIRREL_HEAD','1.22'));HPIV=Vector((0,.03,.95));HDZ=-.04
+def headScale(v,w):
+ h=w.get('head',0);return v.lerp(HPIV+(v-HPIV)*HK+Vector((0,0,HDZ)),h) if h else v
+fur['v']=[headScale(v,w) for v,w in zip(fur['v'],fur['w'])]
+for pp in parts.values():
+ pp['v']=[headScale(v,w) for v,w in zip(pp['v'],pp['w'])];pp['blink']=[headScale(v,{'head':1}) for v in pp['blink']]
 furmat=bpy.data.materials.new('Squirrel fur');furmat.use_nodes=True;nt=furmat.node_tree;b=nt.nodes.get('Principled BSDF')
 vc=nt.nodes.new('ShaderNodeVertexColor');vc.layer_name='Col';nt.links.new(vc.outputs['Color'],b.inputs['Base Color'])
-b.inputs['Roughness'].default_value=.86
-# Sheen is the fuzz term: glTF KHR_materials_sheen, a velvet-like grazing lobe.
-b.inputs['Sheen Weight'].default_value=float(os.environ.get('ALLY_SQUIRREL_SHEEN','.3'));b.inputs['Sheen Roughness'].default_value=.4;b.inputs['Sheen Tint'].default_value=(1,.5,.28,1)
+b.inputs['Roughness'].default_value=.9
+# Sheen is the fuzz term: glTF KHR_materials_sheen, a grazing lobe that frosts
+# the silhouette. The exporter writes Sheen Tint as sheenColorFactor and reads
+# Sheen Weight only as on or off, so the strength has to live in the tint.
+SHEEN=float(os.environ.get('ALLY_SQUIRREL_SHEEN','.25'))
+b.inputs['Sheen Weight'].default_value=1 if SHEEN>0 else 0;b.inputs['Sheen Roughness'].default_value=.5;b.inputs['Sheen Tint'].default_value=(SHEEN,SHEEN*.62,SHEEN*.4,1)
 obj('Squirrel_fur',fur['v'],fur['f'],[furmat],fur['w'],fur['c'])
-eye=material('Squirrel glossy eyes','#0d0a09',.08);shine=material('Squirrel eye highlight','#ffffff',.3);nose=material('Squirrel nose','#2a1611',.35);teeth=material('Squirrel ivory teeth','#f6efdf',.4);lid=material('Squirrel eyelid fur','#a8461a',.86)
-for name,mat in (('Squirrel_eyes',eye),('Squirrel_eye_highlights',shine),('Squirrel_nose',nose),('Squirrel_teeth',teeth)):
+pupil=material('Squirrel glossy pupils','#0d0a09',.08);white=material('Squirrel eye whites and teeth','#f3ebdc',.3);nose=material('Squirrel nose','#1e100b',.3);lid=material('Squirrel eyelid fur','#c39468',.86)
+for name,mat in (('Squirrel_pupils',pupil),('Squirrel_eye_whites',white),('Squirrel_nose',nose)):
  pp=parts[name];obj(name,pp['v'],pp['f'],[mat],pp['w'])
 pp=parts['Squirrel_eyelids'];obj('Squirrel_eyelids',pp['v'],pp['f'],[lid],pp['w'],blink=pp['blink'])
 for p,m in zip(vestMesh.polygons,fm):p.material_index=m;p.use_smooth=True
@@ -337,16 +401,18 @@ def makeclip(name,frames):
   for p in rig.pose.bones:p.rotation_mode='QUATERNION';p.rotation_quaternion=(1,0,0,0);p.location=(0,0,0)
   moving=name in ['Jog','Run'];fast=name=='Run'
   if name=='Idle':
-   rot('spine',.015*sin(phase));rot('head',.03*sin(phase+.6),0,.05*sin(phase*.5))
+   # The chipmunk stance: leaning forward from the hips, chest out, head
+   # pushed over the toes, knees soft, paws held up in front of the chest.
+   rot('hips',-.26);rot('spine',-.12+.015*sin(phase));rot('head',.14+.03*sin(phase+.6),0,.05*sin(phase*.5))
    for sign,side in [(-1,'L'),(1,'R')]:
-    # Arms hang relaxed and a little forward, with a breath in the elbows.
-    rot('upper_arm_'+side,.12+.02*sin(phase),0,0);rot('forearm_'+side,.25+.03*sin(phase+.5));rot('hand_'+side,.15)
-   tail((0,0,0,0),.04,.8,.06,phase,(-.12,0,0,0))
+    rot('thigh_'+side,.44);rot('shin_'+side,-.32);rot('foot_'+side,.14)
+    rot('upper_arm_'+side,.5+.03*sin(phase),sign*.35,0);rot('forearm_'+side,1.25+.04*sin(phase+.5),sign*.35);rot('hand_'+side,.25)
+   tail((.26,0,0,0),.04,.8,.06,phase,(-.12,0,0,0))
   elif moving:
-   rot('hips',-.10 if fast else -.06,0,.03*sin(phase));rot('spine',-.16 if fast else -.10,0,-.04*sin(phase));rot('head',.2 if fast else .12,0,.03*sin(phase))
+   lean=-.16 if fast else -.10;rot('hips',lean,0,.03*sin(phase));rot('spine',-.22 if fast else -.14,0,-.04*sin(phase));rot('head',.26 if fast else .16,0,.03*sin(phase))
    for sign,side in [(-1,'L'),(1,'R')]:
     p=phase+(0 if side=='L' else pi);sw=sin(p);bend=max(0,cos(p))
-    rot('thigh_'+side,sw*(1.0 if fast else .75));rot('shin_'+side,-.12-bend*(1.45 if fast else 1.15));rot('foot_'+side,-.10-(.3 if fast else .22)*bend)
+    rot('thigh_'+side,sw*(1.0 if fast else .75)-lean-(.10 if fast else .06));rot('shin_'+side,-.12-bend*(1.45 if fast else 1.15));rot('foot_'+side,-.10-(.3 if fast else .22)*bend)
     rot('upper_arm_'+side,.25-sw*(.75 if fast else .45),0,-sign*.12);rot('forearm_'+side,1.15+.2*sw if fast else .9+.1*sw)
    # At speed the S swings out to the left and bobs, so the chase camera
    # sees the vest's back and straps beside the plume.
