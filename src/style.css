@@ -34,9 +34,13 @@
   --pixel: "Geist Pixel", monospace;
   --r-button: 8px;
   --r-block: 12px;
+  --glow: rgba(126, 177, 65, 0.55);
+  --glow-soft: rgba(126, 177, 65, 0.22);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --gutter: max(clamp(16px, 5vw, 72px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
   --content: 1160px;
+  --stage-h: clamp(460px, 68vh, 760px);
+  --horizon: var(--stage-h);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -47,6 +51,61 @@ body {
   color: var(--ink);
   background: var(--night);
   -webkit-font-smoothing: antialiased;
+}
+
+/* The light floor. The stage stands on a glowing horizon and a perspective
+   grid in Ally Green recedes beneath the sentence and the footer, the way the
+   light-cycle arenas drew their ground. Pure CSS, and still when the system
+   asks for reduced motion. */
+main { position: relative; }
+.floor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.floor::before {
+  content: "";
+  position: absolute;
+  left: -40%;
+  right: -40%;
+  top: var(--horizon);
+  height: 1400px;
+  transform-origin: 50% 0;
+  transform: perspective(520px) rotateX(74deg);
+  background-image:
+    linear-gradient(to right, rgba(126, 177, 65, 0.5) 2px, transparent 2px),
+    linear-gradient(to bottom, rgba(126, 177, 65, 0.5) 2px, transparent 2px);
+  background-size: 120px 120px;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85), #000 25%, transparent 78%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85), #000 25%, transparent 78%);
+  animation: floor 3s linear infinite;
+}
+.floor::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--horizon) - 1px);
+  height: 2px;
+  background: linear-gradient(to right, transparent, var(--green) 20%, var(--pale) 50%, var(--green) 80%, transparent);
+  box-shadow: 0 0 16px 2px var(--glow), 0 0 80px 20px var(--glow-soft);
+}
+@keyframes floor { to { background-position: 0 120px; } }
+.company, footer { position: relative; z-index: 1; }
+/* Above the scanline layer, so the scene itself stays crisp. */
+.game-stage { position: relative; z-index: 61; }
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 4px);
 }
 button, input, select { font: inherit; }
 button { border: 0; background: none; color: inherit; cursor: pointer; padding: 0; }
@@ -77,7 +136,7 @@ button, a { -webkit-tap-highlight-color: transparent; touch-action: manipulation
   text-decoration: none;
   transition: background 0.2s ease, transform 0.16s var(--ease-out);
 }
-.button:hover, .play-button:hover { background: var(--green-hover); }
+.button:hover, .play-button:hover { background: var(--green-hover); box-shadow: 0 0 24px var(--glow-soft); }
 .button:active, .play-button:active:not(:disabled) { transform: scale(0.97); }
 .button:focus-visible, .play-button:focus-visible { outline-color: var(--pale); }
 .play-button { justify-content: space-between; min-width: 200px; padding: 16px 20px; }
@@ -133,7 +192,7 @@ kbd {
 .brand-leaf, .brand-wordmark { display: block; height: 100%; -webkit-mask: url("/ally-logo.svg") no-repeat; mask: url("/ally-logo.svg") no-repeat; -webkit-mask-size: auto 100%; mask-size: auto 100%; }
 .brand-leaf { width: calc(var(--h) * 176 / 178); -webkit-mask-position: left center; mask-position: left center; background: var(--green); }
 .brand-wordmark { width: calc(var(--h) * 720 / 178); -webkit-mask-position: right center; mask-position: right center; background: var(--ink); }
-.arcade-word { font: 20px var(--pixel); color: var(--pale); padding-left: 14px; border-left: 1px solid var(--line); line-height: 24px; }
+.arcade-word { font: 20px var(--pixel); color: var(--pale); padding-left: 14px; border-left: 1px solid var(--line); line-height: 24px; text-shadow: 0 0 14px var(--glow); }
 .site-link { font: 500 14px var(--sans); color: var(--ink-mute); text-decoration: none; transition: color 0.2s ease; }
 .site-link:hover { color: var(--ink); }
 
@@ -144,16 +203,17 @@ main { display: block; }
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  height: clamp(460px, 68vh, 760px);
+  height: var(--stage-h);
   max-width: var(--content);
   margin: 0 auto;
   border-radius: var(--r-block);
   background: var(--night-3);
   outline: none;
   touch-action: pan-y;
+  box-shadow: 0 0 0 1px rgba(126, 177, 65, 0.55), 0 0 28px 2px var(--glow-soft), 0 30px 80px rgba(0, 0, 0, 0.45);
 }
 .game-stage.playing { touch-action: none; }
-.game-stage.is-expanded { position: fixed; inset: 0; z-index: 50; height: 100dvh; max-width: none; border-radius: 0; }
+.game-stage.is-expanded { position: fixed; inset: 0; z-index: 70; height: 100dvh; max-width: none; border-radius: 0; }
 .game-stage:fullscreen { height: 100%; max-width: none; border-radius: 0; }
 .world, .world canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .game-stage::after {
@@ -189,7 +249,8 @@ main { display: block; }
   text-transform: uppercase;
   color: var(--ink);
 }
-.lockup span { display: block; font-size: 1.42em; color: var(--pale); }
+.lockup { text-shadow: 0 0 22px rgba(218, 236, 200, 0.28); }
+.lockup span { display: block; font-size: 1.42em; color: var(--pale); text-shadow: 0 0 10px rgba(218, 236, 200, 0.6), 0 0 36px var(--glow); }
 .game-message { max-width: 32ch; font-size: 14px; line-height: 1.5; color: var(--ink-soft); }
 .game-message:empty { display: none; }
 .keys { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-mute); }
@@ -227,7 +288,7 @@ main { display: block; }
 }
 .hud button { pointer-events: auto; }
 .hud-score { display: grid; gap: 6px; justify-items: start; }
-.hud-score > strong { font: 400 34px/1 var(--pixel); color: var(--ink); font-variant-numeric: tabular-nums; }
+.hud-score > strong { font: 400 34px/1 var(--pixel); color: var(--ink); font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(32, 32, 32, 0.55), 0 0 18px rgba(218, 236, 200, 0.35); }
 .hud-bags { display: flex; align-items: center; gap: 7px; color: var(--ink-soft); }
 .hud-bags svg { width: 18px; height: 18px; filter: drop-shadow(0 1px 2px rgba(32, 32, 32, 0.6)); }
 .hud-bags b { font: 400 20px var(--pixel); }
@@ -304,7 +365,7 @@ main { display: block; }
 .card h2 { font: 500 15px/1.3 var(--sans); color: var(--ink-mute); }
 .card p { font-size: 14px; line-height: 1.5; color: var(--ink-soft); }
 .card .new-best { margin-top: -10px; font: 16px var(--pixel); color: var(--green); }
-.card-score { font: 64px/1 var(--pixel); color: var(--ink); font-variant-numeric: tabular-nums; }
+.card-score { font: 64px/1 var(--pixel); color: var(--ink); font-variant-numeric: tabular-nums; text-shadow: 0 0 20px rgba(218, 236, 200, 0.45); }
 .card-stats { display: flex; gap: 28px; font-size: 13px; color: var(--ink-mute); }
 .card-stats b { display: block; font: 24px/1.2 var(--pixel); color: var(--ink-soft); }
 .card-services { font-size: 13px; color: var(--pale); }
@@ -320,9 +381,9 @@ main { display: block; }
   gap: 16px 32px;
   max-width: var(--content);
   margin: 0 auto;
-  padding: 40px var(--gutter) 56px;
+  padding: 56px var(--gutter) 88px;
 }
-.company p { max-width: 44ch; font-size: 17px; line-height: 1.5; color: var(--ink-soft); text-wrap: balance; }
+.company p { max-width: 44ch; font-size: 17px; line-height: 1.5; color: var(--ink-soft); text-wrap: balance; text-shadow: 0 1px 12px var(--night), 0 0 24px var(--night); }
 footer {
   display: flex;
   justify-content: space-between;
@@ -394,7 +455,8 @@ dialog a { color: var(--pale); text-underline-offset: 3px; }
   .brand-art { --h: 20px; }
   .brand-wordmark { display: none; }
   .arcade-word { font-size: 18px; padding-left: 12px; }
-  .game-stage { height: calc(100dvh - 56px); max-width: none; border-radius: 0; }
+  :root { --stage-h: calc(100dvh - 56px); }
+  .game-stage { max-width: none; border-radius: 0; box-shadow: none; }
   .title { background: linear-gradient(180deg, rgba(34, 46, 24, 0.75) 0%, rgba(34, 46, 24, 0.25) 40%, rgba(34, 46, 24, 0.2) 60%, rgba(34, 46, 24, 0.85) 100%); }
   /* The lockup takes the sky at the top, Play sits under the thumb, and the
      valet stands clear between them. */
@@ -408,12 +470,13 @@ dialog a { color: var(--pale); text-underline-offset: 3px; }
   #fullscreen-button { display: none; }
   .hud-score > strong { font-size: 28px; }
   .countdown { font-size: 96px; }
-  .company { padding: 32px var(--gutter) 40px; }
+  .company { padding: 44px var(--gutter) 64px; }
   .company p { font-size: 16px; }
   .company .button { width: 100%; }
   dialog { padding: 28px 22px 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .floor::before { animation: none; }
   .card { transition: opacity 0.2s ease; @starting-style { transform: none; } }
   .lives.last svg:not(.empty), .power.expiring i { animation: none; }
 }

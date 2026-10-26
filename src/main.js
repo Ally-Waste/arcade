@@ -113,6 +113,7 @@ document.querySelector("#app").innerHTML = `
       <div class="game-toast" id="game-toast" role="status" aria-live="polite"></div>
       <div class="countdown" id="countdown" hidden aria-live="assertive"></div>
     </section>
+    <div class="floor" aria-hidden="true"></div>
     <section class="company">
       <p>Good, clean fun from Ally Waste, the waste and valet trash service for apartment communities.</p>
       <a class="button" href="${COMPANY}" rel="noopener">Learn more at allywaste.com</a>
