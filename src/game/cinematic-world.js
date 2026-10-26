@@ -963,7 +963,7 @@ export class GameWorld {
     if (this.wasAirborne && !airborne && running && !this.lowMotion) this.dip = 1;
     this.wasAirborne = airborne;
     this.dip = THREE.MathUtils.damp(this.dip, 0, 9, dt);
-    this.punch = THREE.MathUtils.damp(this.punch, 0, 10, dt);
+    this.punch = THREE.MathUtils.damp(this.punch, 0, 6, dt);
     this.camX = THREE.MathUtils.damp(this.camX, model.x * 0.22, 7, dt);
     const laneX = LANES[model.lane] ?? 0;
     this.roll = THREE.MathUtils.damp(
@@ -983,8 +983,8 @@ export class GameWorld {
     this.camera.rotateZ(this.roll);
     this.camera.fov = THREE.MathUtils.damp(
       this.camera.fov,
-      (running ? 53 + (model.speed - 11) * 0.35 : 53) - this.punch * 3,
-      running ? 8 : 3,
+      (running ? 53 + (model.speed - 11) * 0.35 : 53) - this.punch * 5,
+      running ? 14 : 3,
       dt,
     );
     this.camera.updateProjectionMatrix();
