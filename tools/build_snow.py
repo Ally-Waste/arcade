@@ -6,7 +6,7 @@ portable shading, export skeleton, Blink bake and gameplay clips are adapted.
 Source: https://studio.blender.org/characters/snow/v4/
 Run: Blender --background --python tools/build_snow.py
 """
-import bpy,bmesh,os,math,json,numpy as np
+import bpy,bmesh,os,sys,math,json,numpy as np
 from mathutils import Vector,Matrix,Quaternion
 from math import pi,sin,cos
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -322,7 +322,13 @@ for iteration in range(14):
 bm.to_mesh(me);bm.free();me.update()
 # Continuous projected reflective ribbon; the textile weave is subtle at grazing light.
 size=512;im=bpy.data.images.new('Yellow vest reflective tape and official Ally logo',width=size*2,height=size,alpha=False);pix=[];orm=[]
-logoImage=bpy.data.images.load(os.path.join(CACHE,'ally-logo.png'));logoPixels=list(logoImage.pixels);logoW,logoH=logoImage.size
+# Leaf mark between the shoulder straps above the top band, wordmark beneath. The back half
+# is seen from behind, so +x is the viewer's left and both parts are stamped mirrored.
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import vest_logo
+cols=np.arange(size+1)/size*.4-.2;rows=.85+np.arange(size+1)/size*.62
+markH=.17;markW=markH*vest_logo.aspect('mark');wordW=.18;wordH=wordW/vest_logo.aspect('wordmark')
+logo=np.maximum(vest_logo.stamp('mark',cols,rows,markW/2,-markW/2,1.178,1.178+markH),vest_logo.stamp('wordmark',cols,rows,wordW/2,-wordW/2,1.118,1.118+wordH))
+ink=tuple(lin(int('252b24'[i:i+2],16)/255) for i in (0,2,4))
 yc=tuple(lin(int('e4ec32'[i:i+2],16)/255) for i in (0,2,4));rc=tuple(lin(int('d9e2dc'[i:i+2],16)/255) for i in (0,2,4))
 for iy in range(size):
  z=.85+iy/(size-1)*.62
@@ -330,8 +336,7 @@ for iy in range(size):
   x=-.2+(ix%size)/(size-1)*.4
   band=(.965<z<1.004 or 1.055<z<1.094 or (.102<abs(x)<.136 and z>1.094))
   c=rc if band else yc;weave=1-.025*(.5+.5*sin((ix+iy)*pi/2));c=[v*weave for v in c]
-  if ix>=size and abs(x)<.11 and 1.225<z<1.26604:
-   lx=min(logoW-1,max(0,int((.5-x/.22)*logoW)));ly=min(logoH-1,max(0,int((z-1.225)/.04104*logoH)));a=logoPixels[(ly*logoW+lx)*4+3];c=[v*(1-a)+lin(.055)*a for v in c]
+  if ix>=size:a=logo[iy,ix-size];c=[v*(1-a)+k*a for v,k in zip(c,ink)]
   pix.extend((*c,1));orm.extend((1,.28 if band else .78,.3 if band else 0,1))
 im.colorspace_settings.name='Non-Color';im.pixels.foreach_set(pix);im.pack()
 ns=yellow.node_tree.nodes;ls=yellow.node_tree.links;tx=ns.new('ShaderNodeTexImage');tx.image=im;ls.new(tx.outputs['Color'],ns.get('Principled BSDF').inputs['Base Color']);me.materials.append(yellow)

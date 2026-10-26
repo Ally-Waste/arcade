@@ -7,3 +7,4 @@ tools/*.blend1
 tools/*-review.png
 tools/.cache/
 .claude/worktrees/
+__pycache__/
