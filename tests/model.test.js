@@ -130,7 +130,77 @@ test("speed is capped and object count stays bounded on a long run", () => {
     m.invincible = 10;
     m.update(STEP);
   }
-  assert.equal(m.speed, 23);
+  assert.equal(m.speed, 25);
   assert.ok(m.items.length < 40);
   assert.equal(m.state, "running");
+});
+
+test("a late lane change past a cart is a close call worth 25", () => {
+  const events = [];
+  const m = new RunnerModel((e) => events.push(e.type));
+  m.start(7);
+  m.items = [];
+  m.spawning = false;
+  m.servicesEnabled = false;
+  tick(m, 0.5);
+  m.items.push({ id: "cart", type: "cart", lane: 1, z: PLAYER_Z - 1.6, done: false });
+  m.command("left");
+  tick(m, 0.25);
+  assert.equal(m.lives, 3);
+  assert.ok(events.includes("near"), "near event after a late dodge");
+  assert.equal(m.score, 25);
+});
+test("a leisurely lane change is not a close call", () => {
+  const events = [];
+  const m = new RunnerModel((e) => events.push(e.type));
+  m.start(7);
+  m.items = [];
+  m.spawning = false;
+  m.servicesEnabled = false;
+  m.command("left");
+  tick(m, 0.6);
+  m.items.push({ id: "cart", type: "cart", lane: 1, z: PLAYER_Z - 0.3, done: false });
+  tick(m, 0.2);
+  assert.equal(m.lives, 3);
+  assert.ok(!events.includes("near"));
+});
+test("a low jump over a box is a close call, a high one is a plain dodge", () => {
+  const low = [];
+  const m = new RunnerModel((e) => low.push(e.type));
+  m.start(7);
+  m.items = [];
+  m.spawning = false;
+  m.servicesEnabled = false;
+  m.command("jump");
+  tick(m, 0.13);
+  assert.ok(m.y > 0.95 && m.y < 1.2, `y at crossing ${m.y}`);
+  obstacle(m, "box");
+  tick(m, 0.02);
+  assert.ok(low.includes("dodge") && low.includes("near"));
+  const high = [];
+  const h = new RunnerModel((e) => high.push(e.type));
+  h.start(7);
+  h.items = [];
+  h.spawning = false;
+  h.servicesEnabled = false;
+  h.command("jump");
+  tick(h, 0.3);
+  assert.ok(h.y > 1.2, `apex region ${h.y}`);
+  obstacle(h, "box");
+  tick(h, 0.02);
+  assert.ok(high.includes("dodge") && !high.includes("near"));
+});
+test("no close calls during damage protection", () => {
+  const events = [];
+  const m = new RunnerModel((e) => events.push(e.type));
+  m.start(7);
+  m.items = [];
+  m.spawning = false;
+  m.servicesEnabled = false;
+  m.invincible = 2;
+  m.command("jump");
+  tick(m, 0.13);
+  obstacle(m, "box");
+  tick(m, 0.02);
+  assert.ok(!events.includes("near"));
 });

@@ -239,6 +239,11 @@ export class GameWorld {
     this.elapsed = 0;
     this.preview = 1;
     this.shake = 0;
+    this.punch = 0;
+    this.dip = 0;
+    this.camX = 0;
+    this.roll = 0;
+    this.wasAirborne = false;
     this.night = 0;
     // The phone tier draws straight to the canvas, so hardware multisampling
     // is its only antialiasing. The composer tiers resolve a quad through it.
@@ -757,6 +762,7 @@ export class GameWorld {
   burst(lane, hit = false) {
     if (hit) {
       this.shake = 0.3;
+      this.punch = 1;
       this.player.react();
     }
     for (let i = 0; i < (this.lowMotion ? 5 : 22); i++)
@@ -939,18 +945,34 @@ export class GameWorld {
     });
     this.particleMesh.instanceMatrix.needsUpdate = true;
     this.shake = Math.max(0, this.shake - dt);
+    // The camera leans into a lane change a beat late, rolls a touch against
+    // it, dips when the valet lands, and punches in on a hit.
+    const airborne = model.y > 0.04;
+    if (this.wasAirborne && !airborne && running && !this.lowMotion) this.dip = 1;
+    this.wasAirborne = airborne;
+    this.dip = THREE.MathUtils.damp(this.dip, 0, 9, dt);
+    this.punch = THREE.MathUtils.damp(this.punch, 0, 10, dt);
+    this.camX = THREE.MathUtils.damp(this.camX, model.x * 0.22, 7, dt);
+    const laneX = LANES[model.lane] ?? 0;
+    this.roll = THREE.MathUtils.damp(
+      this.roll,
+      this.lowMotion ? 0 : (laneX - model.x) * -0.016,
+      10,
+      dt,
+    );
     const kick = this.lowMotion ? 0 : this.shake,
       offset = this.camera.aspect > 1.25 ? this.preview * 2.25 : 0;
     this.camera.position.set(
-      -offset + model.x * 0.09 + (Math.random() - 0.5) * kick,
-      3.3 + (Math.random() - 0.5) * kick * 0.4,
+      -offset + this.camX + (Math.random() - 0.5) * kick,
+      3.3 - this.dip * 0.07 + (Math.random() - 0.5) * kick * 0.4,
       9.7,
     );
-    this.camera.lookAt(-offset * 0.85, 1.65, -15);
+    this.camera.lookAt(-offset * 0.85 + this.camX * 0.4, 1.65, -15);
+    this.camera.rotateZ(this.roll);
     this.camera.fov = THREE.MathUtils.damp(
       this.camera.fov,
-      running ? 53 + (model.speed - 11) * 0.35 : 53,
-      3,
+      (running ? 53 + (model.speed - 11) * 0.35 : 53) - this.punch * 3,
+      running ? 8 : 3,
       dt,
     );
     this.camera.updateProjectionMatrix();

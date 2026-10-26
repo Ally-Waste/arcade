@@ -426,15 +426,23 @@ def makeclip(name,frames):
    elif name=='Jump':
     rot('thigh_'+side,.65 if side=='L' else -.1);rot('shin_'+side,-.85 if side=='L' else -1.0);rot('upper_arm_'+side,.55,sign*1.30);rot('forearm_'+side,0,0,sign*.95)
    elif name=='Slide':
-    rot('thigh_'+side,1.4,0,sign*.03);rot('shin_'+side,-.12);rot('upper_arm_'+side,-.30,sign*1.2);rot('forearm_'+side,0,0,sign*.4)
-  if name=='Slide':offset('hips',-.90);rot('spine',.90);rot('head',-.5)
+    # Baseball slide, feet first on the right hip: the left leg leads straight,
+    # the right tucks under, the torso leans back and the arms trail for balance.
+    # k eases the drop in over the first fifth of the clip and holds after.
+    k=min(1,t/.2);k=k*k*(3-2*k)
+    if side=='L':rot('thigh_L',1.5*k,0,-.08*k);rot('shin_L',.04*k);rot('foot_L',-.35*k)
+    else:rot('thigh_R',1.15*k,0,.22*k);rot('shin_R',-1.75*k);rot('foot_R',-.3*k)
+    rot('upper_arm_'+side,-.75*k,sign*(1.36-.25*k),-.15*sign*k);rot('forearm_'+side,0,0,sign*(.18+.55*k));rot('hand_'+side,.1*k)
+  if name=='Slide':
+    k=min(1,t/.2);k=k*k*(3-2*k)
+    offset('hips',-.86*k);rot('hips',-.18*k,0,.12*k);rot('spine',-.48*k,0,.1*k);rot('head',.42*k)
   # Measure deformed soles to place the source-proportioned stride on the floor.
   bpy.context.view_layer.update()
   dg=bpy.context.evaluated_depsgraph_get();feet=[o for o in exports if 'shoes' in o.name or (name=='Slide' and o.name=='Snow_pants')]
   lowest=min(min((o.evaluated_get(dg).matrix_world@v.co).z for v in o.evaluated_get(dg).data.vertices) for o in feet)
   if name in ['Idle','Jog','Run']:
    flight=(.05 if fast else .025)*max(0,sin(phase*2)) if moving else 0;offset('hips',.012+flight-lowest)
-  elif name=='Slide' and lowest<.015:offset('hips',-.90+.015-lowest)
+  elif name=='Slide' and lowest<.015:offset('hips',-.86*min(1,t/.2)**2*(3-2*min(1,t/.2))+.015-lowest)
   for p in rig.pose.bones:
    p.keyframe_insert(data_path='rotation_quaternion',frame=f);p.keyframe_insert(data_path='location',frame=f)
  a.use_fake_user=True;clips.append(a)

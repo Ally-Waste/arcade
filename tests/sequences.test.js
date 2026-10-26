@@ -16,14 +16,21 @@ test("authored phrases preserve rhythm, escape lanes, recovery space, and pickup
         const p = composeSequence(template, start, 5, mirror);
         assert.equal(p.beats[0].lane, 1);
         assert.equal(p.beats.at(-1).lane, 1);
-        assert.ok(p.spacing / speedAt(p.end) >= 1.08);
-        assert.ok((p.nextStart - p.end) / speedAt(p.nextStart) >= 2.1);
+        assert.ok(p.spacing / speedAt(p.end) >= 0.88);
+        assert.ok((p.nextStart - p.end) / speedAt(p.nextStart) >= 1.5);
         for (const [i, beat] of p.beats.entries()) {
           const hazards = p.events.filter(
             (e) => obstacle(e) && e.distance === beat.distance,
           );
-          assert.ok(!hazards.some((e) => e.lane === beat.escape));
-          assert.ok(hazards.length >= 1 && hazards.length <= 2);
+          if (beat.forced) {
+            // A forced row fills every lane with the same clearable obstacle.
+            assert.equal(hazards.length, 3);
+            assert.ok(hazards.every((e) => e.type === (beat.action === "jump" ? "box" : "bar")));
+            assert.equal(beat.escape, beat.lane);
+          } else {
+            assert.ok(!hazards.some((e) => e.lane === beat.escape));
+            assert.ok(hazards.length >= 1 && hazards.length <= 2);
+          }
           assert.ok(Math.abs(beat.lane - beat.escape) <= 1);
           if (i) assert.ok(Math.abs(beat.lane - p.beats[i - 1].lane) <= 1);
           if (beat.action !== "run")
@@ -126,8 +133,9 @@ for (const escapeOnly of [false, true]) {
           const lane = escapeOnly ? beat.escape : beat.lane;
           while (model.lane !== lane)
             model.command(model.lane < lane ? "right" : "left");
+          // A forced row has no escape lane by design; the action is the only line.
           if (
-            !escapeOnly &&
+            (!escapeOnly || beat.forced) &&
             beat.action !== "run" &&
             triggered !== cursor &&
             (beat.distance - model.distance) / model.speed <= 0.34
@@ -144,7 +152,7 @@ for (const escapeOnly of [false, true]) {
         );
       }
       assert.equal(model.state, "running");
-      assert.equal(model.speed, 23);
+      assert.equal(model.speed, 25);
       assert.equal(
         model.services.safeCommunities,
         Math.floor(model.distance / 280),
@@ -162,7 +170,7 @@ for (const escapeOnly of [false, true]) {
 }
 
 // Pacing requirements are expressed in elapsed play time, not just distances.
-test("difficulty reaches mixed patterns by 27 seconds and top speed by 45 seconds", () => {
+test("difficulty reaches mixed patterns by 22 seconds, top speed by 32, and forces actions after the lessons", () => {
   const director = new SequenceDirector(seededRandom(42));
   const phrases = Array.from({length: 7}, () => director.next());
   assert.deepEqual(phrases.slice(0,3).map(p=>p.beats.length),[3,3,3]);
@@ -173,12 +181,17 @@ test("difficulty reaches mixed patterns by 27 seconds and top speed by 45 second
     return time;
   };
   assert.ok(timeAt(phrases[0].start)>=5, "retain a readable opening");
-  assert.ok(timeAt(phrases[3].start)<=27, "mixed skills should arrive promptly");
-  assert.ok(timeAt(720)<=45, "speed cap should arrive within the first minute");
-  assert.equal(speedAt(720),23);
-  assert.equal(speedAt(-10),11);
+  assert.ok(timeAt(phrases[3].start)<=22, "mixed skills should arrive promptly");
+  assert.ok(timeAt(520)<=32, "speed cap should arrive within about half a minute");
+  assert.equal(speedAt(520),25);
+  assert.equal(speedAt(-10),12);
+  assert.ok(phrases.slice(0,3).every(p => p.beats.every(b => !b.forced)), "lessons keep an escape lane");
   const mature = composeSequence(SEQUENCES[0],2000,10);
-  assert.ok(mature.spacing/23 < 1.1);
-  assert.ok((mature.nextStart-mature.end)/23 < 2.2);
+  assert.ok(mature.spacing/25 < 1.0);
+  // Recovery is floored at 42 m so pickups never crowd the next trail: 1.68 s at the cap.
+  assert.ok((mature.nextStart-mature.end)/25 < 1.7);
   assert.ok(mature.beats.slice(1).every(beat => mature.events.filter(e=>obstacle(e)&&e.distance===beat.distance).length===2));
+  const forced = composeSequence(SEQUENCES[1],900,8);
+  assert.ok(forced.beats.some(b => b.forced), "late jump phrases force a jump");
+  assert.ok(forced.beats.filter(b => b.forced).every(b => forced.events.filter(e=>obstacle(e)&&e.distance===b.distance).length===3));
 });

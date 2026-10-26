@@ -107,6 +107,12 @@ export function createCharacter() {
       actions = Object.fromEntries(
         gltf.animations.map((clip) => [clip.name, mixer.clipAction(clip)]),
       );
+      // Jump and Slide are one-shot poses that hold their last frame; the
+      // crossfade back to Run is the recovery.
+      for (const name of ["Jump", "Slide"]) {
+        actions[name]?.setLoop(THREE.LoopOnce, 1);
+        if (actions[name]) actions[name].clampWhenFinished = true;
+      }
       change("Idle", 0);
       mixer.update(0);
     });
