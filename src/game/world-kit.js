@@ -145,7 +145,7 @@ function geometryBox(w, h, d, r) {
   if (!geometries.has(key)) {
     const geom =
       r > 0
-        ? new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 3, h / 3, d / 3))
+        ? new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w / 3, h / 3, d / 3))
         : new THREE.BoxGeometry(w, h, d);
     const p = geom.attributes.position,
       n = geom.attributes.normal,
@@ -189,16 +189,16 @@ export function box(group, m, x, y, z, w, h, d, r = 0.025) {
   return mesh;
 }
 export function ellipsoid(group, m, x, y, z, rx, ry = rx, rz = rx) {
-  const key = "sphere24";
+  const key = "sphere14";
   if (!geometries.has(key))
-    geometries.set(key, new THREE.SphereGeometry(1, 24, 16));
+    geometries.set(key, new THREE.SphereGeometry(1, 14, 9));
   const mesh = new THREE.Mesh(geometries.get(key), getMaterial(m));
   mesh.position.set(x, y, z);
   mesh.scale.set(rx, ry, rz);
   group.add(mesh);
   return mesh;
 }
-// A closed, gently cupped blade: 136 triangles, UVs, a pointed tip, a raised
+// A closed, gently cupped blade: 56 triangles, UVs, a pointed tip, a raised
 // midrib and curled edges. Closed film avoids double-sided shadow artifacts.
 // Local Z follows the blade, with its stem at -1 and its tip at +1.
 function leafGeometry(shape = "broad", vein = false) {
@@ -207,8 +207,8 @@ function leafGeometry(shape = "broad", vein = false) {
   const positions = [],
     uv = [],
     indices = [];
-  const rows = 6,
-    cols = vein ? 1 : 4;
+  const rows = 4,
+    cols = vein ? 1 : 2;
   const blade = (t, u, layer = 0) => {
     const envelope = Math.sin(Math.PI * t);
     const width = Math.pow(
@@ -277,13 +277,9 @@ function leafGeometry(shape = "broad", vein = false) {
   geometries.set(key, geometry);
   return geometry;
 }
-export function leafMesh(group, material, shape = "broad", veined = true) {
+export function leafMesh(group, material, shape = "broad") {
   const mesh = new THREE.Mesh(leafGeometry(shape), getMaterial(material));
   group.add(mesh);
-  if (veined) {
-    const vein = new THREE.Mesh(leafGeometry(shape, true), mat("#a3b66a", 0.7));
-    mesh.add(vein);
-  }
   return mesh;
 }
 function palmLeaf(group, m, x, y, z, rx, ry, rz) {
@@ -293,6 +289,7 @@ function palmLeaf(group, m, x, y, z, rx, ry, rz) {
   return mesh;
 }
 export function cylinder(group, m, x, y, z, top, bottom, h, segments = 16) {
+  segments = Math.min(segments, 16);
   const key = `cyl/${top}/${bottom}/${h}/${segments}`;
   if (!geometries.has(key))
     geometries.set(key, new THREE.CylinderGeometry(top, bottom, h, segments));
@@ -305,7 +302,7 @@ export function tube(group, m, points, r = 0.035) {
   const curve = new THREE.CatmullRomCurve3(
     points.map((p) => new THREE.Vector3(...p)),
   );
-  const geometry = new THREE.TubeGeometry(curve, 12, r, 6, false);
+  const geometry = new THREE.TubeGeometry(curve, 8, r, r < 0.02 ? 3 : 6, false);
   const mesh = new THREE.Mesh(geometry, getMaterial(m));
   group.add(mesh);
   return mesh;
@@ -420,7 +417,7 @@ export function plant(group, x, z, scale = 1, flower = false) {
       key,
       new THREE.LatheGeometry(
         profile.map(([r, h]) => new THREE.Vector2(r, h)),
-        32,
+        18,
       ),
     );
   }
