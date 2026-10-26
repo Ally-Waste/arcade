@@ -15,14 +15,18 @@ Run `npm run dev` in this worktree and open `/tools/character-review.html?model=
 | Idle, front | ![idle](squirrel/idle-front.webp) |
 | Run, front | ![run front](squirrel/run-front.webp) |
 | Run, side | ![run side](squirrel/run-side.webp) |
+| Run, back | ![run back](squirrel/run-back.webp) |
 | Jump, side | ![jump](squirrel/jump-side.webp) |
 | Slide, side | ![slide side](squirrel/slide-side.webp) |
 | Slide, front | ![slide front](squirrel/slide-front.webp) |
-| Run, game camera, tail streaming (built) | ![game](squirrel/run-game.webp) |
-| Run, game camera, tail upright (rejected) | ![tail up](squirrel/run-game-tail-up.webp) |
+| Run, game camera | ![game](squirrel/run-game.webp) |
+| Run, game camera, cropped to the character | ![game detail](squirrel/run-game-detail.webp) |
+| Pass 1, run, front (before) | ![pass 1 run front](squirrel/pass1-run-front.webp) |
+| Pass 1, run, game camera, tail streaming (before) | ![pass 1 game](squirrel/pass1-run-game.webp) |
+| Pass 1, run, game camera, tail upright (rejected) | ![tail up](squirrel/run-game-tail-up.webp) |
 | Valet, game camera, for scale | ![valet](squirrel/valet-run-game.webp) |
 
-The images were captured headless in Chrome from the review page by a Playwright script outside the repo. They are 600 px reductions of the originals.
+The images were captured headless in Chrome from the review page by a Playwright script outside the repo. They are 600 px reductions of the originals. The images without a "Pass 1" label show pass 2, described in section 6. Sections 1 to 5 describe pass 1.
 
 ## 1. Source
 
@@ -111,3 +115,37 @@ Known defects, seen in the screenshots:
 ## 5. Recommendation
 
 The squirrel is feasible, and I would build it from a script, not source it. No candidate combined a safe licence, a game rig and the budget. Belka has the right look but is ten times too heavy and its licence is unverified. Rinky has a trustworthy licence but particle fur and no clips. The scripted prototype already passes the existing contract and audit at a third of the valet's weight with one fur draw. My path is to keep `build_squirrel.py` as the skeleton and contract, and to have an artist sculpt the body and tail in Blender against that rig. The script would then carry the clips, the vest and export as it does for Snow. I estimate 2 days to bring the scripted model to ship quality (shoulders, legs, vest logo, tail shading, a phone frame-time check) or 5 to 8 days with an artist-sculpted body and hand-tuned clips. Both are guesses. The risks are these. On the phone, the sheen material is unmeasured. Animation quality is limited by procedural clips, which read as competent rather than charming. The vest fights the tail for the back of the character, and the tail must stream low in play or the brand disappears. The slide clears the bar by only 6 cm, so proportion changes keep reopening the audit. Licence risk is nil for the scripted path. To decide, Nick should open `/tools/character-review.html?model=squirrel`, compare the Game camera view against the valet at the same view, and judge the run and slide in motion with Slow motion on.
+
+## 6. Pass 2
+
+Nick reviewed pass 1 and asked for four things. The squirrel should look more like a character an animated-film studio would build. The arms should not be joined to the body by a web of skin. The tail should be smaller, so the vest reads from behind. The proportions should match Chip and Dale, using a reference render he supplied. Everything below lives in `tools/build_squirrel.py`. The export contract, the bone names and the clip names did not change.
+
+**Proportions.** The head is now about a third of the standing height and wider than the chest. It sits straight on the torso with no visible neck. The torso is an egg, narrow at the shoulders and widest at the belly. The thighs are short round haunches set wide, and the feet have three toes with small dark claws. The head carries a brow ridge, round cheeks that overhang the chest, and a short muzzle. All face features are placed relative to one head height constant (`HZ`), so the eyes, nose, smile and teeth stay seated when the head moves. The eyes grew slightly with the head (radius 0.052 to 0.058). The face gained a smile, a thin dark tube cast onto the muzzle. The cream colour is now one bib from chin to crotch, and the muzzle mask is an ellipse, not a box. The ears are taller (0.17 to 0.20) and end in nine thin dark tufts.
+
+**Arms.** Pass 1 put the arms in the same metaball field as the torso, so the implicit surface bridged them along their whole length. Each arm is now its own metaball shell, remeshed on its own and appended to the fur mesh, so the fur is still one draw. A shell has a shoulder ball on the joint that sinks into the chest under the vest, a tapering upper arm, an elbow ball, a forearm that swells below the elbow and tapers to the wrist, and a paw with four finger balls. The rest pose bends the elbow slightly. Skin weights come from that arm's elements only. The shoulder ball turns about its own centre, so raising an arm no longer stretches skin into a fan (compare `jump-side.webp` with pass 1). The front views show clear space between arm and body. Idle now lets the arms hang relaxed instead of holding the paws at the chest.
+
+**Tail.** Peak radius fell from 0.215 to 0.14 authoring units, 65% of pass 1. The rest line rises in an S behind and to the squirrel's left, reaching above the head and curling out at the tip. The loft uses a parallel-transport frame, so the rings do not skew where the path bends sideways. The surface carries nine soft helical locks (`sin` raised to 1.6) with a small lean toward the tip, in place of eleven shingled spikes (raised to 2.5). Run and Jog swing the base further left (tail_1 yaw -0.34) and bob it gently. In the game camera both vest straps and the whole vest back show beside the tail (`run-game-detail.webp`). In pass 1 the tail covered the lower half of the vest (`pass1-run-game.webp`). This held at three sampled Run phases and in Jog. Idle swings the tail left by a smaller amount, so the left armhole sits behind the tail in the back view.
+
+**Vest.** It is cast on the new egg torso with the same method. It runs from 0.50 to 0.915 authoring units, and the belly bib shows below it. The band heights, arm holes and V neck are named constants scaled to the new torso.
+
+**Colour.** The fur, back and tail colours moved slightly toward the reference's chestnut (`#b4501b` to `#a8461a` for the base). Sheen dropped from 0.6 to 0.3, because the review lighting washed the fur to peach at grazing angles. The vest colours are unchanged.
+
+| | Pass 1 | Pass 2 |
+| --- | --- | --- |
+| File | 330 KB | 371 KB (379,800 bytes) |
+| Draw calls | 9 | 9 |
+| Fur triangles | 34,852 | 46,416 |
+| Slide max height (clip / runtime) | 1.525 / 1.524 | 1.449 / 1.448, limit 1.585 |
+| Run gait, backward ground travel per foot (forward) | 0.596 (0.220) | 0.435 (0.095) |
+| Runtime gaits, worst max contact | 0.095 | 0.084, limit 0.10 |
+| Lowest vertex, all clips | 0.011 | -0.022 (Slide), limit -0.08 |
+
+`node tools/audit-character.mjs public/assets/models/squirrel.glb` exits 0. The shorter legs cut the run's ground travel, which still clears the 0.2 minimum. The slide margin grew from 6 cm to 14 cm. The fur gained about 11,500 triangles, mostly from the finer voxel size on the arms (0.0085) that the fingers need. That is inferred, not profiled.
+
+What the scripted approach does not reach:
+
+- **Fur.** The tail reads as soft locks, not individual hair. Long soft fur like the reference's needs a groom or alpha cards, which section 2 rejected for phone cost.
+- **Eyes.** The reference has brown irises in white sclera. The prototype keeps the glossy black eyes Nick liked. Changing them is a choice for Nick.
+- **Profile.** In side views the eyeballs bulge past the head outline. Fixing that means sculpting eye sockets, which a metaball field does not give cleanly.
+- **Colour steps.** Vertex colour follows the voxel grid, so the edge of the eye mask steps when seen close up. A baked texture would fix it at the cost of a texture fetch.
+- **Animation.** The clips are still procedural. They read as competent rather than charming, as section 5 says.
