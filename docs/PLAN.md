@@ -10,7 +10,7 @@ Each step is one branch, stacked on the previous one, and ends in a check that p
 | 2 | `studio-skills` | Curated game-studio skills adapted to this repo | Skills load, `npm test` green | in progress |
 | 3 | `phone-measure` | An autopilot that plays the game by reading the route, and `?measure=1`, which autoplays 30 s on any device and shows copyable numbers | Numbers from a real phone pasted into this doc | done |
 | 4 | `asset-diet` | First load under 3 MB (valet textures, HDRI, normal maps, lazy communities) | `npm run measure` transfer KB | done (8,286 KB to 1,858 KB) |
-| 5 | `render-budget` | Phone tier under 150 draws and 1.5 M triangles with no post stack, designed to look intentional, not cheap | `npm run measure` draws and triangles, screenshots | todo |
+| 5 | `render-budget` | Phone tier under 150 draws and 1.5 M triangles with no post stack, designed to look intentional, not cheap | `npm run measure` draws and triangles, screenshots | in review: scene 216 to 79 draws, 2.8 M to 1.3 M triangles, desktop p95 25.3 to 8.9 ms |
 | 6 | `feel` | Snappier jump, lane lean and camera lag, hitstop, landing dip, near-miss bonus, baseball slide clip, speed ramp review | Frame-step recordings, `tools/audit-character.mjs` | todo |
 | 7 | `difficulty` | Rows that force a jump or a slide with no escape lane, more patterns, tuned ramp | Sequence tests, autopilot survives, playtest | todo |
 | 8 | `page-hud` | Page redesign (one title, Geist Pixel display face, no eyebrow labels) and HUD cut to score, hearts, route line | Screenshots at phone and desktop widths, `hud-design` doc | todo |
