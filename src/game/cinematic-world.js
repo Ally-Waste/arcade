@@ -240,8 +240,10 @@ export class GameWorld {
     this.preview = 1;
     this.shake = 0;
     this.night = 0;
+    // The phone tier draws straight to the canvas, so hardware multisampling
+    // is its only antialiasing. The composer tiers resolve a quad through it.
     this.renderer = new THREE.WebGLRenderer({
-      antialias: false,
+      antialias: true,
       powerPreference: "high-performance",
     });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -258,6 +260,7 @@ export class GameWorld {
     container.appendChild(this.renderer.domElement);
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog("#edccb0", 43, 112);
+    this.farCull = -112;
     this.camera = new THREE.PerspectiveCamera(53, 1, 0.15, 170);
     this.fill = new THREE.HemisphereLight("#b9d2e5", "#8f7561", 1);
     this.scene.add(this.fill);
@@ -310,7 +313,9 @@ export class GameWorld {
       vertexShader:
         "varying vec3 vPos;void main(){vPos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
       fragmentShader:
-        "uniform float night;varying vec3 vPos;void main(){float h=normalize(vPos).y;vec3 day=mix(vec3(1.0,.70,.44),vec3(.35,.62,.75),smoothstep(-.1,.8,h));vec3 dusk=mix(vec3(.48,.30,.42),vec3(.07,.12,.24),smoothstep(-.1,.8,h));gl_FragColor=vec4(mix(day,dusk,night),1.0);}",
+        // The output chunks keep the sky identical whether it is drawn
+        // straight to the canvas (phone tier) or through the composer.
+        "uniform float night;varying vec3 vPos;void main(){float h=normalize(vPos).y;vec3 day=mix(vec3(1.0,.70,.44),vec3(.35,.62,.75),smoothstep(-.1,.8,h));vec3 dusk=mix(vec3(.48,.30,.42),vec3(.07,.12,.24),smoothstep(-.1,.8,h));gl_FragColor=vec4(mix(day,dusk,night),1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}",
     });
     this.scene.add(
       new THREE.Mesh(new THREE.SphereGeometry(140, 32, 16), this.skyMaterial),
@@ -559,22 +564,39 @@ export class GameWorld {
       Math.round(h * ratio * (this.quality === "high" ? 0.75 : 0.5)),
     );
   }
+  // "low" is the phone tier: no postprocessing passes, a small PCF shadow
+  // map over a short range, no rect-area fill, and nearer fog so fewer
+  // strips are submitted. "high" is the booth and desktop tier.
   setQuality(value) {
     this.quality = value;
-    const ratio = Math.min(
-      devicePixelRatio,
-      value === "low" ? 1 : value === "high" ? 2 : 1.5,
-    );
+    const phone = value === "low";
+    const ratio = Math.min(devicePixelRatio, value === "high" ? 2 : 1.5);
     this.renderer.setPixelRatio(ratio);
     this.composer?.setPixelRatio(ratio);
-    this.ao.enabled = value !== "low";
-    this.bloom.enabled = value !== "low";
+    this.direct = phone;
+    this.ao.enabled = !phone;
+    this.bloom.enabled = !phone;
+    this.softbox.visible = !phone;
+    this.renderer.shadowMap.type = phone
+      ? THREE.PCFShadowMap
+      : THREE.PCFSoftShadowMap;
     const size = value === "high" ? 4096 : value === "auto" ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== size) {
       this.sun.shadow.mapSize.set(size, size);
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
     }
+    Object.assign(this.sun.shadow.camera, {
+      left: phone ? -12 : -17,
+      right: phone ? 12 : 17,
+      top: phone ? 16 : 23,
+      bottom: phone ? -16 : -23,
+      far: phone ? 60 : 85,
+    });
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.scene.fog.near = phone ? 34 : 43;
+    this.scene.fog.far = phone ? 88 : 112;
+    this.farCull = phone ? -90 : -112;
     this.resize();
   }
   makeSectionBatches(group) {
@@ -616,7 +638,9 @@ export class GameWorld {
       // strips wholly behind the camera or entirely swallowed by far fog.
       const sections = this.sections.filter(
         (s) =>
-          s.theme === theme && s.z - LENGTH / 2 < 13 && s.z + LENGTH / 2 > -112,
+          s.theme === theme &&
+          s.z - LENGTH / 2 < 13 &&
+          s.z + LENGTH / 2 > this.farCull,
       );
       sync(this.sectionBatches[theme], sections);
       // Landmarks are spaced out; quieter garden stretches and alternating
@@ -765,7 +789,8 @@ export class GameWorld {
     this.renderer.info.reset();
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
-    this.composer.render(dt);
+    if (this.direct) this.renderer.render(this.scene, this.camera);
+    else this.composer.render(dt);
   }
   update(dt, model) {
     const running = model.state === "running",

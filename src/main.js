@@ -63,9 +63,15 @@ records = Array.isArray(records)
       )
       .slice(0, 10)
   : [];
+// A coarse-pointer touch device with a small screen is a phone or small
+// tablet: it starts on the phone tier. Everything else starts cinematic.
+const phoneLike =
+  matchMedia("(pointer: coarse)").matches &&
+  navigator.maxTouchPoints > 0 &&
+  Math.min(screen.width, screen.height) < 900;
 let settings = {
   muted: false,
-  quality: "high",
+  quality: phoneLike ? "low" : "high",
   motion: !matchMedia("(prefers-reduced-motion: reduce)").matches,
   ...read("ally-arcade-settings-v2", {}),
 };
