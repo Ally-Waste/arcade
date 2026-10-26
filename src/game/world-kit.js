@@ -380,6 +380,21 @@ function batchClass(material) {
     );
   return { key, material: classMaterials.get(key) };
 }
+// Quantized glTF exports store positions as normalized 16-bit integers.
+// Transforming those in place clamps them to the unit range, so widen the
+// attributes to float before applying any matrix.
+export function widen(geometry, names = ["position", "normal", "uv"]) {
+  for (const name of names) {
+    const attr = geometry.attributes[name];
+    if (!attr || (attr.array instanceof Float32Array && !attr.normalized)) continue;
+    const count = attr.count;
+    const wide = new THREE.Float32BufferAttribute(count * attr.itemSize, attr.itemSize);
+    for (let i = 0; i < count; i++)
+      for (let c = 0; c < attr.itemSize; c++) wide.setComponent(i, c, attr.getComponent(i, c));
+    geometry.setAttribute(name, wide);
+  }
+  return geometry;
+}
 export function bake(group) {
   group.updateMatrixWorld(true);
   const batches = new Map();
