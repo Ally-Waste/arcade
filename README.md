@@ -1,6 +1,6 @@
 # Ally Arcade — Breezeway Rush
 
-A complete browser game and the first entry in an Ally Waste marketing arcade. An adapted Blender Studio Snow v4 character and original animated-film-inspired environments, Ally black/green branding, Geist and Geist Pixel, and a keyboard-first endless runner.
+A complete browser game and the first entry in an Ally Waste marketing arcade. An adapted Blender Studio Snow v4 character and original animated-film-inspired environments, the Ally Waste brand palette, Geist and Geist Pixel, keyboard on desktop and swipe on phones.
 
 ## Run locally
 
@@ -21,17 +21,12 @@ Vite prints the local URL. `npm run build` creates the portable static site in `
 | Jump             | Up, W, Space        |
 | Slide            | Down, S             |
 | Pause / resume   | Esc, P              |
-| Start from title | Enter or Let’s Roll |
+| Start from title | Enter or Play       |
+| Phone            | Swipe left, right, up, down |
 
 Collect bags for 25 points each, build a multiplier every eight pickups without a collision, and collect the magnet for nine seconds of collection across all lanes. Jump boxes, slide below striped maintenance barriers, and change lanes around tall bulk-furniture piles. Three collisions end the shift. A hit gives a brief recovery window and resets the multiplier. Distance and successful obstacle clearances also score points.
 
-The route visits a new community every 280 metres. The five starting locations can be previewed and selected from the title screen:
-
-1. Palm Terrace — garden apartments overlooking planted courtyards, fountains, pergolas, and quiet lawn seating.
-2. Foundry Lofts — brick urban apartments, steel fire escapes, utility details, and large windows.
-3. The Oasis — coastal resort apartments overlooking compact pools separated by landscaped seating decks, a beach, animated ocean, palms, and loungers.
-4. Parkline Residences — enclosed corridors with wood doors, paneling, art, carpet, and cove lights.
-5. Cedar & Glass — contemporary mid-rises with balconies and woodland views across a guarded breezeway.
+The route visits a new community every 280 metres, starting at Palm Terrace, then Foundry Lofts, The Oasis, Parkline Residences and Cedar & Glass.
 
 These are fictional game environments, not named Ally customers.
 

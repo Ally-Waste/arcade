@@ -13,7 +13,7 @@ Each step is one branch, stacked on the previous one, and ends in a check that p
 | 5 | `render-budget` | Phone tier under 150 draws and 1.5 M triangles with no post stack, designed to look intentional, not cheap | `npm run measure` draws and triangles, screenshots | in review: scene 216 to 79 draws, 2.8 M to 1.3 M triangles, desktop p95 25.3 to 8.9 ms |
 | 6 | `feel` | Snappier jump, lane lean and camera lag, hitstop, landing dip, near-miss bonus, baseball slide clip, speed ramp review | Frame-step recordings, `tools/audit-character.mjs` | todo |
 | 7 | `difficulty` | Rows that force a jump or a slide with no escape lane, more patterns, tuned ramp | Sequence tests, autopilot survives, playtest | todo |
-| 8 | `page-hud` | Page redesign (one title, Geist Pixel display face, no eyebrow labels) and HUD cut to score, hearts, route line | Screenshots at phone and desktop widths, `hud-design` doc | todo |
+| 8 | `page-hud` | Page redesign (one title, Geist Pixel display face, no eyebrow labels) and HUD cut to score, hearts, route line | Screenshots at phone and desktop widths, `hud-design` doc | in review |
 | 9 | `portrait-touch` | Portrait camera and swipe input | Phone screenshots and playtest | todo |
 | 10 | `booth` | Kiosk route: attract loop, gamepad, initials leaderboard, QR to the phone URL, idle reset | Soak test on the booth machine | todo |
 | 11 | `audio` | Sound pass on real devices | Playtest | todo |
