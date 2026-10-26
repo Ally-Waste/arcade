@@ -57,7 +57,7 @@ function mergeByMaterial(scene) {
     geometries.forEach((g) => g.dispose());
   }
 }
-export function createCharacter() {
+export function createCharacter(url = "/assets/models/valet.glb") {
   const root = new THREE.Group();
   root.name = "Ally valet";
   const actor = new THREE.Group();
@@ -81,7 +81,7 @@ export function createCharacter() {
     q = new THREE.Quaternion();
   const ready = new GLTFLoader()
     .setMeshoptDecoder(MeshoptDecoder)
-    .loadAsync("/assets/models/valet.glb")
+    .loadAsync(url)
     .then((gltf) => {
       actor.add(gltf.scene);
       mergeByMaterial(gltf.scene);

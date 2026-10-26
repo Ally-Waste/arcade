@@ -44,7 +44,10 @@ floor.rotation.x = -Math.PI / 2;
 floor.position.y = -0.015;
 floor.receiveShadow = true;
 scene.add(floor);
-const character = createCharacter();
+const requested = new URLSearchParams(location.search).get("model");
+const character = createCharacter(
+  requested ? `/assets/models/${requested.replace(/[^a-z-]/g, "")}.glb` : undefined,
+);
 scene.add(character.root);
 const model = {
   state: "ready",
@@ -131,6 +134,18 @@ document.querySelector("#side").onclick = () => {
   camera.position.set(5.4, 1.65, 0);
   controls.target.set(0, 1.25, 0);
 };
+// The chase camera from cinematic-world.js, relative to the player at PLAYER_Z.
+document.querySelector("#game").onclick = () => {
+  camera.fov = 53;
+  camera.updateProjectionMatrix();
+  camera.position.set(0, 3.3, 7.7);
+  controls.target.set(0, 1.65, -17);
+};
+for (const id of ["face", "front", "back", "side"])
+  document.querySelector("#" + id).addEventListener("click", () => {
+    camera.fov = 32;
+    camera.updateProjectionMatrix();
+  });
 document.querySelector("#slow").onclick = (event) => {
   slow = !slow;
   event.target.setAttribute("aria-pressed", String(slow));
