@@ -523,7 +523,19 @@ export class GameWorld {
       materialsReady(),
       this.player.ready,
       bagsReady,
-    ]);
+    ]).then(() => this.warmUp());
+  }
+  // Compiles the shaders a run will need before Play is enabled: the magnet
+  // effect, and one of each obstacle, which otherwise compile on first sight.
+  async warmUp() {
+    const samples = ["box", "cart", "bar", "magnet"].map((type, i) => {
+      const mesh = this.prototypes.get(type).clone();
+      mesh.position.set(LANES[i % 3], 0, -40 - i * 4);
+      this.scene.add(mesh);
+      return mesh;
+    });
+    await this.effects.warm(this.renderer, this.scene, this.camera);
+    for (const mesh of samples) this.scene.remove(mesh);
   }
   setupPost() {
     const target = new THREE.WebGLRenderTarget(1, 1, {
