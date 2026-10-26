@@ -116,3 +116,9 @@ Removed idle route scrolling: the start-screen apartment geometry stays fixed wh
 The shipped compressed asset is 5,330,344 bytes. Independent geometry checks cover five clips, both grounded foot directions, intermediate gait blends, the actual character mixer at speeds 11/15.5/23, and jump/slide interruptions. Intermediate and runtime gait samples remain above the floor. Slide remains below the 1.585 m clearance. These checks establish direction/clearance, not exact world-speed foot locking. Compression uses the CLI's ESM instances and preserves repeating texture coordinates; an incorrect intermediate compression was caught by the skin audit and replaced before publication.
 
 All 37 tests and the production build pass. Browser review compared the title scene at two times (fixed building landmarks), inspected the compressed smiling face close-up, and stepped through fast-run flight/contact poses. The review viewer exercises both speed presets and the in-game rehearsal exercises acceleration. No extra page elements were added.
+
+## Earlier difficulty ramp
+
+Shortened the three introductory phrases, brought forward mixed-pattern unlocks and two-lane hazard rows, reduced mature encounter/recovery gaps, and accelerated to the same speed cap sooner. Deterministic planning measures mixed skills at 25.9 seconds versus about 47 previously; top speed arrives at about 44 seconds versus 118. Recovery pickups were repositioned to preserve separation from the following bag trail.
+
+All 38 tests pass, including a new elapsed-time pacing contract, 60 seeded rotations, streaming bounds, and real fixed-step playthroughs of 24 phrases across four seeds. Both recommended routes and escape-lane routes remain collision-free without invincibility; service objectives remain achievable.

@@ -11,55 +11,57 @@ export const SEQUENCES = [
   {
     id: "jumps",
     name: "Hop to it",
-    minDistance: 180,
+    minDistance: 120,
     lanes: [1, 1, 1, 1],
     actions: ["run", "jump", "run", "jump"],
   },
   {
     id: "slides",
     name: "Keep it low",
-    minDistance: 320,
+    minDistance: 200,
     lanes: [1, 1, 1, 1],
     actions: ["run", "slide", "run", "slide"],
   },
   {
     id: "sweep",
     name: "Sweep the walk",
-    minDistance: 500,
+    minDistance: 300,
     lanes: [1, 0, 1, 2, 1],
     actions: ["run", "jump", "run", "jump", "run"],
   },
   {
     id: "rise-duck",
     name: "Highs & lows",
-    minDistance: 620,
+    minDistance: 400,
     lanes: [1, 1, 1, 1, 1],
     actions: ["run", "jump", "run", "slide", "run"],
   },
   {
     id: "switchback",
     name: "Around the block",
-    minDistance: 500,
+    minDistance: 300,
     lanes: [1, 0, 0, 1, 2, 1],
     actions: ["run", "run", "slide", "run", "run", "run"],
   },
   {
     id: "flow",
     name: "In the flow",
-    minDistance: 850,
+    minDistance: 600,
     lanes: [1, 0, 1, 2, 1],
     actions: ["jump", "run", "slide", "run", "jump"],
   },
 ];
 
-export const speedAt = (distance) => Math.min(23, 11 + distance / 160);
+export const speedAt = (distance) => Math.min(23, 11 + Math.max(0, distance) / 60);
 
 export function composeSequence(template, start, index, mirrored = false) {
-  // Use speed beyond the END of the phrase, so acceleration cannot compress
-  // the response time below 1.3 s, even at the 23 m/s cap.
+  // Teach each control once, then bring on the mixed patterns. Budget against
+  // speed beyond the phrase, so acceleration never steals the reaction window.
+  const learning = index < 3;
   const futureSpeed = speedAt(start + 250);
-  const spacing = Math.max(22, Math.ceil(futureSpeed * 1.3));
-  const recovery = Math.max(46, Math.ceil(futureSpeed * 3.6));
+  const spacing = Math.max(18, Math.ceil(futureSpeed * (learning ? 1.22 : 1.08)));
+  // 42 m also separates the last recovery pickup from the next bag trail.
+  const recovery = Math.max(42, Math.ceil(futureSpeed * (learning ? 2.7 : 2.1)));
   const events = [],
     beats = [];
   const laneAt = (lane) => (mirrored ? 2 - lane : lane);
@@ -70,7 +72,8 @@ export function composeSequence(template, start, index, mirrored = false) {
       lane,
       distance,
     });
-  template.lanes.forEach((originalLane, i) => {
+  const lanes = learning ? template.lanes.slice(0, 3) : template.lanes;
+  lanes.forEach((originalLane, i) => {
     const lane = laneAt(originalLane),
       action = template.actions[i];
     const distance = start + i * spacing;
@@ -81,8 +84,8 @@ export function composeSequence(template, start, index, mirrored = false) {
       // instead creates an easily readable alternating obstacle wall.
       const previous = laneAt(template.lanes[Math.max(0, i - 1)]);
       const blocked = previous !== lane ? previous : others[i % 2];
-      add(start < 180 || i % 2 === 0 ? "box" : "cart", blocked, distance);
-      if (start >= 500 && i > 0)
+      add(start < 160 || i % 2 === 0 ? "box" : "cart", blocked, distance);
+      if (start >= 200 && i > 0)
         add(
           "cart",
           others.find((l) => l !== blocked),
@@ -91,7 +94,7 @@ export function composeSequence(template, start, index, mirrored = false) {
     } else {
       add(action === "jump" ? "box" : "bar", lane, distance);
       escape = lane === 1 ? laneAt(0) : 1;
-      if (start >= 500)
+      if (start >= 200)
         add(
           "cart",
           others.find((l) => l !== escape),
@@ -112,10 +115,10 @@ export function composeSequence(template, start, index, mirrored = false) {
       return event.id;
     });
   const magnet = index % 3 === 2;
-  for (const offset of [14, 22, 30])
-    add(magnet && offset === 14 ? "magnet" : "bag", 1, last + offset);
+  for (const offset of [12, 20, 28])
+    add(magnet && offset === 12 ? "magnet" : "bag", 1, last + offset);
   if (magnet) {
-    for (const offset of [22, 30])
+    for (const offset of [20, 28])
       for (const lane of [0, 2]) add("bag", lane, last + offset);
   }
   events.sort((a, b) => a.distance - b.distance);
@@ -138,7 +141,7 @@ export class SequenceDirector {
   constructor(random, onPhrase = () => {}) {
     this.onPhrase = onPhrase;
     this.random = random;
-    this.nextStart = 90;
+    this.nextStart = 76;
     this.index = 0;
     this.pending = [];
     this.phrases = [];

@@ -13,11 +13,11 @@ test("authored phrases preserve rhythm, escape lanes, recovery space, and pickup
   for (const template of SEQUENCES)
     for (const start of [90, 600, 2200, 10000])
       for (const mirror of [false, true]) {
-        const p = composeSequence(template, start, 2, mirror);
+        const p = composeSequence(template, start, 5, mirror);
         assert.equal(p.beats[0].lane, 1);
         assert.equal(p.beats.at(-1).lane, 1);
-        assert.ok(p.spacing / speedAt(p.end) >= 1.3);
-        assert.ok((p.nextStart - p.end) / speedAt(p.nextStart) >= 3.6);
+        assert.ok(p.spacing / speedAt(p.end) >= 1.08);
+        assert.ok((p.nextStart - p.end) / speedAt(p.nextStart) >= 2.1);
         for (const [i, beat] of p.beats.entries()) {
           const hazards = p.events.filter(
             (e) => obstacle(e) && e.distance === beat.distance,
@@ -160,3 +160,25 @@ for (const escapeOnly of [false, true]) {
     }
   });
 }
+
+// Pacing requirements are expressed in elapsed play time, not just distances.
+test("difficulty reaches mixed patterns by 27 seconds and top speed by 45 seconds", () => {
+  const director = new SequenceDirector(seededRandom(42));
+  const phrases = Array.from({length: 7}, () => director.next());
+  assert.deepEqual(phrases.slice(0,3).map(p=>p.beats.length),[3,3,3]);
+  assert.equal(phrases[3].template,"sweep");
+  const timeAt = (target) => {
+    let distance=0,time=0;
+    while(distance<target) { distance+=speedAt(distance)*STEP; time+=STEP; }
+    return time;
+  };
+  assert.ok(timeAt(phrases[0].start)>=5, "retain a readable opening");
+  assert.ok(timeAt(phrases[3].start)<=27, "mixed skills should arrive promptly");
+  assert.ok(timeAt(720)<=45, "speed cap should arrive within the first minute");
+  assert.equal(speedAt(720),23);
+  assert.equal(speedAt(-10),11);
+  const mature = composeSequence(SEQUENCES[0],2000,10);
+  assert.ok(mature.spacing/23 < 1.1);
+  assert.ok((mature.nextStart-mature.end)/23 < 2.2);
+  assert.ok(mature.beats.slice(1).every(beat => mature.events.filter(e=>obstacle(e)&&e.distance===beat.distance).length===2));
+});

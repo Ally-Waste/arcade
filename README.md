@@ -93,3 +93,7 @@ The valet is adapted from Blender Studio’s Snow v4 under CC BY 4.0, with a yel
 The title scene is stationary. Snow’s smile is baked from the original facial controls; blinking remains animated. Jog and Run share a cycle duration and footfall phase, blending continuously as route speed rises from 13 to 18. Faster running uses a longer stride, more arm drive and a forward lean. Jump and slide retain their own transitions. `tools/character-review.html` provides a face close-up, both gait presets and a speed slider for review. `tools/audit-character.mjs` checks the compressed skin and actual runtime mixer.
 
 `tools/asset-compression.config.mjs` is loaded by the pinned glTF Transform CLI to preserve unquantized repeating UVs while compressing the character. `ALLY_SKIP_REVIEW_RENDERS=1` skips only the optional Blender still renders when rebuilding.
+
+### Faster difficulty curve
+
+Route speed rises from 11 to the unchanged 23-unit cap over 720 m (about 44 seconds of play). The first three phrases teach steering, jumping and sliding in three beats each. Mixed patterns begin around 26 seconds; two-lane obstacle rows arrive after 200 m. Mature phrases allow at least 1.08 seconds between encounters and 2.1 seconds of recovery, with pickup spacing preserved.
