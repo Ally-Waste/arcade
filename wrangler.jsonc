@@ -1,5 +1,7 @@
 {
   "name": "ally-arcade",
+  "main": "worker/index.js",
   "compatibility_date": "2026-10-25",
-  "assets": { "directory": "./dist" },
+  "assets": { "directory": "./dist", "binding": "ASSETS" },
+  "routes": [{ "pattern": "arcade.allywaste.com", "custom_domain": true }],
 }
