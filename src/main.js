@@ -35,6 +35,7 @@ const icon = (name, size = 20) => {
     slide: '<path d="M3 16h18M6 12l6-7 6 7m-6-7v11"/>',
     vest: '<path d="M8 3 5 4 3 11v10h18V11l-2-7-3-1-4 5-4-5Zm4 5v13M3 15h18M7 4v11m10-11v11"/>',
     leaf: '<path d="M20 3C8 1 2 8 5 15s17 3 15-12ZM5 20 16 8"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.6a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1 .9-1 1.6M12 16.8h.01"/>',
   };
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.arrow}</svg>`;
 };
@@ -78,43 +79,48 @@ let settings = {
 const format = (n) => Math.floor(n).toLocaleString("en-US");
 const best = () => Math.max(0, ...records.map((r) => Number(r.score) || 0));
 
+const COMPANY = "https://allywaste.com";
 document.querySelector("#app").innerHTML = `
   <a class="skip-link" href="#play-button">Skip to game</a>
-  <header class="site-header wrap">
-    <a class="brand" href="#games" aria-label="Ally Waste Arcade home"><span class="brand-art" aria-hidden="true"><span class="brand-leaf"></span><span class="brand-wordmark"></span></span><span class="brand-divider"></span><span class="arcade-word">ARCADE</span></a>
-    <nav aria-label="Main navigation"><button data-dialog="how">How to play</button></nav>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Ally Arcade home"><span class="brand-art" aria-hidden="true"><span class="brand-leaf"></span><span class="brand-wordmark"></span></span><span class="arcade-word">ARCADE</span></a>
+    <a class="site-link" href="${COMPANY}" rel="noopener">allywaste.com <span aria-hidden="true">↗</span></a>
   </header>
-  <main class="wrap">
-    <section class="intro" id="games"><h1>Good, clean <span>fun.</span></h1></section>
-    <section class="game-shell" aria-label="Breezeway Rush arcade game">
-      <div class="game-stage" id="game-stage" tabindex="-1">
-        <div class="world" id="world"></div><div class="scene-vignette"></div>
-        <div class="scene-label"><span id="zone-label">PALM TERRACE<span>GARDEN APARTMENTS</span></span></div>
-        <div class="hud" id="hud" hidden>
-          <div class="hud-score"><span>SHIFT SCORE</span><strong id="score">000000</strong><div><span>${icon("bag", 14)} <b id="bags">0</b></span><span><b id="distance">0</b> m</span><span id="multiplier">×1</span></div></div>
-          <div class="route-meter"><span id="route-caption">NEXT NEIGHBORHOOD</span><strong id="route-name">FOUNDRY LOFTS</strong><div><i id="route-progress"></i></div><small id="route-remaining">280 m to go</small></div>
-          <div class="hud-right"><div class="lives" id="lives" aria-label="3 chances remaining">${icon("heart")}${icon("heart")}${icon("heart")}</div><button class="icon-button pause-button" id="pause-button" aria-label="Pause game">${icon("pause")}</button></div>
-          <section class="service-objectives" id="service-objectives" aria-label="Service objectives">
-            <div class="service-goal" id="sweep-goal"><div><strong>Clean Sweep</strong><b id="sweep-count">0 / 6</b></div><small id="sweep-detail">Collect every marked bag · +250</small><div class="service-progress" id="sweep-progress" role="progressbar" aria-label="Clean Sweep bags" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0"><i></i></div></div>
-            <div class="service-goal" id="safety-goal"><div><strong>Safe Service</strong><b id="safety-count">280 m</b></div><small id="safety-detail">Collision-free community · +500</small><div class="service-progress" id="safety-progress" role="progressbar" aria-label="Collision-free community progress" aria-valuemin="0" aria-valuemax="280" aria-valuenow="0"><i></i></div></div>
-          </section>
-          <div class="power" id="power" hidden>${icon("magnet", 16)} BAG MAGNET <span id="power-time">9s</span><i class="power-meter" id="power-meter"></i></div>
+  <main>
+    <section class="game-stage" id="game-stage" tabindex="-1" aria-label="Breezeway Rush">
+      <div class="world" id="world"></div>
+      <div class="route-line" aria-hidden="true"><i id="route-progress"></i></div>
+      <div class="hud" id="hud" hidden>
+        <div class="hud-score">
+          <strong id="score">000000</strong>
+          <span class="hud-bags">${icon("bag", 15)}<b id="bags">0</b><i id="multiplier" hidden></i></span>
+          <div class="power" id="power" hidden aria-label="Magnet"><i id="power-meter"></i><span id="power-time">9</span></div>
         </div>
-        <div class="menu-overlay" id="menu-overlay">
-          <div class="game-intro" id="game-intro"><h2>BREEZEWAY<br><span>RUSH</span></h2><p class="game-message" role="status"></p><button class="play-button" id="play-button">Play ${icon("play", 20)}</button><span class="start-hint">or press <kbd>Enter</kbd></span><button class="personal-best" data-dialog="records">Your best <strong id="intro-best">${format(best())}</strong></button></div>
-        </div>
-        <div class="center-overlay" id="center-overlay" hidden></div>
-        <div id="pickup-feedback" aria-hidden="true"></div>
-        <div class="game-toast" id="game-toast" role="status" aria-live="polite"></div>
-        <div class="countdown" id="countdown" hidden aria-live="assertive"></div>
-        <div class="touch-controls" id="touch-controls" hidden><button data-action="left" aria-label="Move left">←</button><button data-action="right" aria-label="Move right">→</button><button data-action="slide" aria-label="Slide">↓</button><button data-action="jump" aria-label="Jump">↑</button></div>
+        <div class="hud-right"><div class="lives" id="lives" aria-label="3 chances remaining"></div><button class="icon-button" id="pause-button" aria-label="Pause">${icon("pause")}</button></div>
       </div>
-      <div class="game-toolbar"><div class="keyboard-guide"><span><kbd>←</kbd><kbd>→</kbd> Move</span><span><kbd>↑</kbd> Jump</span><span><kbd>↓</kbd> Slide</span><span class="pause-guide"><kbd>esc</kbd> Pause</span></div><div class="tool-buttons"><button id="sound-button" aria-label="Mute sound" title="Toggle sound">${icon("sound", 18)}</button><button data-dialog="settings" aria-label="Game settings" title="Settings">${icon("settings", 18)}</button><span></span><button id="fullscreen-button" aria-label="Expand game" title="Expand game">${icon("expand", 18)}</button></div></div>
+      <div class="title" id="menu-overlay">
+        <div class="title-card">
+          <h1 class="lockup">Breezeway<span>Rush</span></h1>
+          <p class="game-message" role="status"></p>
+          <button class="play-button" id="play-button">Play ${icon("play", 20)}</button>
+          <p class="keys" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd><span>move</span><kbd>↑</kbd><span>jump</span><kbd>↓</kbd><span>slide</span></p>
+          <button class="best" id="intro-best" data-dialog="records" hidden></button>
+        </div>
+        <div class="stage-tools"><button id="sound-button" aria-label="Mute sound">${icon("sound", 18)}</button><button data-dialog="how" aria-label="How to play">${icon("help", 18)}</button><button data-dialog="settings" aria-label="Settings">${icon("settings", 18)}</button><button id="fullscreen-button" aria-label="Expand game">${icon("expand", 18)}</button></div>
+      </div>
+      <div class="center-overlay" id="center-overlay" hidden></div>
+      <div id="pickup-feedback" aria-hidden="true"></div>
+      <div class="game-toast" id="game-toast" role="status" aria-live="polite"></div>
+      <div class="countdown" id="countdown" hidden aria-live="assertive"></div>
     </section>
-    <section class="community-tour" aria-labelledby="community-heading"><h2 id="community-heading">Starting community</h2><div class="community-options">${COMMUNITIES.map((c, i) => `<button class="community-option ${i === 0 ? "selected" : ""}" data-community="${i}" aria-pressed="${i === 0}" style="--community-color:${c.color}"><span class="community-art art-${c.id}" aria-hidden="true"><i></i><i></i><i></i></span><strong>${c.name}</strong></button>`).join("")}</div></section>
+    <div class="floor" aria-hidden="true"></div>
+    <section class="company">
+      <p>Good, clean fun from Ally Waste, the waste and valet trash service for apartment communities.</p>
+      <a class="button" href="${COMPANY}" rel="noopener">Learn more at allywaste.com</a>
+    </section>
   </main>
-  <footer class="wrap"><a href="https://allywaste.com" target="_blank" rel="noopener">© ${new Date().getFullYear()} Ally Waste</a><button class="credits-button" data-dialog="credits">Game credits</button></footer>
-  <dialog id="info-dialog" aria-labelledby="dialog-title"><button class="dialog-close icon-button" aria-label="Close dialog">${icon("close")}</button><div id="dialog-content"></div></dialog>
+  <footer><span>© ${new Date().getFullYear()} Ally Waste Services, LLC</span><button class="link-button" data-dialog="credits">Credits</button></footer>
+  <dialog id="info-dialog" aria-labelledby="dialog-title"><button class="dialog-close icon-button" aria-label="Close">${icon("close")}</button><div id="dialog-content"></div></dialog>
   <div class="sr-only" id="announcement" role="status" aria-live="polite"></div>
 `;
 
@@ -131,25 +137,6 @@ let world,
   uiElapsed = 0,
   saved = false;
 let previousFocus = null;
-document.querySelectorAll("[data-community]").forEach(
-  (button) =>
-    (button.onclick = () => {
-      if (!world) return;
-      if (model.state === "over") goHome();
-      const index = Number(button.dataset.community);
-      world.selectCommunity(index);
-      lastZone = -1;
-      updateHUD();
-      stage.scrollIntoView({
-        block: "center",
-        behavior: settings.motion ? "smooth" : "instant",
-      });
-      document.querySelectorAll("[data-community]").forEach((b) => {
-        b.classList.toggle("selected", b === button);
-        b.setAttribute("aria-pressed", String(b === button));
-      });
-    }),
-);
 function announce(message) {
   $("#announcement").textContent = message;
 }
@@ -170,14 +157,15 @@ function onEvent(event) {
   if (event.type !== "pickup") audio.effect(event.type);
   if (event.type === "pickup") {
     world?.collect(event);
+    pulse($("#score"));
     if (event.magnetic) audio.effect("pull");
     if (event.combo % 8 === 0 && event.combo <= 32)
-      toast(`${Math.min(5, 1 + event.combo / 8)}× MULTIPLIER · KEEP IT CLEAN`);
+      toast(`×${Math.min(5, 1 + event.combo / 8)} multiplier`);
   }
   if (event.type === "service") {
     const message = event.awards
-      .map((award) => `${award.title.toUpperCase()} · +${award.points}`)
-      .join(" / ");
+      .map((award) => `${award.title} +${award.points}`)
+      .join(" · ");
     toast(message, true);
     announce(
       `${event.awards.map((award) => award.title).join(" and ")} complete. ${event.points} bonus points.`,
@@ -185,7 +173,7 @@ function onEvent(event) {
   }
   if (event.type === "magnet") {
     world?.collect(event);
-    toast("BAG MAGNET · CLEAN SWEEP!");
+    toast("Bag magnet");
   }
   if (event.type === "hit") {
     world?.burst(event.lane, true);
@@ -237,7 +225,7 @@ try {
 } catch (error) {
   $("#play-button").disabled = true;
   $("#play-button").textContent = "3D unavailable";
-  $("#game-intro p").textContent =
+  $(".game-message").textContent =
     "This game needs WebGL 2. Try a current browser with graphics acceleration enabled.";
   console.error("Could not initialize the game renderer:", error);
 }
@@ -248,25 +236,12 @@ if (world) {
   $("#play-button").textContent = "Loading…";
   playable = world.ready
     .then(() => {
-      if (model.state === "ready") {
-        try {
-          const images = world.makeThumbnails();
-          document.querySelectorAll(".community-art").forEach((art, i) => {
-            art.innerHTML = `<img src="${images[i]}" alt="" />`;
-            art.classList.add("rendered");
-          });
-        } catch (error) {
-          console.warn("Community previews unavailable", error);
-        }
-      }
-    })
-    .then(() => {
       $("#play-button").disabled = false;
       $("#play-button").innerHTML = `Play ${icon("play", 20)}`;
     })
     .catch((error) => {
       $("#play-button").textContent = "Couldn’t load game";
-      $("#game-intro p").textContent =
+      $(".game-message").textContent =
         "Please refresh to try loading the game again.";
       console.error("Game assets failed to load", error);
     });
@@ -283,107 +258,48 @@ function updateSound() {
   write("ally-arcade-settings-v2", settings);
 }
 updateSound();
-function updateServiceGoals() {
-  const enabled = model.servicesEnabled;
-  $("#service-objectives").hidden = !enabled;
-  $("#hud").classList.toggle("no-services", !enabled);
-  if (!enabled) return;
-  const { sweep, safety } = model.services.view(model.distance, model.time);
-  $("#sweep-goal").dataset.state = sweep.state;
-  $("#sweep-count").textContent =
-    sweep.state === "waiting" ? "NEXT UP" : `${sweep.count} / ${sweep.total}`;
-  $("#sweep-detail").textContent =
-    sweep.state === "complete"
-      ? "Every bag collected · +250"
-      : sweep.state === "missed"
-        ? "Bag missed · next stretch ahead"
-        : sweep.state === "waiting"
-          ? sweep.remaining === null
-            ? "A fresh stretch is coming"
-            : `Next marked trail in ${sweep.remaining} m`
-          : "Collect every marked bag · +250";
-  const sweepProgress = sweep.total ? sweep.count / sweep.total : 0;
-  $("#sweep-progress i").style.transform = `scaleX(${sweepProgress})`;
-  $("#sweep-progress").setAttribute("aria-valuemax", String(sweep.total || 1));
-  $("#sweep-progress").setAttribute("aria-valuenow", String(sweep.count));
-  $("#safety-goal").dataset.state = safety.state;
-  $("#safety-count").textContent =
-    safety.state === "complete" ? "COMPLETE" : `${safety.remaining} m`;
-  $("#safety-detail").textContent =
-    safety.state === "complete"
-      ? "Community cleared safely · +500"
-      : safety.state === "missed"
-        ? "Fresh chance next community"
-        : "Collision-free community · +500";
-  $("#safety-progress i").style.transform =
-    `scaleX(${safety.state === "complete" ? 1 : safety.progress})`;
-  $("#safety-progress").setAttribute(
-    "aria-valuenow",
-    String(
-      safety.state === "complete"
-        ? COMMUNITY_DISTANCE
-        : COMMUNITY_DISTANCE - safety.remaining,
-    ),
-  );
+function updateBest() {
+  const top = best();
+  $("#intro-best").hidden = !top;
+  $("#intro-best").textContent = `Best ${format(top)}`;
 }
+updateBest();
+// The HUD shows what changes a lane decision in the next two seconds: lives,
+// the live streak, the magnet clock. Score and route progress read at a
+// glance. Everything else lives in the world, a toast, or the result card.
 function updateHUD() {
-  updateServiceGoals();
   $("#score").textContent = String(model.totalScore).padStart(6, "0");
   $("#bags").textContent = model.bags;
-  $("#distance").textContent = format(model.distance);
+  $("#multiplier").hidden = model.multiplier < 2;
   $("#multiplier").textContent = `×${model.multiplier}`;
-  $("#lives").innerHTML = [0, 1, 2]
-    .map(
-      (i) =>
-        `<span class="${i >= model.lives ? "empty" : ""}">${icon("heart", 18)}</span>`,
-    )
-    .join("");
+  const hearts = $("#lives");
+  if (!hearts.children.length)
+    hearts.innerHTML = [0, 1, 2]
+      .map(() => `<span>${icon("heart", 18)}</span>`)
+      .join("");
+  [...hearts.children].forEach((heart, i) =>
+    heart.classList.toggle("empty", i >= model.lives),
+  );
+  hearts.classList.toggle("last", model.lives === 1);
   $("#lives").setAttribute("aria-label", `${model.lives} chances remaining`);
-  const routeZone = world?.currentTheme(model) ?? 0;
-  $("#route-name").textContent =
-    COMMUNITIES[(routeZone + 1) % COMMUNITIES.length].name.toUpperCase();
-  $("#route-progress").style.width =
-    `${((model.distance % COMMUNITY_DISTANCE) / COMMUNITY_DISTANCE) * 100}%`;
-  $("#route-remaining").textContent =
-    `${Math.ceil(COMMUNITY_DISTANCE - (model.distance % COMMUNITY_DISTANCE))} m to go`;
+  const progress = reviewRun
+    ? Math.min(1, model.distance / reviewDistance)
+    : (model.distance % COMMUNITY_DISTANCE) / COMMUNITY_DISTANCE;
+  $("#route-progress").style.transform = `scaleX(${progress})`;
   $("#power").hidden = model.magnet <= 0;
-  $("#power-time").textContent = `${Math.ceil(model.magnet)}s`;
+  $("#power-time").textContent = Math.ceil(model.magnet);
   $("#power-meter").style.transform =
     `scaleX(${Math.max(0, model.magnet / 9)})`;
   $("#power").classList.toggle(
     "expiring",
     model.magnet > 0 && model.magnet < 2,
   );
-  $("#route-caption").textContent = reviewRun
-    ? "FIELD GUIDE"
-    : "NEXT NEIGHBORHOOD";
-  if (reviewRun) {
-    $("#route-name").textContent =
-      reviewKind === "run"
-        ? "SCENERY REHEARSAL"
-        : reviewKind === "sequence"
-          ? model.sequence?.phase === "breather"
-            ? "TAKE A BREATHER"
-            : (model.sequence?.name.toUpperCase() ?? "FIND YOUR LINE")
-          : "MAGNET PRACTICE";
-    $("#route-remaining").textContent = "Practice scores are not saved";
-    $("#route-progress").style.width =
-      `${Math.min(100, (model.distance / reviewDistance) * 100)}%`;
-  }
   const zone = world?.currentTheme(model) ?? 0;
   if (zone !== lastZone) {
     lastZone = zone;
-    const community = COMMUNITIES[zone];
-    if (model.state === "running")
-      toast(`NEXT STOP: ${community.name.toUpperCase()}`);
-    $("#zone-label").innerHTML =
-      `${community.name.toUpperCase()}<span>${community.type}</span>`;
+    if (model.state === "running" && !reviewRun)
+      toast(`Next stop: ${COMMUNITIES[zone].name}`);
   }
-  document
-    .querySelectorAll("[data-community]")
-    .forEach(
-      (button) => (button.disabled = !["ready", "over"].includes(model.state)),
-    );
 }
 function hideCenter() {
   $("#center-overlay").hidden = true;
@@ -397,25 +313,22 @@ function beginRun() {
   reviewRun = false;
   if (!world || model.state === "countdown" || $("#play-button").disabled)
     return;
-  const bounds = $(".game-shell").getBoundingClientRect();
+  const bounds = stage.getBoundingClientRect();
   if (bounds.top < 0 || bounds.bottom > innerHeight)
     stage.scrollIntoView({
-      block: "center",
+      block: "start",
       behavior: settings.motion ? "smooth" : "instant",
     });
   audio.unlock();
   world.reset();
   model.reset();
   model.state = "countdown";
-  lastZone = 0;
   saved = false;
   accumulator = 0;
   lastZone = world.startTheme;
-  $("#zone-label").innerHTML =
-    `${COMMUNITIES[lastZone].name.toUpperCase()}<span>${COMMUNITIES[lastZone].type}</span>`;
-  $("#menu-overlay").hidden = true;
+  $("#menu-overlay").classList.add("away");
+  $("#menu-overlay").inert = true;
   $("#hud").hidden = false;
-  $("#touch-controls").hidden = false;
   hideCenter();
   stage.classList.add("playing");
   stage.focus({ preventScroll: true });
@@ -423,13 +336,13 @@ function beginRun() {
   updateHUD();
   let count = 3;
   $("#countdown").hidden = false;
-  $("#countdown").textContent = count;
+  showCount(count);
   audio.tone(440, 0.08, "sine", 0.07);
   clearInterval(countdownTimer);
   countdownTimer = setInterval(() => {
     count--;
     if (count > 0) {
-      $("#countdown").textContent = count;
+      showCount(count);
       audio.tone(440, 0.08, "sine", 0.07);
     } else {
       clearInterval(countdownTimer);
@@ -437,15 +350,45 @@ function beginRun() {
       model.start();
       input.active = true;
       audio.tone(880, 0.15, "sine", 0.07);
-      toast("GRAB THE BAGS. FIND YOUR FLOW.");
+      toast("Grab the bags");
       if (document.hidden || dialog.open) model.command("pause");
     }
   }, 650);
 }
+function showCount(n) {
+  const el = $("#countdown");
+  el.textContent = n;
+  el.classList.remove("pop");
+  void el.offsetWidth;
+  el.classList.add("pop");
+}
+function pulse(el) {
+  if (!settings.motion) return;
+  el.classList.remove("pop");
+  void el.offsetWidth;
+  el.classList.add("pop");
+}
+// The result score counts up to its value, the arcade way. Instant when
+// motion is off.
+function countUp(el, value) {
+  if (!settings.motion || value < 10) {
+    el.textContent = format(value);
+    return;
+  }
+  const start = performance.now(),
+    duration = 700;
+  const tick = (now) => {
+    const t = Math.min(1, (now - start) / duration),
+      eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = format(Math.round(value * eased));
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
 function showPause() {
   $("#center-overlay").hidden = false;
   $("#center-overlay").innerHTML =
-    `<div class="result-card pause-card"><h2>Paused</h2><button class="play-button" id="resume-button">Resume ${icon("play", 19)}</button><button class="secondary-button" id="restart-button">Restart</button><button class="pause-home" id="pause-home">Back to menu</button><span class="start-hint">Press Esc to resume</span></div>`;
+    `<div class="card"><h2>Paused</h2><button class="play-button" id="resume-button">Resume ${icon("play", 19)}</button><div class="card-links"><button class="link-button" id="restart-button">Restart</button><button class="link-button" id="pause-home">Menu</button></div></div>`;
   $("#resume-button").onclick = () => {
     audio.unlock();
     model.command("pause");
@@ -459,41 +402,37 @@ function finishRun() {
   updateHUD();
   const score = model.totalScore;
   const previousBest = best();
-  const serviceSummary = model.servicesEnabled
-    ? `<div class="result-services"><span><b>${model.services.cleanSweeps}</b> CLEAN SWEEPS</span><span><b>${model.services.safeCommunities}</b> SAFE COMMUNITIES</span><small>+${format(model.services.bonus)} service bonus included in your score</small></div>`
-    : "";
+  const { cleanSweeps, safeCommunities, bonus } = model.services;
+  const services =
+    model.servicesEnabled && bonus > 0
+      ? `<p class="card-services">${[
+          cleanSweeps && `${cleanSweeps} clean sweep${cleanSweeps === 1 ? "" : "s"}`,
+          safeCommunities && `${safeCommunities} safe communit${safeCommunities === 1 ? "y" : "ies"}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")} · +${format(bonus)}</p>`
+      : "";
   if (!saved && !reviewRun) {
     records.push({
       score,
       bags: model.bags,
       distance: Math.floor(model.distance),
-      cleanSweeps: model.services.cleanSweeps,
-      safeCommunities: model.services.safeCommunities,
-      serviceBonus: model.services.bonus,
+      cleanSweeps,
+      safeCommunities,
+      serviceBonus: bonus,
       date: new Date().toISOString(),
     });
     records = records.sort((a, b) => b.score - a.score).slice(0, 10);
     write("ally-arcade-records-v1", records);
     saved = true;
   }
-  $("#intro-best").textContent = format(best());
-
-  $("#touch-controls").hidden = true;
+  updateBest();
   $("#center-overlay").hidden = false;
   $("#center-overlay").innerHTML =
-    `<div class="result-card"><h2>${reviewRun ? "Practice complete" : "Shift complete"}</h2>${!reviewRun && score > previousBest ? '<p class="new-best">New personal best</p>' : ""}<div class="result-score pixel">${format(score)}</div><span class="score-label">TOTAL POINTS</span><div class="result-stats"><span><b>${model.bags}</b>BAGS COLLECTED</span><span><b>${format(model.distance)} m</b>DISTANCE COVERED</span></div>${serviceSummary}<button class="play-button" id="again-button">Play again ${icon("arrow", 20)}</button><div class="result-actions"><button id="share-button">Copy my score</button><button id="home-button">Back to menu</button></div></div>`;
+    `<div class="card"><h2>${reviewRun ? "Practice complete" : "Shift complete"}</h2>${!reviewRun && score > previousBest ? '<p class="new-best">New best</p>' : ""}<div class="card-score" id="card-score">${format(score)}</div><div class="card-stats"><span><b>${model.bags}</b>bags</span><span><b>${format(model.distance)}</b>metres</span></div>${services}<button class="play-button" id="again-button">Play again ${icon("arrow", 20)}</button><div class="card-links"><button class="link-button" id="home-button">Menu</button><a class="link-button" href="${COMPANY}" rel="noopener">About Ally Waste <span aria-hidden="true">↗</span></a></div></div>`;
   $("#again-button").onclick = beginRun;
   $("#home-button").onclick = goHome;
-  $("#share-button").onclick = async () => {
-    const text = `I scored ${format(score)} points and collected ${model.bags} bags in Breezeway Rush at Ally Arcade!`;
-    try {
-      await navigator.clipboard.writeText(text);
-      $("#share-button").textContent = "Score copied!";
-    } catch {
-      $("#share-button").textContent = "Copy unavailable";
-      toast(text);
-    }
-  };
+  countUp($("#card-score"), score);
   $("#again-button").focus({ preventScroll: true });
   announce(
     `Shift complete. ${format(score)} points. ${model.bags} bags collected.`,
@@ -506,10 +445,10 @@ function goHome() {
   model.state = "ready";
   world.reset();
   input.active = false;
-  $("#menu-overlay").hidden = false;
+  $("#menu-overlay").classList.remove("away");
+  $("#menu-overlay").inert = false;
   $("#hud").hidden = true;
   $("#countdown").hidden = true;
-  $("#touch-controls").hidden = true;
   hideCenter();
   stage.classList.remove("playing");
   $("#play-button").focus({ preventScroll: true });
@@ -525,24 +464,61 @@ $("#sound-button").onclick = () => {
   settings.muted = !settings.muted;
   updateSound();
 };
-let expanded = false;
-function setExpanded(value) {
-  expanded = value;
-  $(".game-shell").classList.toggle("is-expanded", value);
-  document.body.style.overflow = value ? "hidden" : "";
+// Expanded view: real fullscreen where the browser allows it, otherwise the
+// stage pins itself over the page.
+const setExpandedLabel = (value) =>
   $("#fullscreen-button").setAttribute(
     "aria-label",
     value ? "Exit expanded view" : "Expand game",
   );
+$("#fullscreen-button").onclick = () => {
+  if (document.fullscreenEnabled) {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else stage.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+    return;
+  }
+  const pinned = stage.classList.toggle("is-expanded");
+  document.body.style.overflow = pinned ? "hidden" : "";
+  setExpandedLabel(pinned);
   world?.resize();
-}
-$("#fullscreen-button").onclick = () => setExpanded(!expanded);
-document.querySelectorAll("[data-action]").forEach((button) =>
-  button.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    input.dispatch(button.dataset.action, "touch");
-  }),
-);
+};
+document.addEventListener("fullscreenchange", () => {
+  setExpandedLabel(!!document.fullscreenElement);
+  world?.resize();
+});
+// Swipes steer on touch screens: a flick in a lane direction, up to jump,
+// down to slide. Taps do nothing, so a stray touch never costs a life.
+let swipe = null;
+stage.addEventListener("pointerdown", (event) => {
+  if (event.pointerType === "mouse" || event.target.closest("button, a"))
+    return;
+  swipe = { x: event.clientX, y: event.clientY, id: event.pointerId };
+});
+stage.addEventListener("pointerup", (event) => {
+  if (!swipe || event.pointerId !== swipe.id) return;
+  const dx = event.clientX - swipe.x,
+    dy = event.clientY - swipe.y;
+  swipe = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  input.dispatch(
+    Math.abs(dx) > Math.abs(dy)
+      ? dx > 0
+        ? "right"
+        : "left"
+      : dy < 0
+        ? "jump"
+        : "slide",
+    "touch",
+  );
+});
+stage.addEventListener("pointercancel", () => (swipe = null));
+let cursorTimer;
+stage.addEventListener("pointermove", (event) => {
+  if (event.pointerType !== "mouse") return;
+  stage.classList.remove("quiet");
+  clearTimeout(cursorTimer);
+  cursorTimer = setTimeout(() => stage.classList.add("quiet"), 1800);
+});
 document.addEventListener("keydown", (event) => {
   if (
     event.code === "Enter" &&
@@ -567,7 +543,7 @@ world?.renderer.domElement.addEventListener("webglcontextlost", (event) => {
   input.active = false;
   $("#center-overlay").hidden = false;
   $("#center-overlay").innerHTML =
-    '<div class="result-card"><h2>Game interrupted</h2><p>The graphics connection was interrupted. Reload to get rolling again.</p><button class="play-button" onclick="location.reload()">RELOAD GAME</button></div>';
+    '<div class="card"><h2>Game interrupted</h2><p>The graphics connection was lost. Reload to keep playing.</p><button class="play-button" onclick="location.reload()">Reload</button></div>';
 });
 
 const dialog = $("#info-dialog");
@@ -576,7 +552,7 @@ function openDialog(type) {
   if (model.state === "running") model.command("pause");
   if (type === "how")
     $("#dialog-content").innerHTML =
-      `<h2 id="dialog-title">How to play</h2><p class="dialog-intro">Collect bags. Avoid obstacles. Three collisions end your shift.</p><div class="guide-grid"><div><h3>Move</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Change lanes to avoid furniture.</p></div><div><h3>Jump</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Clear cardboard boxes.</p></div><div><h3>Slide</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Pass under striped barriers.</p></div></div><details class="scoring-guide"><summary>Scoring and bonuses</summary><p>Bags earn 25 points. Every 8 consecutive bags increases your multiplier, up to 5×. A collision resets your streak.</p><p><b>Clean Sweep · +250</b><br>Collect every green-ringed bag in a stretch.</p><p><b>Safe Service · +500</b><br>Complete a community without collisions. Missed goals reset at the next stretch or community.</p><p><b>Magnet</b><br>Collect bags from every lane for 9 seconds.</p></details><p class="dialog-note">Pause with <kbd>Esc</kbd> or <kbd>P</kbd>.</p><div class="guide-actions"><button class="play-button" id="guide-done">Done</button><button class="secondary-button" id="guide-practice">Try the magnet</button></div>`;
+      `<h2 id="dialog-title">How to play</h2><p class="dialog-intro">Collect bags. Avoid obstacles. Three collisions end your shift.</p><div class="guide-grid"><div><h3>Move</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Change lanes to avoid furniture.</p></div><div><h3>Jump</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Clear cardboard boxes.</p></div><div><h3>Slide</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Pass under striped barriers.</p></div></div><details class="scoring-guide"><summary>Scoring and bonuses</summary><p>Bags earn 25 points. Every 8 consecutive bags increases your multiplier, up to 5×. A collision resets your streak.</p><p><b>Clean Sweep · +250</b><br>Collect every green-ringed bag in a stretch.</p><p><b>Safe Service · +500</b><br>Complete a community without collisions. Missed goals reset at the next stretch or community.</p><p><b>Magnet</b><br>Collect bags from every lane for 9 seconds.</p></details><p class="dialog-note">Pause with <kbd>Esc</kbd>. On a phone, swipe.</p><div class="guide-actions"><button class="play-button" id="guide-done">Done</button><button class="link-button" id="guide-practice">Try the magnet</button></div>`;
   if (type === "credits")
     $("#dialog-content").innerHTML =
       `<h2 id="dialog-title">Game credits</h2><div class="credits-content"><h3>Our valet</h3><p>Based on <a href="https://studio.blender.org/characters/snow/v4/" target="_blank" rel="noopener">Snow v4</a>. Snow Rig (CC) Blender Foundation | <a href="https://studio.blender.org" target="_blank" rel="noopener">studio.blender.org</a>.</p><p>Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>. Adapted for Ally Waste with safety workwear, branding, game animation, materials, and web optimization. Blender Foundation does not endorse this game.</p><h3>World &amp; sound</h3><p>Original community scenery, trash bags, gameplay effects, and synthesized arcade audio. Selected environment textures and daylight lighting from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p><h3>Type &amp; technology</h3><p>Geist and Geist Pixel by Vercel. Built with Three.js and Meshoptimizer. <a href="/SNOW-LICENSE.txt" target="_blank" rel="noopener">Character attribution and license</a>.</p></div>`;
@@ -585,7 +561,7 @@ function openDialog(type) {
       `<h2 id="dialog-title">Your best shifts</h2>${records.length ? `<div class="records-list">${records.map((r, i) => `<div><span class="rank">${String(i + 1).padStart(2, "0")}</span><span><b>${format(r.score)} pts</b><small>${format(r.bags)} bags · ${format(r.distance)} m</small></span><time>${new Date(r.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</time>${i === 0 ? icon("trophy", 20) : ""}</div>`).join("")}</div>` : `<div class="empty-records">${icon("trophy", 44)}<p>Finish a run to save your first score.</p></div>`}<p class="dialog-note">Personal records live in this browser on this device.</p>`;
   if (type === "settings")
     $("#dialog-content").innerHTML =
-      `<h2 id="dialog-title">Settings</h2><div class="settings-list"><label><span><b>Sound</b></span><input type="checkbox" id="audio-setting" ${!settings.muted ? "checked" : ""}></label><label><span><b>Extra motion</b><small>Camera feedback and particles.</small></span><input type="checkbox" id="motion-setting" ${settings.motion ? "checked" : ""}></label><label><span><b>Graphics quality</b><small>Try Performance for a smoother run.</small></span><select id="quality-setting"><option value="auto">Balanced</option><option value="high">Cinematic</option><option value="low">Performance</option></select></label></div><p class="dialog-note">Keyboard: arrows or WASD · Jump: Space · Pause: Esc</p>`;
+      `<h2 id="dialog-title">Settings</h2><div class="settings-list"><label><span><b>Sound</b></span><input type="checkbox" id="audio-setting" ${!settings.muted ? "checked" : ""}></label><label><span><b>Extra motion</b><small>Camera feedback and particles.</small></span><input type="checkbox" id="motion-setting" ${settings.motion ? "checked" : ""}></label><label><span><b>Graphics quality</b><small>Try Performance for a smoother run.</small></span><select id="quality-setting"><option value="auto">Balanced</option><option value="high">Cinematic</option><option value="low">Performance</option></select></label></div>`;
   dialog.showModal();
   $("#guide-done")?.addEventListener("click", () => dialog.close());
   $("#guide-practice")?.addEventListener("click", () => {
@@ -644,7 +620,7 @@ document.documentElement.classList.toggle("reduced-motion", !settings.motion);
 const params = new URLSearchParams(location.search);
 const debug = params.has("debug");
 const autopilot = params.has("autopilot") || params.has("measure");
-if (debug) window.__world = world;
+if (debug) Object.assign(window, { __world: world, __model: model });
 let meter = null,
   sampleTime = 0,
   sampleFrames = 0;
@@ -688,7 +664,8 @@ function rehearseShift(kind) {
           done: false,
         });
   }
-  $("#menu-overlay").hidden = true;
+  $("#menu-overlay").classList.add("away");
+  $("#menu-overlay").inert = true;
   $("#hud").hidden = false;
   $("#countdown").hidden = true;
   hideCenter();
