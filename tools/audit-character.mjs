@@ -8,7 +8,7 @@ import { createCharacter } from "../src/game/character.js";
 
 const source = readFileSync(
   process.argv[2] ??
-    new URL("../public/assets/models/valet.glb", import.meta.url),
+    new URL("../public/assets/models/squirrel.glb", import.meta.url),
 );
 const jsonLength = source.readUInt32LE(12);
 const doc = JSON.parse(source.subarray(20, 20 + jsonLength).toString());
