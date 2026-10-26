@@ -1,0 +1,113 @@
+# Squirrel valet feasibility
+
+Status: exploration on the `squirrel` branch. Nothing here changes what players get. The valet stays the shipped character.
+
+## Answer
+
+A squirrel valet is feasible. A from-scratch scripted build reached a playable prototype in one session. It meets the existing character contract: the game's bone names, the five clips, a Blink morph, ground at y=0, forward -Z, a run gait that passes the audit, and a baseball slide under the 1.585 m bar. It weighs 330 KB, a third of the valet. It is not ship quality yet. Shoulder deformation, leg shape and tail shading need an artist pass. The biggest design finding came from the gameplay camera: a classic upright tail hides the vest completely from behind.
+
+## See it
+
+Run `npm run dev` in this worktree and open `/tools/character-review.html?model=squirrel`. Without `?model` the page loads the valet as before. The Idle, Jog, Run, Jump and Slide buttons drive the real runtime (`src/game/character.js`), and the new Game camera button reproduces the chase camera from `src/game/cinematic-world.js` (position `(x, 3.3, 9.7)` looking at `(x, 1.65, -15)` with the player at `PLAYER_Z = 2`).
+
+| View | Image |
+| --- | --- |
+| Idle, front | ![idle](squirrel/idle-front.webp) |
+| Run, front | ![run front](squirrel/run-front.webp) |
+| Run, side | ![run side](squirrel/run-side.webp) |
+| Jump, side | ![jump](squirrel/jump-side.webp) |
+| Slide, side | ![slide side](squirrel/slide-side.webp) |
+| Slide, front | ![slide front](squirrel/slide-front.webp) |
+| Run, game camera, tail streaming (built) | ![game](squirrel/run-game.webp) |
+| Run, game camera, tail upright (rejected) | ![tail up](squirrel/run-game-tail-up.webp) |
+| Valet, game camera, for scale | ![valet](squirrel/valet-run-game.webp) |
+
+The images were captured headless in Chrome from the review page by a Playwright script outside the repo. They are 600 px reductions of the originals.
+
+## 1. Source
+
+A survey of public sources found no model that is at once commercially licensed, rigged with game clips, near 1 MB and in the clean animated-film style. Polygon counts and licences below are as stated on each page. Quality is judged from the preview images.
+
+| Candidate | Licence | Polys | Rig / clips | Fur | Judgement |
+| --- | --- | --- | --- | --- | --- |
+| [Belka](https://sketchfab.com/3d-models/belka-cd9f019b432240eaab3a1090bc5bf635) (Sketchfab) | CC BY | 111k faces | 1 animation, rig unconfirmed | sculpted, toon shaded | Best look found. Ten times over budget, wears a flower crown, and the uploader's account dates from 2025, so the licence label is unproven. |
+| [Rinky, Big Buck Bunny](https://studio.blender.org/characters/5d40627f3af7a2c809f7aab3/v1/) (Blender Studio) | CC BY 4.0 | not stated | film rig, no clips | particle hair | The most trustworthy licence and real film quality. All the fur is particle hair, so it needs retopology, baked colour and new clips. Download requires a login. |
+| [Squirrel RIG](https://sketchfab.com/3d-models/squirrel-rig-29d2da2bd8e148ffb54c9f4f0d2d0910) (Sketchfab) | CC BY | 145k faces | rig, 2 animations | sculpted tufts | Good cartoon look, but it wears a tracksuit and is far over budget. |
+| [Squirrel Warrior](https://sketchfab.com/3d-models/squirrel-warrior-36610f4292d04029a6528f4aaef41d0a) (Sketchfab) | labelled CC BY | 7.4k faces | rig, 8 animations | texture only | In budget, but the description says it comes from a commercial idle game. Treat the licence as unsafe. |
+| [Lowpoly Squirrel](https://poly.pizza/m/dQdmcEiCXU3) (Poly Pizza) | CC BY 3.0 | 792 tris | none (inspected, no skin) | flat faceted | A static statue on a base. Wrong look. |
+| [Undead Squirrel](https://opengameart.org/content/undead-squirrel-animated) (OpenGameArt) | CC0 | not stated | rigged, animated | texture only | The only rigged CC0 squirrel found. Semi-realistic and partly a zombie. Wrong tone. |
+
+Quaternius and Kenney have no squirrel (searched quaternius.com and kenney.nl). Skippy Squirrel, Squirrel Girl, Sandy Cheeks and Chip uploads were excluded as branded IP even where they carry CC labels. CC BY-NC uploads were excluded as non-commercial.
+
+A scripted build is the better path. `tools/build_squirrel.py` builds the squirrel from primitives in 4 seconds of Blender time, with no third-party mesh and so no licence question. It mirrors `tools/build_snow.py`: the same world-axis `rot()` and `offset()` helpers, the same per-frame floor measurement, the same NLA export settings and the same Meshopt step (`tools/build-squirrel.mjs` runs `ally-meshopt` with `tools/asset-compression.config.mjs`). The approach:
+
+- The body is one metaball field (belly, chest, neck, head, cheeks, muzzle, haunches, limbs) converted to a mesh and voxel remeshed. The fused volume needs no seams between head and body.
+- Every metaball element names the bone it follows. Skin weights are each element's share of the field at a vertex, so they come straight from the shape description with no weight painting.
+- Eyes, eyelids, nose and buck teeth are placed by ray casts against the body, so they stay seated when the proportions change.
+- The vest is cast outward from the torso alone, then cut for arm holes and a V neck, with reflective tape as face materials and a bound edge built the way `build_snow.py` builds the valet's.
+
+## 2. Fur
+
+The prototype ships three cheap cues and no hair system.
+
+1. **Silhouette.** It does most of the work at 250 px. The tail is one lofted volume whose radius carries helical clumps that lean toward the tip, giving a feathered, stepped outline from every angle. Ear tips carry five-spike tufts, and a cream chest ruff spills out of the vest's V neck. These are opaque triangles, so they cost no overdraw or alpha sorting.
+2. **Vertex colour.** It gives rust fur, a darker back, a cream belly, muzzle and eye rings, dark paws, and frosted tuft tips on the tail. That needs no texture, and the whole body stays one mesh and one draw. One mesh matters because `mergeByMaterial` in `src/game/character.js` keeps only position, normal, uv and skin attributes and would drop `COLOR_0` if two meshes shared the fur material.
+3. **Sheen.** Principled Sheen exports as `KHR_materials_sheen` (confirmed by `gltf-transform inspect public/assets/models/squirrel.glb`). Three.js renders it as a velvet lobe at grazing angles, which is the cheap rim-fuzz term.
+
+Alpha-tested tail cards were considered and not built. They add overdraw and alpha-to-coverage cost on the phone tier, and they break up when seen edge-on from the chase camera. A fur normal map would not resolve at 250 px.
+
+Sheen moves the fur to `MeshPhysicalMaterial`, which costs more per pixel than the valet's standard material. That is an inferred cost on roughly 250×250 px and is not measured on a phone. If it shows up in phone frame time, the fallback is a Fresnel rim added to `MeshStandardMaterial` with `onBeforeCompile`, keeping the tone-mapping and colour-space chunks per `CLAUDE.md`.
+
+The tail still reads as shingled from close up in the side view. At the gameplay camera it reads as fluffy. An artist would soften the clumps and vary their colour more.
+
+## 3. Scale and animation
+
+The brief assumed a character of roughly 1.7 m. The shipped valet measures 2.46 game units tall (`node tools/audit-character.mjs`, Idle maxY 2.459), because `build_snow.py` scales Snow by `2.5/1.858`. The squirrel is authored at 1.5 m to the crown and scaled by 1.45 (`ALLY_SQUIRREL_SCALE`), so the ear tips reach 2.36 units at idle and 2.44 while running. It occupies about the same screen height as the valet at the chase camera (compare the two game-camera images). Collision rules are untouched because they test the player's state, not the mesh: a box clears when `y > 0.95` and a bar clears when sliding with `y < 0.2` (`src/game/model.js`).
+
+**Bipedal, not quadruped.** A biped keeps the 17-bone contract, the runtime's additive spine recoil and right-hand reach, the `hand_R` collection point and the `foot_L`/`foot_R` dust points in `character.js`. It also keeps the vest legible as a vest. A quadruped would need new collection and foot logic, would hide the vest's front, and would leave the game's two-legged slide and jump reading oddly. The squirrel identity comes from the ears, the eyes and the tail.
+
+**The tail is the design problem.** In the rejected variant, the tail curled upright behind the back and covered the vest completely from the chase camera (`run-game-tail-up.webp`). The built Jog and Run clips stream the tail out low behind, as real squirrels carry it at speed. The vest, its tape and the ears then read over it (`run-game.webp`). Idle keeps the upright curl for the title and the character study. The Ally logo on the valet's vest back would sit under the tail in idle. It belongs on the chest or the tail side of the vest instead, which this prototype does not attempt.
+
+**Bones.** The skeleton has the game's 17 bones with their exact names (root, hips, spine, neck, head, upper_arm, forearm, hand, thigh, shin and foot on both sides), plus tail_1 to tail_4 parented to hips. `character.js` looks bones up by name, so the extra four need no runtime change. `ART_PIPELINE.md` would need to describe the contract as "17 named bones plus optional extras".
+
+**Clips.** Idle (90 frames) holds the paws at the chest, breathes and sways the tail. Jog and Run (24 frames each, same phase, as the audit requires) lean forward and swing the arms, the tail trailing in a lagged wave. Jump tucks the legs and lifts the arms, with the tail curled. Slide is a feet-first baseball slide. The torso lies back, the lead leg goes out straight with its toes up, the trail leg folds under, one paw rises for balance, and the tail streams along the ground. The slide is grounded on the body, not the tail, so the seat meets the floor.
+
+**Audit.** `node tools/audit-character.mjs public/assets/models/squirrel.glb` exits 0:
+
+| Check | Squirrel | Limit |
+| --- | --- | --- |
+| Slide max height (clip / runtime after interruption) | 1.525 / 1.524 | under 1.585 |
+| Lowest vertex, all clips | 0.011 or higher | above -0.08 |
+| Run gait, backward ground travel per foot (forward travel) | 0.596 (0.220) | at least 0.2 and twice forward |
+| Jog gait, backward ground travel per foot (forward travel) | 0.495 (0.084) | same |
+| Jog/run blends, worst min / max contact | 0.004 / 0.076 | above -0.04 / under 0.10 |
+| Runtime gaits at 11, 15.5, 23, worst max contact | 0.095 | under 0.10 |
+
+The slide clears the bar by 6 cm and the fastest runtime gait leaves 5 mm of contact margin. Both are thinner than the valet's margins, so any change to proportions has to rerun the audit.
+
+## 4. Prototype
+
+| | Squirrel | Valet |
+| --- | --- | --- |
+| File | 330 KB (`public/assets/models/squirrel.glb`) | 1,018 KB |
+| Meshes after load, which are draw calls | 9 | 35 in the file, 15 after merging |
+| Vertices | 21,848 | 39,187 |
+| Fur triangles | 34,852 | |
+| Textures | none | WebP diffuse and normal maps |
+
+Sources: the audit report for bytes, meshes and vertices, `gltf-transform inspect` for triangles. The first load would drop by about 690 KB if the squirrel replaced the valet.
+
+To rebuild, run `node tools/build-squirrel.mjs`. It needs Blender (as `build-assets.mjs` does) and writes `tools/.cache/squirrel-built.glb`, then `public/assets/models/squirrel.glb`.
+
+Changes outside the new files are small. `createCharacter` in `src/game/character.js` takes an optional URL that defaults to the valet. The review page reads `?model=` and gains the Game camera button. The valet's build scripts and assets are untouched, and `npm test` passes (41 of 41).
+
+Known defects, seen in the screenshots:
+
+- **Shoulders.** Skin stretches into a fan between the vest and the forearm when an arm rises (`jump-side.webp`). Field-share weights cannot give a shoulder a clean hinge. This needs a deliberate shoulder loop and painted weights.
+- **Legs.** They read as long and tubular from the front. A squirrel wants bigger haunches and a shorter shin. Changing that reopens the gait and slide margins above.
+- **Vest.** It is a plain cast shell with no logo, and its edge follows a voxel grid.
+- **Faces.** The face has no mouth. The eyelids' Blink morph works through the existing runtime, but the eye rings and lids are flat colour.
+
+## 5. Recommendation
+
+The squirrel is feasible, and I would build it from a script, not source it. No candidate combined a safe licence, a game rig and the budget. Belka has the right look but is ten times too heavy and its licence is unverified. Rinky has a trustworthy licence but particle fur and no clips. The scripted prototype already passes the existing contract and audit at a third of the valet's weight with one fur draw. My path is to keep `build_squirrel.py` as the skeleton and contract, and to have an artist sculpt the body and tail in Blender against that rig. The script would then carry the clips, the vest and export as it does for Snow. I estimate 2 days to bring the scripted model to ship quality (shoulders, legs, vest logo, tail shading, a phone frame-time check) or 5 to 8 days with an artist-sculpted body and hand-tuned clips. Both are guesses. The risks are these. On the phone, the sheen material is unmeasured. Animation quality is limited by procedural clips, which read as competent rather than charming. The vest fights the tail for the back of the character, and the tail must stream low in play or the brand disappears. The slide clears the bar by only 6 cm, so proportion changes keep reopening the audit. Licence risk is nil for the scripted path. To decide, Nick should open `/tools/character-review.html?model=squirrel`, compare the Game camera view against the valet at the same view, and judge the run and slide in motion with Slow motion on.
