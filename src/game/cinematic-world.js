@@ -972,18 +972,27 @@ export class GameWorld {
       10,
       dt,
     );
+    // Portrait phones get a taller field of view from higher and further
+    // back, aimed lower, so all three lanes and the road ahead fill the
+    // screen instead of the sky.
+    const portrait = this.camera.aspect < 1;
     const kick = this.lowMotion ? 0 : this.shake,
       offset = this.camera.aspect > 1.25 ? this.preview * 2.25 : 0;
     this.camera.position.set(
       -offset + this.camX + (Math.random() - 0.5) * kick,
-      3.3 - this.dip * 0.07 + (Math.random() - 0.5) * kick * 0.4,
-      9.7,
+      (portrait ? 4.8 : 3.3) - this.dip * 0.07 + (Math.random() - 0.5) * kick * 0.4,
+      portrait ? 11.0 : 9.7,
     );
-    this.camera.lookAt(-offset * 0.85 + this.camX * 0.4, 1.65, -15);
+    this.camera.lookAt(
+      -offset * 0.85 + this.camX * 0.4,
+      portrait ? -0.9 : 1.65,
+      -15,
+    );
     this.camera.rotateZ(this.roll);
+    const baseFov = portrait ? 80 : 53;
     this.camera.fov = THREE.MathUtils.damp(
       this.camera.fov,
-      (running ? 53 + (model.speed - 11) * 0.35 : 53) - this.punch * 5,
+      (running ? baseFov + (model.speed - 11) * 0.35 : baseFov) - this.punch * 5,
       running ? 14 : 3,
       dt,
     );
