@@ -3,5 +3,6 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-10-25",
   "assets": { "directory": "./dist", "binding": "ASSETS" },
+  "preview_urls": true,
   "routes": [{ "pattern": "arcade.allywaste.com", "custom_domain": true }],
 }
