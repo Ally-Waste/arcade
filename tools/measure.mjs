@@ -32,13 +32,17 @@ const dpr = Number(flag("dpr", phone ? 3 : 2));
 const outDir = path.resolve("tools/.cache/measure", label);
 await mkdir(outDir, { recursive: true });
 
+// Spawn vite itself rather than an npx wrapper, so killing it at the end
+// kills the server and never leaves a stale preview answering the next run.
+const vite = path.resolve("node_modules/vite/bin/vite.js");
 let server = null;
 let url = flag("url");
 if (!url) {
-  const port = 4173;
+  const port = 4300 + Math.floor(Math.random() * 500);
   url = `http://127.0.0.1:${port}/`;
-  await run("npx", ["vite", "build", "--logLevel", "error"]);
-  server = spawn("npx", ["vite", "preview", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
+  if (await reachable(url)) throw new Error(`${url} is already serving something`);
+  await run(process.execPath, [vite, "build", "--logLevel", "error"]);
+  server = spawn(process.execPath, [vite, "preview", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
     stdio: "ignore",
   });
   await waitFor(url);
@@ -111,12 +115,16 @@ function run(cmd, cmdArgs) {
     child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`${cmd} exited ${code}`))));
   });
 }
+async function reachable(target) {
+  try {
+    return (await fetch(target)).ok;
+  } catch {
+    return false;
+  }
+}
 async function waitFor(target) {
   for (let i = 0; i < 100; i++) {
-    try {
-      const res = await fetch(target);
-      if (res.ok) return;
-    } catch {}
+    if (await reachable(target)) return;
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new Error(`Server at ${target} did not start`);
