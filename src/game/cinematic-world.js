@@ -260,7 +260,7 @@ export class GameWorld {
     this.scene.environmentIntensity = 0.45;
     room.dispose();
     this.ready = new HDRLoader()
-      .loadAsync("/assets/hdri/syferfontein_6d_clear_puresky_1k.hdr")
+      .loadAsync("/assets/hdri/sky.hdr")
       .then((hdr) => {
         const env = pmrem.fromEquirectangular(hdr);
         this.environment.dispose();

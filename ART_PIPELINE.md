@@ -10,6 +10,8 @@ The renderer loads compressed glTF assets. Meshopt reduces the valet from approx
 
 ## Rebuild
 
+The phone sets the asset budget: the whole first load stays under 3 MB (`CLAUDE.md`). `tools/build-assets.mjs` writes full-resolution GLBs to `tools/.cache/*-full.glb`, then `tools/slim-assets.mjs` makes the runtime copies in `public/assets`: valet diffuse maps at 1024, normal maps at 512, lossy WebP, bags simplified to a tenth of their vertices, the HDRI at 256×128 (it only feeds the prefiltered environment), and the tiled surface textures at 512. The Poly Haven originals live in `tools/source/`. The slim step needs ImageMagick (`brew install imagemagick`). Measured on 2026-10-26 it took the first load from 8.3 MB to 1.9 MB with no visible change at the gameplay camera or in the character study.
+
 Run `node tools/build-assets.mjs`. Blender is required. The script defaults to the installed macOS application or `blender` on PATH elsewhere; set `ALLY_BLENDER_BIN` to override. It runs the authored Blender scripts and the pinned `@gltf-transform/cli@4.5.1` Meshopt compressor. The first compressor run may download that development tool from npm. Generated studio images and intermediate files are ignored. Ordinary `npm run build` only packages the checked-in, ready-to-load assets.
 
 The character GLB contract is: a skin, named Idle/Run/Jump/Slide animation clips, a Blink morph, ground near y=0, and a forward direction of -Z. The bag contract is three named roots at origin with ground at y=0. Automated tests verify these contracts survive export and compression.

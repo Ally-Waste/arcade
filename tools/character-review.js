@@ -73,7 +73,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 Promise.all([
   character.ready,
   new HDRLoader()
-    .loadAsync("/assets/hdri/syferfontein_6d_clear_puresky_1k.hdr")
+    .loadAsync("/assets/hdri/sky.hdr")
     .then((hdr) => {
       scene.environment = pmrem.fromEquirectangular(hdr).texture;
       hdr.dispose();

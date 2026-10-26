@@ -20,7 +20,7 @@ for (const [script, name] of [
   ["build_bags.py", "trash-bags"],
 ]) {
   run(blender, ["--background", "--python", `tools/${script}`]);
-  const target = `public/assets/models/${name}.glb`,
+  const target = `tools/.cache/${name}-built.glb`,
     compressed = `tools/.cache/${name}-compressed.glb`;
   if (name === "valet") {
     const textured = "tools/.cache/valet-textures.glb";
@@ -45,5 +45,7 @@ for (const [script, name] of [
     compressed,
     ...(name === "valet" ? ["--config", "tools/asset-compression.config.mjs"] : []),
   ]);
-  renameSync(path.join(root, compressed), path.join(root, target));
+  // Full-resolution build. tools/slim-assets.mjs makes the runtime copy.
+  renameSync(path.join(root, compressed), path.join(root, `tools/.cache/${name}-full.glb`));
 }
+run(process.execPath, ["tools/slim-assets.mjs"]);
