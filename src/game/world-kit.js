@@ -349,12 +349,44 @@ export function textSign(
   group.add(mesh);
   return mesh;
 }
+// Plain coloured standard materials share one material per roughness step,
+// with the colour baked into a vertex attribute, so a community strip is a
+// handful of draws instead of one per colour. Textured, emissive, transparent
+// and physical materials keep their own batch.
+const classMaterials = new Map();
+function batchClass(material) {
+  if (
+    !material.isMeshStandardMaterial ||
+    material.isMeshPhysicalMaterial ||
+    material.map ||
+    material.normalMap ||
+    material.roughnessMap ||
+    material.transparent ||
+    material.side !== THREE.FrontSide ||
+    material.emissive?.getHex() !== 0 ||
+    material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile
+  )
+    return null;
+  const roughness = Math.round(material.roughness * 10) / 10;
+  const key = `class/${roughness}/${material.metalness}`;
+  if (!classMaterials.has(key))
+    classMaterials.set(
+      key,
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness,
+        metalness: material.metalness,
+      }),
+    );
+  return { key, material: classMaterials.get(key) };
+}
 export function bake(group) {
   group.updateMatrixWorld(true);
   const batches = new Map();
   group.traverse((mesh) => {
     if (!mesh.isMesh) return;
-    const key = mesh.material.uuid;
+    const shared = batchClass(mesh.material);
+    const key = shared ? shared.key : mesh.material.uuid;
     let geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
     if (geometry.index) {
       const old = geometry;
@@ -364,16 +396,23 @@ export function bake(group) {
     for (const attr of Object.keys(geometry.attributes))
       if (!["position", "normal", "uv"].includes(attr))
         geometry.deleteAttribute(attr);
+    const count = geometry.attributes.position.count;
     if (!geometry.attributes.uv)
       geometry.setAttribute(
         "uv",
-        new THREE.Float32BufferAttribute(
-          new Float32Array(geometry.attributes.position.count * 2),
-          2,
-        ),
+        new THREE.Float32BufferAttribute(new Float32Array(count * 2), 2),
       );
+    if (shared) {
+      const { r, g, b } = mesh.material.color;
+      const colors = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) colors.set([r, g, b], i * 3);
+      geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    }
     if (!batches.has(key))
-      batches.set(key, { material: mesh.material, geometries: [] });
+      batches.set(key, {
+        material: shared ? shared.material : mesh.material,
+        geometries: [],
+      });
     batches.get(key).geometries.push(geometry);
   });
   const result = new THREE.Group();
