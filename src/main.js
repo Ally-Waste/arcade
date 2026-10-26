@@ -157,6 +157,7 @@ function onEvent(event) {
   if (event.type !== "pickup") audio.effect(event.type);
   if (event.type === "pickup") {
     world?.collect(event);
+    pulse($("#score"));
     if (event.magnetic) audio.effect("pull");
     if (event.combo % 8 === 0 && event.combo <= 32)
       toast(`×${Math.min(5, 1 + event.combo / 8)} multiplier`);
@@ -271,13 +272,15 @@ function updateHUD() {
   $("#bags").textContent = model.bags;
   $("#multiplier").hidden = model.multiplier < 2;
   $("#multiplier").textContent = `×${model.multiplier}`;
-  $("#lives").innerHTML = [0, 1, 2]
-    .map(
-      (i) =>
-        `<span class="${i >= model.lives ? "empty" : ""}">${icon("heart", 18)}</span>`,
-    )
-    .join("");
-  $("#lives").classList.toggle("last", model.lives === 1);
+  const hearts = $("#lives");
+  if (!hearts.children.length)
+    hearts.innerHTML = [0, 1, 2]
+      .map(() => `<span>${icon("heart", 18)}</span>`)
+      .join("");
+  [...hearts.children].forEach((heart, i) =>
+    heart.classList.toggle("empty", i >= model.lives),
+  );
+  hearts.classList.toggle("last", model.lives === 1);
   $("#lives").setAttribute("aria-label", `${model.lives} chances remaining`);
   const progress = reviewRun
     ? Math.min(1, model.distance / reviewDistance)
@@ -323,7 +326,8 @@ function beginRun() {
   saved = false;
   accumulator = 0;
   lastZone = world.startTheme;
-  $("#menu-overlay").hidden = true;
+  $("#menu-overlay").classList.add("away");
+  $("#menu-overlay").inert = true;
   $("#hud").hidden = false;
   hideCenter();
   stage.classList.add("playing");
@@ -332,13 +336,13 @@ function beginRun() {
   updateHUD();
   let count = 3;
   $("#countdown").hidden = false;
-  $("#countdown").textContent = count;
+  showCount(count);
   audio.tone(440, 0.08, "sine", 0.07);
   clearInterval(countdownTimer);
   countdownTimer = setInterval(() => {
     count--;
     if (count > 0) {
-      $("#countdown").textContent = count;
+      showCount(count);
       audio.tone(440, 0.08, "sine", 0.07);
     } else {
       clearInterval(countdownTimer);
@@ -350,6 +354,36 @@ function beginRun() {
       if (document.hidden || dialog.open) model.command("pause");
     }
   }, 650);
+}
+function showCount(n) {
+  const el = $("#countdown");
+  el.textContent = n;
+  el.classList.remove("pop");
+  void el.offsetWidth;
+  el.classList.add("pop");
+}
+function pulse(el) {
+  if (!settings.motion) return;
+  el.classList.remove("pop");
+  void el.offsetWidth;
+  el.classList.add("pop");
+}
+// The result score counts up to its value, the arcade way. Instant when
+// motion is off.
+function countUp(el, value) {
+  if (!settings.motion || value < 10) {
+    el.textContent = format(value);
+    return;
+  }
+  const start = performance.now(),
+    duration = 700;
+  const tick = (now) => {
+    const t = Math.min(1, (now - start) / duration),
+      eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = format(Math.round(value * eased));
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 function showPause() {
   $("#center-overlay").hidden = false;
@@ -395,9 +429,10 @@ function finishRun() {
   updateBest();
   $("#center-overlay").hidden = false;
   $("#center-overlay").innerHTML =
-    `<div class="card"><h2>${reviewRun ? "Practice complete" : "Shift complete"}</h2>${!reviewRun && score > previousBest ? '<p class="new-best">New best</p>' : ""}<div class="card-score">${format(score)}</div><div class="card-stats"><span><b>${model.bags}</b>bags</span><span><b>${format(model.distance)}</b>metres</span></div>${services}<button class="play-button" id="again-button">Play again ${icon("arrow", 20)}</button><div class="card-links"><button class="link-button" id="home-button">Menu</button><a class="link-button" href="${COMPANY}" rel="noopener">About Ally Waste <span aria-hidden="true">↗</span></a></div></div>`;
+    `<div class="card"><h2>${reviewRun ? "Practice complete" : "Shift complete"}</h2>${!reviewRun && score > previousBest ? '<p class="new-best">New best</p>' : ""}<div class="card-score" id="card-score">${format(score)}</div><div class="card-stats"><span><b>${model.bags}</b>bags</span><span><b>${format(model.distance)}</b>metres</span></div>${services}<button class="play-button" id="again-button">Play again ${icon("arrow", 20)}</button><div class="card-links"><button class="link-button" id="home-button">Menu</button><a class="link-button" href="${COMPANY}" rel="noopener">About Ally Waste <span aria-hidden="true">↗</span></a></div></div>`;
   $("#again-button").onclick = beginRun;
   $("#home-button").onclick = goHome;
+  countUp($("#card-score"), score);
   $("#again-button").focus({ preventScroll: true });
   announce(
     `Shift complete. ${format(score)} points. ${model.bags} bags collected.`,
@@ -410,7 +445,8 @@ function goHome() {
   model.state = "ready";
   world.reset();
   input.active = false;
-  $("#menu-overlay").hidden = false;
+  $("#menu-overlay").classList.remove("away");
+  $("#menu-overlay").inert = false;
   $("#hud").hidden = true;
   $("#countdown").hidden = true;
   hideCenter();
@@ -476,6 +512,13 @@ stage.addEventListener("pointerup", (event) => {
   );
 });
 stage.addEventListener("pointercancel", () => (swipe = null));
+let cursorTimer;
+stage.addEventListener("pointermove", (event) => {
+  if (event.pointerType !== "mouse") return;
+  stage.classList.remove("quiet");
+  clearTimeout(cursorTimer);
+  cursorTimer = setTimeout(() => stage.classList.add("quiet"), 1800);
+});
 document.addEventListener("keydown", (event) => {
   if (
     event.code === "Enter" &&
@@ -621,7 +664,8 @@ function rehearseShift(kind) {
           done: false,
         });
   }
-  $("#menu-overlay").hidden = true;
+  $("#menu-overlay").classList.add("away");
+  $("#menu-overlay").inert = true;
   $("#hud").hidden = false;
   $("#countdown").hidden = true;
   hideCenter();
