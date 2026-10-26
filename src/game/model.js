@@ -36,6 +36,8 @@ export class RunnerModel {
     this.invincible = 0;
     this.magnet = 0;
     this.jumpBuffer = 0;
+    this.laneChangedAt = -1;
+    this.previousLane = 1;
     this.items = [];
     this.spawning = true;
     this.servicesEnabled = true;
@@ -75,8 +77,14 @@ export class RunnerModel {
       return;
     }
     if (this.state !== "running") return;
-    if (action === "left") this.lane = Math.max(0, this.lane - 1);
-    if (action === "right") this.lane = Math.min(2, this.lane + 1);
+    if (action === "left" || action === "right") {
+      const next = Math.max(0, Math.min(2, this.lane + (action === "left" ? -1 : 1)));
+      if (next !== this.lane) {
+        this.previousLane = this.lane;
+        this.lane = next;
+        this.laneChangedAt = this.time;
+      }
+    }
     if (action === "jump") {
       this.jumpBuffer = 0.16;
     }
@@ -90,19 +98,20 @@ export class RunnerModel {
     this.time += dt;
     this.speed = speedAt(this.distance);
     this.distance += this.speed * dt;
-    this.x += (LANES[this.lane] - this.x) * (1 - Math.exp(-18 * dt));
+    this.x += (LANES[this.lane] - this.x) * (1 - Math.exp(-22 * dt));
     this.slide = Math.max(0, this.slide - dt);
     this.invincible = Math.max(0, this.invincible - dt);
     this.magnet = Math.max(0, this.magnet - dt);
     if (this.jumpBuffer > 0 && this.y === 0) {
-      this.vy = 10.4;
+      this.vy = 9.3;
       this.slide = 0;
       this.jumpBuffer = 0;
       this.onEvent({ type: "jump" });
     }
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     if (this.y > 0 || this.vy > 0) {
-      this.vy -= 26 * dt;
+      // Rises at 30, falls at 42: a 1.44 m apex and 0.57 s in the air.
+      this.vy -= (this.vy > 0 ? 30 : 42) * dt;
       this.y = Math.max(0, this.y + this.vy * dt);
       if (this.y === 0) this.vy = 0;
     }
@@ -196,8 +205,27 @@ export class RunnerModel {
         } else if (cleared) {
           this.score += 10;
           this.onEvent({ type: "dodge" });
+          // A tight clearance is worth telling the player about.
+          const close =
+            item.type === "box"
+              ? this.y < 1.2
+              : item.type === "bar"
+                ? this.slide < 0.25
+                : false;
+          if (close && this.invincible <= 0) this.nearMiss(item.lane);
         }
         item.done = true;
+      } else if (
+        !pickup &&
+        !inLane &&
+        before < PLAYER_Z &&
+        item.z >= PLAYER_Z &&
+        item.lane === this.previousLane &&
+        this.time - this.laneChangedAt < 0.3 &&
+        this.invincible <= 0
+      ) {
+        // The obstacle passed through the lane the player just left.
+        this.nearMiss(item.lane);
       }
     }
     this.items = this.items.filter((item) => item.z < 15);
@@ -210,6 +238,10 @@ export class RunnerModel {
       }
     }
     if (this.state === "over") this.onEvent({ type: "over" });
+  }
+  nearMiss(lane) {
+    this.score += 25;
+    this.onEvent({ type: "near", lane, points: 25 });
   }
   get totalScore() {
     return Math.floor(this.distance) + this.score;

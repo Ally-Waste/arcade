@@ -72,6 +72,7 @@ export class GameAudio {
       this.tone(350, 0.15, "triangle", 0.035, 0, 100);
     }
     if (type === "hit") this.tone(120, 0.3, "sawtooth", 0.045, 0, 40);
+    if (type === "near") this.tone(660, 0.09, "square", 0.04, 0, 990);
     if (type === "magnet")
       [523, 659, 784, 1047].forEach((f, i) =>
         this.tone(f, 0.2, "sine", 0.07, i * 0.07),
