@@ -2,6 +2,8 @@
 
 ## What changed in the second pass
 
+The game's player is now the scripted squirrel valet (`tools/build_squirrel.py`, `docs/design/changes/squirrel-feasibility.md`). This document describes the human valet, which still loads in the character study with `?model=valet`.
+
 The original rigid-piece character was replaced by an authored Blender model with continuous jacket/trouser surfaces, a 17-bone skeleton, blended weights, separate idle/run/jump/slide clips, and blink morphs. Tailored forms, curved cap bill, modeled fingers, seams, hardware, and a fine twill normal map supply detail. The original source is `tools/valet.blend`; the reproducible modeling/rigging script is `tools/build_valet.py`.
 
 Trash bags now come from three authored meshes: uneven filled volumes, grounded bases, gathered tension folds, a tied neck, loose film tails, drawcords, and microfold normals. `tools/build_bags.py` rebuilds them. All of these assets are original to this project.

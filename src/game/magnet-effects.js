@@ -74,9 +74,11 @@ export class CollectionEffects {
     );
     this.orbital.frustumCulled = false;
     this.root.add(this.orbital);
+    // The light stays in the scene at zero intensity. A light that appears
+    // mid-run changes the renderer's light count and recompiles every
+    // standard material at once, which froze the game on the first magnet.
     this.light = new THREE.PointLight("#b7ef74", 0, 5, 2);
-    this.light.position.set(0.4, 0.8, 0.6);
-    this.root.add(this.light);
+    scene.add(this.light);
     this.sparkMaterial = new THREE.MeshBasicMaterial({
       color: new THREE.Color(2, 2.4, 1),
       transparent: true,
@@ -163,6 +165,7 @@ export class CollectionEffects {
         model.magnet > 0 && model.magnet < 2 ? 0.7 + 0.3 * Math.sin(t * 15) : 1;
     this.root.visible = s > 0.005;
     this.root.position.set(model.x, model.y, 2);
+    this.light.position.set(model.x + 0.4, model.y + 0.8, 2.6);
     for (let i = 0; i < 3; i++) {
       const phase = (t * 0.7 + i / 3) % 1;
       this.rings[i].scale.setScalar(0.6 + phase * 2.2);
@@ -234,6 +237,17 @@ export class CollectionEffects {
     });
     this.sparks.instanceMatrix.needsUpdate = true;
   }
+  // Shows every effect object for one compile pass so no shader is built
+  // during play.
+  async warm(renderer, scene, camera) {
+    this.root.visible = true;
+    this.sparks.count = 1;
+    this.trailGeometry.setDrawRange(0, 2);
+    await renderer.compileAsync(scene, camera);
+    this.root.visible = false;
+    this.sparks.count = 0;
+    this.trailGeometry.setDrawRange(0, 0);
+  }
   reset() {
     for (const f of this.flights) this.finish(f, false);
     this.flights = [];
@@ -252,5 +266,6 @@ export class CollectionEffects {
       });
       this.scene.remove(root);
     }
+    this.scene.remove(this.light);
   }
 }

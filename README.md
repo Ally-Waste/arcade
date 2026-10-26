@@ -1,6 +1,6 @@
 # Ally Arcade — Breezeway Rush
 
-A complete browser game and the first entry in an Ally Waste marketing arcade. An adapted Blender Studio Snow v4 character and original animated-film-inspired environments, the Ally Waste brand palette, Geist and Geist Pixel, keyboard on desktop and swipe on phones.
+A complete browser game and the first entry in an Ally Waste marketing arcade. A squirrel valet in an Ally safety vest, original animated-film-inspired environments, the Ally Waste brand palette, Geist and Geist Pixel, keyboard on desktop and swipe on phones.
 
 ## Run locally
 
@@ -81,14 +81,16 @@ Personal records currently live only in `localStorage`, capped at ten. Audio, gr
 
 See [RESEARCH.md](RESEARCH.md) for primary-source research and design decisions. See [QA.md](QA.md) for verification results and limits. See [ART_PIPELINE.md](ART_PIPELINE.md) for the Blender assets, compressed glTF pipeline, animation review controls, and next quality gates. The field guide now includes a magnet practice shift whose scores are not saved.
 
-The valet is adapted from Blender Studio’s Snow v4 under CC BY 4.0, with a yellow reflective safety vest, Ally back logo, gloves, relaxed-fit work trousers, dark closed shoes, and a black baseball cap with a green accent over short hair. The original character sculpt, core topology, and face textures are credited to Blender Foundation. Wardrobe adaptation, game animation, architecture, props, UI icons, and effects were authored for this game. See `public/SNOW-LICENSE.txt`. Ally’s logo was copied from the provided website checkout. Geist fonts use SIL OFL 1.1. The HDRI and material maps are CC0 Poly Haven assets already used in that checkout. License notices are included in `public/`.
+The player is a squirrel valet built from a script with no third-party mesh: `tools/build_squirrel.py`, rebuilt by `node tools/build-squirrel.mjs` (see `docs/design/changes/squirrel-feasibility.md`). The earlier human valet, adapted from Blender Studio’s Snow v4 under CC BY 4.0, stays at `public/assets/models/valet.glb` and loads in the character study with `?model=valet`. The game no longer fetches it. See `public/SNOW-LICENSE.txt`. Architecture, props, UI icons, and effects were authored for this game. Ally’s logo was copied from the provided website checkout. Geist fonts use SIL OFL 1.1. The HDRI and material maps are CC0 Poly Haven assets already used in that checkout. License notices are included in `public/`.
 
 ### Character pace and title preview
 
-The title scene is stationary. Snow’s smile is baked from the original facial controls; blinking remains animated. Jog and Run share a cycle duration and footfall phase, blending continuously as route speed rises from 13 to 18. Faster running uses a longer stride, more arm drive and a forward lean. Jump and slide retain their own transitions. `tools/character-review.html` provides a face close-up, both gait presets and a speed slider for review. `tools/audit-character.mjs` checks the compressed skin and actual runtime mixer.
+The title scene is stationary; blinking is animated. Jog and Run share a cycle duration and footfall phase, blending continuously as route speed rises from 13 to 18. Faster running uses a longer stride, more arm drive and a forward lean. Jump and slide retain their own transitions. `tools/character-review.html` provides a face close-up, both gait presets and a speed slider for review; `?model=valet` loads the human valet. The values the world reads per character (title scale, foot shadow height) live in `CHARACTERS` in `src/game/character.js`. `tools/audit-character.mjs` checks the compressed skin and actual runtime mixer.
 
 `tools/asset-compression.config.mjs` is loaded by the pinned glTF Transform CLI to preserve unquantized repeating UVs while compressing the character. `ALLY_SKIP_REVIEW_RENDERS=1` skips only the optional Blender still renders when rebuilding.
 
-### Faster difficulty curve
+### Difficulty curve and feel
 
-Route speed rises from 11 to the unchanged 23-unit cap over 720 m (about 44 seconds of play). The first three phrases teach steering, jumping and sliding in three beats each. Mixed patterns begin around 26 seconds; two-lane obstacle rows arrive after 200 m. Mature phrases allow at least 1.08 seconds between encounters and 2.1 seconds of recovery, with pickup spacing preserved.
+Route speed rises from 12 to 25 m/s over 520 m (about 30 seconds). The first three phrases teach steering, jumping and sliding in three beats each; mixed patterns begin around 22 seconds. After the lessons, action beats become forced rows with the obstacle in every lane: every other one at first, two of three past 700 m. Mature phrases allow 1.08 s between beats at 300 m tightening to 0.88 s by 1,100 m, and 2.1 s of recovery tightening to 1.5 s, with a 42 m floor so pickups never crowd the next trail.
+
+The jump launches at 9.3 m/s with gravity 30 rising and 42 falling: a 1.44 m apex and 0.57 s in the air. A tight clearance (leaving the obstacle's lane under 0.3 s before it passes, clearing a box below 1.2 m, or a bar with under 0.25 s of slide left) is a close call worth 25 points. A hit freezes the sim for 70 ms with a camera punch. The slide is a baseball slide: both legs forward along the floor, torso leaning back. `docs/design/changes/feel.md` records the numbers.

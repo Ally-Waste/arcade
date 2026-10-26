@@ -426,15 +426,23 @@ def makeclip(name,frames):
    elif name=='Jump':
     rot('thigh_'+side,.65 if side=='L' else -.1);rot('shin_'+side,-.85 if side=='L' else -1.0);rot('upper_arm_'+side,.55,sign*1.30);rot('forearm_'+side,0,0,sign*.95)
    elif name=='Slide':
-    rot('thigh_'+side,1.4,0,sign*.03);rot('shin_'+side,-.12);rot('upper_arm_'+side,-.30,sign*1.2);rot('forearm_'+side,0,0,sign*.4)
-  if name=='Slide':offset('hips',-.90);rot('spine',.90);rot('head',-.5)
+    # Baseball slide, feet first: the left leg leads straight along the floor,
+    # the right trails with the knee raised, the torso leans back and the arms
+    # trail for balance. The clip starts in the slide (the crossfade from Run
+    # is the drop) and settles over its first fifth.
+    k=.96+.04*min(1,t/.2)
+    rot('thigh_'+side,(1.78 if side=='L' else 1.64)*k,0,sign*.06*k);rot('shin_'+side,(0 if side=='L' else -.36)*k);rot('foot_'+side,-.3*k)
+    rot('upper_arm_'+side,-.6*k,sign*(1.36-.2*k),-.12*sign*k);rot('forearm_'+side,0,0,sign*(.18+.5*k));rot('hand_'+side,.1*k)
+  if name=='Slide':
+    k=.96+.04*min(1,t/.2)
+    offset('hips',-.86*k);rot('hips',-.24*k,0,.1*k);rot('spine',-.72*k,0,.08*k);rot('head',.3*k)
   # Measure deformed soles to place the source-proportioned stride on the floor.
   bpy.context.view_layer.update()
   dg=bpy.context.evaluated_depsgraph_get();feet=[o for o in exports if 'shoes' in o.name or (name=='Slide' and o.name=='Snow_pants')]
   lowest=min(min((o.evaluated_get(dg).matrix_world@v.co).z for v in o.evaluated_get(dg).data.vertices) for o in feet)
   if name in ['Idle','Jog','Run']:
    flight=(.05 if fast else .025)*max(0,sin(phase*2)) if moving else 0;offset('hips',.012+flight-lowest)
-  elif name=='Slide' and lowest<.015:offset('hips',-.90+.015-lowest)
+  elif name=='Slide' and lowest<.015:offset('hips',-.86*(.96+.04*min(1,t/.2))+.015-lowest)
   for p in rig.pose.bones:
    p.keyframe_insert(data_path='rotation_quaternion',frame=f);p.keyframe_insert(data_path='location',frame=f)
  a.use_fake_user=True;clips.append(a)

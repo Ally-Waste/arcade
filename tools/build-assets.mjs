@@ -20,7 +20,10 @@ for (const [script, name] of [
   ["build_bags.py", "trash-bags"],
 ]) {
   run(blender, ["--background", "--python", `tools/${script}`]);
-  const target = `tools/.cache/${name}-built.glb`,
+  // The Blender scripts export straight to the runtime path; the compressed
+  // full-resolution copy moves to the cache and slim-assets writes the
+  // runtime file back.
+  const target = `public/assets/models/${name}.glb`,
     compressed = `tools/.cache/${name}-compressed.glb`;
   if (name === "valet") {
     const textured = "tools/.cache/valet-textures.glb";

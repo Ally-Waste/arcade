@@ -10,7 +10,7 @@ import { PLAYER_Z } from "./model.js";
 const PICKUPS = new Set(["bag", "magnet"]);
 // A jump launched this far ahead of a box crosses it near the apex. A slide
 // launched this far ahead of a bar is still held when the bar passes.
-const JUMP_LEAD = 0.34;
+const JUMP_LEAD = 0.28;
 const SLIDE_LEAD = 0.5;
 // Lane changes converge in about 0.2 s; later than this they land late.
 const STEER_LEAD = 0.22;

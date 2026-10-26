@@ -135,6 +135,7 @@ let world,
   lastZone = 0,
   accumulator = 0,
   uiElapsed = 0,
+  hitstop = 0,
   saved = false;
 let previousFocus = null;
 function announce(message) {
@@ -177,9 +178,14 @@ function onEvent(event) {
   }
   if (event.type === "hit") {
     world?.burst(event.lane, true);
+    hitstop = settings.motion ? 0.07 : 0;
     stage.classList.add("hit");
     setTimeout(() => stage.classList.remove("hit"), 220);
     announce(`${model.lives} chances remaining`);
+  }
+  if (event.type === "near") {
+    toast(`Close call +${event.points}`);
+    pulse($("#score"));
   }
   if (event.type === "paused") showPause();
   if (event.type === "running") {
@@ -555,7 +561,7 @@ function openDialog(type) {
       `<h2 id="dialog-title">How to play</h2><p class="dialog-intro">Collect bags. Avoid obstacles. Three collisions end your shift.</p><div class="guide-grid"><div><h3>Move</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Change lanes to avoid furniture.</p></div><div><h3>Jump</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Clear cardboard boxes.</p></div><div><h3>Slide</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Pass under striped barriers.</p></div></div><details class="scoring-guide"><summary>Scoring and bonuses</summary><p>Bags earn 25 points. Every 8 consecutive bags increases your multiplier, up to 5×. A collision resets your streak.</p><p><b>Clean Sweep · +250</b><br>Collect every green-ringed bag in a stretch.</p><p><b>Safe Service · +500</b><br>Complete a community without collisions. Missed goals reset at the next stretch or community.</p><p><b>Magnet</b><br>Collect bags from every lane for 9 seconds.</p></details><p class="dialog-note">Pause with <kbd>Esc</kbd>. On a phone, swipe.</p><div class="guide-actions"><button class="play-button" id="guide-done">Done</button><button class="link-button" id="guide-practice">Try the magnet</button></div>`;
   if (type === "credits")
     $("#dialog-content").innerHTML =
-      `<h2 id="dialog-title">Game credits</h2><div class="credits-content"><h3>Our valet</h3><p>Based on <a href="https://studio.blender.org/characters/snow/v4/" target="_blank" rel="noopener">Snow v4</a>. Snow Rig (CC) Blender Foundation | <a href="https://studio.blender.org" target="_blank" rel="noopener">studio.blender.org</a>.</p><p>Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>. Adapted for Ally Waste with safety workwear, branding, game animation, materials, and web optimization. Blender Foundation does not endorse this game.</p><h3>World &amp; sound</h3><p>Original community scenery, trash bags, gameplay effects, and synthesized arcade audio. Selected environment textures and daylight lighting from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p><h3>Type &amp; technology</h3><p>Geist and Geist Pixel by Vercel. Built with Three.js and Meshoptimizer. <a href="/SNOW-LICENSE.txt" target="_blank" rel="noopener">Character attribution and license</a>.</p></div>`;
+      `<h2 id="dialog-title">Game credits</h2><div class="credits-content"><h3>Our valets</h3><p>The squirrel valet is an original character, modelled, rigged and animated for this game.</p><p>The human valet is based on <a href="https://studio.blender.org/characters/snow/v4/" target="_blank" rel="noopener">Snow v4</a>. Snow Rig (CC) Blender Foundation | <a href="https://studio.blender.org" target="_blank" rel="noopener">studio.blender.org</a>.</p><p>Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>. Adapted for Ally Waste with safety workwear, branding, game animation, materials, and web optimization. Blender Foundation does not endorse this game.</p><h3>World &amp; sound</h3><p>Original community scenery, trash bags, gameplay effects, and synthesized arcade audio. Selected environment textures and daylight lighting from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p><h3>Type &amp; technology</h3><p>Geist and Geist Pixel by Vercel. Built with Three.js and Meshoptimizer. <a href="/SNOW-LICENSE.txt" target="_blank" rel="noopener">Character attribution and license</a>.</p></div>`;
   if (type === "records")
     $("#dialog-content").innerHTML =
       `<h2 id="dialog-title">Your best shifts</h2>${records.length ? `<div class="records-list">${records.map((r, i) => `<div><span class="rank">${String(i + 1).padStart(2, "0")}</span><span><b>${format(r.score)} pts</b><small>${format(r.bags)} bags · ${format(r.distance)} m</small></span><time>${new Date(r.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</time>${i === 0 ? icon("trophy", 20) : ""}</div>`).join("")}</div>` : `<div class="empty-records">${icon("trophy", 44)}<p>Finish a run to save your first score.</p></div>`}<p class="dialog-note">Personal records live in this browser on this device.</p>`;
@@ -699,7 +705,9 @@ function frame(now) {
   review.step = 0;
   last = now;
   if (!document.hidden) {
-    accumulator += dt;
+    // A hit freezes the sim for a few frames while the world still draws.
+    if (hitstop > 0) hitstop -= elapsed;
+    else accumulator += dt;
     while (accumulator >= STEP) {
       if (autopilot) {
         const action = autopilotAction(model);
