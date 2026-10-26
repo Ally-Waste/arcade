@@ -6,15 +6,15 @@ import { widen } from "./world-kit.js";
 
 // Authored, weighted surfaces replace the former collection of rigid primitives.
 // The root contract is shared by keyboard, pose tracking, and preview scenes.
-// The export carries 36 skinned primitives over 16 materials, plus teeth,
-// gums and a tongue behind a baked smile. One skinned mesh per material and
-// no mouth interior takes the valet from 36 draws to 15.
-const HIDDEN = /^Snow_(teeth|gums|tongue)/;
-function mergeByMaterial(scene) {
+// The squirrel exports one primitive per material, so nothing merges. The
+// human valet (the review page's ?model=valet) carries 36 skinned primitives
+// over 16 materials, plus teeth, gums and a tongue behind a baked smile. One
+// skinned mesh per material and no mouth interior takes it from 36 draws to 15.
+function mergeByMaterial(scene, hidden) {
   const groups = new Map();
   scene.traverse((node) => {
     if (!node.isSkinnedMesh) return;
-    if (HIDDEN.test(node.name)) groups.set(node, null);
+    if (hidden?.test(node.name)) groups.set(node, null);
     else if (!node.morphTargetInfluences?.length) {
       const key = node.material.uuid;
       if (!groups.has(key)) groups.set(key, []);
@@ -40,7 +40,7 @@ function mergeByMaterial(scene) {
         .multiply(mesh.bindMatrix);
       const geometry = widen(mesh.geometry.clone()).applyMatrix4(rest);
       for (const attr of Object.keys(geometry.attributes))
-        if (!["position", "normal", "uv", "skinIndex", "skinWeight"].includes(attr))
+        if (!["position", "normal", "uv", "color", "skinIndex", "skinWeight"].includes(attr))
           geometry.deleteAttribute(attr);
       if (!geometry.attributes.uv)
         geometry.setAttribute(
@@ -57,7 +57,29 @@ function mergeByMaterial(scene) {
     geometries.forEach((g) => g.dispose());
   }
 }
-export function createCharacter(url = "/assets/models/valet.glb") {
+// What the world needs to know about each player model, keyed by name for a
+// character setting. The title screen scales the character up and steps it
+// toward the camera; a foot's contact shadow fades as it lifts above footRestY.
+export const CHARACTERS = {
+  squirrel: {
+    url: "/assets/models/squirrel.glb",
+    titleScale: 1.32,
+    titleForward: 0.6,
+    footRestY: 0.22,
+  },
+  valet: {
+    url: "/assets/models/valet.glb",
+    titleScale: 1.32,
+    titleForward: 0.6,
+    footRestY: 0.22,
+    hidden: /^Snow_(teeth|gums|tongue)/,
+  },
+};
+export function createCharacter(url = CHARACTERS.squirrel.url) {
+  const profile = Object.values(CHARACTERS).find((c) => c.url === url) ?? {
+    ...CHARACTERS.squirrel,
+    url,
+  };
   const root = new THREE.Group();
   root.name = "Ally valet";
   const actor = new THREE.Group();
@@ -84,7 +106,7 @@ export function createCharacter(url = "/assets/models/valet.glb") {
     .loadAsync(url)
     .then((gltf) => {
       actor.add(gltf.scene);
-      mergeByMaterial(gltf.scene);
+      mergeByMaterial(gltf.scene, profile.hidden);
       gltf.scene.traverse((node) => {
         if (node.isBone) bones[node.name] = node;
         if (!node.isMesh) return;
@@ -188,6 +210,7 @@ export function createCharacter(url = "/assets/models/valet.glb") {
     );
   }
   return {
+    profile,
     root,
     ready,
     update,

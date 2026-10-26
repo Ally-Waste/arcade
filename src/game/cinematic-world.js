@@ -870,17 +870,18 @@ export class GameWorld {
     this.motes.visible = !interior && !this.lowMotion;
     this.motes.position.z = (t * 0.6) % 14;
     this.motes.position.y = Math.sin(t * 0.2) * 0.2;
-    this.player.root.scale.setScalar(1 + this.preview * 0.32);
+    const { titleScale, titleForward, footRestY } = this.player.profile;
+    this.player.root.scale.setScalar(1 + this.preview * (titleScale - 1));
     this.player.root.position.set(
       model.x,
       model.y,
-      PLAYER_Z + this.preview * 0.6,
+      PLAYER_Z + this.preview * titleForward,
     );
     this.player.update(dt, model, {
       preview: this.preview,
       lowMotion: this.lowMotion,
     });
-    this.shadow.position.set(model.x, 0.082, PLAYER_Z + this.preview * 0.6);
+    this.shadow.position.set(model.x, 0.082, PLAYER_Z + this.preview * titleForward);
     this.shadow.scale.setScalar(
       (1 + this.preview * 0.45) * (1 - model.y * 0.15),
     );
@@ -889,7 +890,7 @@ export class GameWorld {
     this.footShadows.forEach((shadow, i) => {
       const p = this.footPositions[i];
       shadow.position.set(p.x, 0.078, p.z);
-      shadow.material.opacity = Math.max(0, 0.95 - (p.y - 0.22) * 3.5);
+      shadow.material.opacity = Math.max(0, 0.95 - (p.y - footRestY) * 3.5);
       shadow.scale.setScalar(1 + this.preview * 0.25);
     });
     const active = new Set(
