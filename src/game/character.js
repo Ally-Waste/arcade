@@ -1,9 +1,62 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { widen } from "./world-kit.js";
 
 // Authored, weighted surfaces replace the former collection of rigid primitives.
 // The root contract is shared by keyboard, pose tracking, and preview scenes.
+// The export carries 36 skinned primitives over 16 materials, plus teeth,
+// gums and a tongue behind a baked smile. One skinned mesh per material and
+// no mouth interior takes the valet from 36 draws to 15.
+const HIDDEN = /^Snow_(teeth|gums|tongue)/;
+function mergeByMaterial(scene) {
+  const groups = new Map();
+  scene.traverse((node) => {
+    if (!node.isSkinnedMesh) return;
+    if (HIDDEN.test(node.name)) groups.set(node, null);
+    else if (!node.morphTargetInfluences?.length) {
+      const key = node.material.uuid;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(node);
+    }
+  });
+  for (const [key, meshes] of groups) {
+    if (!meshes) {
+      key.removeFromParent();
+      continue;
+    }
+    if (meshes.length < 2) continue;
+    const first = meshes[0];
+    const reference = first.skeleton.boneInverses[0].clone().invert();
+    const geometries = meshes.map((mesh) => {
+      // Every export node carried its own bind matrix and its own inverse
+      // bind matrices. Both reduce to one rest transform per part, which
+      // bakes into the vertices so an identity bind on the first skeleton
+      // serves the merged mesh.
+      const rest = reference
+        .clone()
+        .multiply(mesh.skeleton.boneInverses[0])
+        .multiply(mesh.bindMatrix);
+      const geometry = widen(mesh.geometry.clone()).applyMatrix4(rest);
+      for (const attr of Object.keys(geometry.attributes))
+        if (!["position", "normal", "uv", "skinIndex", "skinWeight"].includes(attr))
+          geometry.deleteAttribute(attr);
+      if (!geometry.attributes.uv)
+        geometry.setAttribute(
+          "uv",
+          new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count * 2), 2),
+        );
+      return geometry;
+    });
+    const merged = new THREE.SkinnedMesh(mergeGeometries(geometries), first.material);
+    merged.name = `${first.name} (merged)`;
+    merged.bind(first.skeleton, new THREE.Matrix4());
+    first.parent.add(merged);
+    for (const mesh of meshes) mesh.removeFromParent();
+    geometries.forEach((g) => g.dispose());
+  }
+}
 export function createCharacter() {
   const root = new THREE.Group();
   root.name = "Ally valet";
@@ -31,6 +84,7 @@ export function createCharacter() {
     .loadAsync("/assets/models/valet.glb")
     .then((gltf) => {
       actor.add(gltf.scene);
+      mergeByMaterial(gltf.scene);
       gltf.scene.traverse((node) => {
         if (node.isBone) bones[node.name] = node;
         if (!node.isMesh) return;

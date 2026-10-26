@@ -7,6 +7,7 @@ import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CollectionEffects } from "./magnet-effects.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -27,6 +28,7 @@ import {
   glow,
   physical,
   bake,
+  widen,
   animatedMaterials,
   materialsReady,
 } from "./world-kit.js";
@@ -197,6 +199,37 @@ function makeItem(type) {
   return g;
 }
 
+// A bag arrives as a drawcord plus two film primitives. One mesh with the
+// colours in a vertex attribute makes every bag on screen a single draw.
+function mergeBag(group) {
+  group.updateMatrixWorld(true);
+  const parts = [];
+  let film = null;
+  group.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    const geometry = widen(mesh.geometry.clone()).applyMatrix4(mesh.matrixWorld);
+    const count = geometry.attributes.position.count;
+    const { r, g, b } = mesh.material.color;
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) colors.set([r, g, b], i * 3);
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    for (const attr of Object.keys(geometry.attributes))
+      if (!["position", "normal", "uv", "color"].includes(attr))
+        geometry.deleteAttribute(attr);
+    parts.push(geometry);
+    if (!film || mesh.material.normalMap) film = mesh.material;
+  });
+  const material = film.clone();
+  material.color.set("#ffffff");
+  material.vertexColors = true;
+  const merged = new THREE.Mesh(mergeGeometries(parts), material);
+  merged.castShadow = merged.receiveShadow = true;
+  parts.forEach((g) => g.dispose());
+  const result = new THREE.Group();
+  result.name = group.name;
+  result.add(merged);
+  return result;
+}
 export class GameWorld {
   constructor(container, { lowMotion = false, quality = "high" } = {}) {
     this.container = container;
@@ -303,8 +336,8 @@ export class GameWorld {
         1.7,
         3.5,
       ).rotation.z = ((i % 3) - 1) * 0.05;
-    this.scene.add(clouds);
     const backdrop = new THREE.Group();
+    backdrop.add(clouds);
     for (let i = 0; i < 16; i++) {
       const hill = new THREE.Mesh(
         new THREE.SphereGeometry(1, 16, 10),
@@ -323,7 +356,9 @@ export class GameWorld {
     terrain.position.set(0, -0.62, -65);
     terrain.receiveShadow = true;
     backdrop.add(terrain);
-    this.scene.add(backdrop);
+    // Clouds, hills and the substrate share one flat material class, so they
+    // bake into a single draw instead of thirty.
+    this.scene.add(bake(backdrop));
     this.templates = [];
     this.sectionBatches = [];
     this.vistaBatches = [];
@@ -461,10 +496,7 @@ export class GameWorld {
         for (const name of ["Bag_Tall", "Bag_Full", "Bag_Leaning"]) {
           const group = gltf.scene.getObjectByName(name);
           if (!group) throw new Error(`Missing bag asset ${name}`);
-          group.traverse((mesh) => {
-            if (mesh.isMesh) mesh.castShadow = mesh.receiveShadow = true;
-          });
-          this.bagVariants.push(group);
+          this.bagVariants.push(mergeBag(group));
         }
         this.prototypes.set("bag", this.bagVariants[0]);
         // Replace loading placeholders in the attract scene with the actual assets.
