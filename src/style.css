@@ -187,6 +187,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  width: 100%;
   height: 72px;
   padding: 0 var(--gutter);
   max-width: calc(var(--content) + 2 * var(--gutter));
