@@ -638,6 +638,7 @@ document.documentElement.classList.toggle("reduced-motion", !settings.motion);
 const params = new URLSearchParams(location.search);
 const debug = params.has("debug");
 const autopilot = params.has("autopilot") || params.has("measure");
+if (debug) window.__world = world;
 let meter = null,
   sampleTime = 0,
   sampleFrames = 0;
