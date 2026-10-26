@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { createCharacter } from "../src/game/character.js";
 
 const source = readFileSync(
   process.argv[2] ??
@@ -91,11 +92,12 @@ for (const clip of gltf.animations) {
 }
 // In-place forward locomotion faces -Z: the grounded foot must travel +Z
 // (backward beneath the body). An inverted recovery phase looks like backpedaling.
-const run = gltf.animations.find((clip) => clip.name === "Run");
+for (const name of ["Jog", "Run"]) {
+const run = gltf.animations.find((clip) => clip.name === name);
 if (run) {
   mixer.stopAllAction();
   mixer.clipAction(run).reset().play();
-  report.runGait = {};
+  const gait = report[name + "Gait"] = {};
   for (const side of ["L", "R"]) {
     const foot = gltf.scene.getObjectByName(`foot_${side}`);
     const samples = [];
@@ -113,13 +115,98 @@ if (run) {
       backwardTravel += Math.max(0, dz);
       forwardTravel += Math.max(0, -dz);
     }
-    report.runGait[side] = {
+    gait[side] = {
       backwardGroundTravel: +backwardTravel.toFixed(3),
       forwardGroundTravel: +forwardTravel.toFixed(3),
     };
     if (backwardTravel < 0.2 || backwardTravel < forwardTravel * 2)
       failed = true;
   }
+}
+}
+// Both gaits are sampled at the same phase in the game. Check the blended
+// skin too: safe endpoints alone do not guarantee safe intermediate poses.
+const jogClip = gltf.animations.find((clip) => clip.name === "Jog");
+const runClip = gltf.animations.find((clip) => clip.name === "Run");
+report.gaitBlends = [];
+if (jogClip && runClip) {
+  if (Math.abs(jogClip.duration - runClip.duration) > 1e-5)
+    throw new Error("Jog and run no longer share a cycle duration");
+  for (const blend of [0.25, 0.5, 0.75]) {
+    mixer.stopAllAction();
+    mixer.clipAction(jogClip).reset().setEffectiveWeight(1-blend).play();
+    mixer.clipAction(runClip).reset().setEffectiveWeight(blend).play();
+    let minY = Infinity, maxContact = -Infinity;
+    for (let sample = 0; sample < 32; sample++) {
+      mixer.setTime(runClip.duration * sample / 32);
+      gltf.scene.updateMatrixWorld(true);
+      let floor = Infinity;
+      for (const mesh of meshes) {
+        mesh.skeleton?.update();
+        for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+          mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+          if (![v.x,v.y,v.z].every(Number.isFinite))
+            throw new Error("Non-finite blended gait vertex");
+          floor = Math.min(floor, v.y);
+        }
+      }
+      minY = Math.min(minY, floor);
+      maxContact = Math.max(maxContact, floor);
+    }
+    report.gaitBlends.push({blend, minY:+minY.toFixed(3),maxContact:+maxContact.toFixed(3)});
+    if (minY < -0.04 || maxContact > 0.10) failed = true;
+  }
+}
+// Exercise the actual runtime mixer too; clip-only checks cannot catch
+// action-weight, interruption, or synchronization mistakes.
+mixer.stopAllAction();
+const loadAsync = GLTFLoader.prototype.loadAsync;
+GLTFLoader.prototype.loadAsync = async () => gltf;
+const character = createCharacter();
+try { await character.ready; } finally { GLTFLoader.prototype.loadAsync = loadAsync; }
+const model = {state:"ready",speed:11,lane:1,x:0,y:0,vy:0,slide:0,magnet:0,invincible:0};
+for(let i=0;i<60;i++) character.update(1/60,model);
+report.runtimeGaits = [];
+for(const speed of [11,15.5,23]) {
+  model.state="running";model.speed=speed;
+  for(let i=0;i<60;i++) character.update(1/60,model);
+  let minY=Infinity,maxContact=-Infinity;
+  for(let sample=0;sample<60;sample++) {
+    character.update(1/60,model);
+    character.root.updateMatrixWorld(true);
+    let floor=Infinity;
+    for(const mesh of meshes) {
+      mesh.skeleton?.update();
+      for(let i=0;i<mesh.geometry.attributes.position.count;i++) {
+        mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld);
+        floor=Math.min(floor,v.y);
+      }
+    }
+    minY=Math.min(minY,floor);maxContact=Math.max(maxContact,floor);
+  }
+  report.runtimeGaits.push({speed,minY:+minY.toFixed(3),maxContact:+maxContact.toFixed(3)});
+  if(minY<-.04||maxContact>.10) failed=true;
+}
+// Re-enter locomotion after both interruptible actions; companion Jog must
+// fade out rather than contaminating Slide, and resume at a shared phase.
+report.runtimeInterruptions = [];
+for (const pose of ["Jump", "Slide"]) {
+  model.y = pose === "Jump" ? 0.45 : 0;
+  model.slide = pose === "Slide" ? 1 : 0;
+  for(let i=0;i<45;i++) character.update(1/60,model);
+  character.root.updateMatrixWorld(true);
+  let height=-Infinity;
+  for(const mesh of meshes) {
+    mesh.skeleton?.update();
+    for(let i=0;i<mesh.geometry.attributes.position.count;i++) {
+      mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld);
+      height=Math.max(height,v.y);
+    }
+  }
+  if(pose==="Slide" && height>1.585) failed=true;
+  report.runtimeInterruptions.push({pose,maxY:+height.toFixed(3)});
+  model.y=0;model.slide=0;
+  for(let i=0;i<60;i++) character.update(1/60,model);
 }
 console.log(JSON.stringify(report, null, 2));
 if (failed) {

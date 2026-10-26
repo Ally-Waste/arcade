@@ -40,9 +40,10 @@ for (const [script, name] of [
   run(process.platform === "win32" ? "npx.cmd" : "npx", [
     "--yes",
     "@gltf-transform/cli@4.5.1",
-    "meshopt",
+    name === "valet" ? "ally-meshopt" : "meshopt",
     target,
     compressed,
+    ...(name === "valet" ? ["--config", "tools/asset-compression.config.mjs"] : []),
   ]);
   renameSync(path.join(root, compressed), path.join(root, target));
 }

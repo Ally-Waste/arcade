@@ -108,3 +108,11 @@ Applied the intent of Jakub's “Less is more, more or less”: the landing page
 All 37 existing tests pass. Reviewed desktop and a 390-pixel-wide embedded browser viewport, community selection, records, and the instruction disclosure. No physical mobile device test was performed. Gameplay assets and mechanics are unchanged.
 
 Production review confirmed game start, pause/resume and results; no console warnings or errors. Review caught and corrected a result-card height issue in short game windows, with compact spacing and scroll overflow for constrained heights.
+
+## Stationary title, smile and speed-dependent gait
+
+Removed idle route scrolling: the start-screen apartment geometry stays fixed while the valet idles. Raised the original Snow facial-rig mouth corners for a friendly smile, preserving the Blink target and existing face/skin treatment. Added a separate faster Run clip with greater stride, knee recovery, arm swing and forward lean. The existing grounded stride becomes Jog; shared-phase playback blends Jog to Run across speeds 13–18, with cadence increasing through the game speed cap.
+
+The shipped compressed asset is 5,330,344 bytes. Independent geometry checks cover five clips, both grounded foot directions, intermediate gait blends, the actual character mixer at speeds 11/15.5/23, and jump/slide interruptions. Intermediate and runtime gait samples remain above the floor. Slide remains below the 1.585 m clearance. These checks establish direction/clearance, not exact world-speed foot locking. Compression uses the CLI's ESM instances and preserves repeating texture coordinates; an incorrect intermediate compression was caught by the skin audit and replaced before publication.
+
+All 37 tests and the production build pass. Browser review compared the title scene at two times (fixed building landmarks), inspected the compressed smiling face close-up, and stepped through fast-run flight/contact poses. The review viewer exercises both speed presets and the in-game rehearsal exercises acceleration. No extra page elements were added.

@@ -25,7 +25,7 @@ for p in sourceRig.pose.bones:
  if p.name.startswith('FK-Finger_'):
   p.rotation_mode='XYZ';p.rotation_euler.x=.16 if 'Thumb' in p.name else .32
 for side,sign in [('L',-1),('R',1)]:
- p=sourceRig.pose.bones['ACT-Lips_Corner.'+side];p.location.x=sign*.004;p.location.y=.008
+ p=sourceRig.pose.bones['ACT-Lips_Corner.'+side];p.location.x=sign*.006;p.location.y=.020
  sourceRig.pose.bones['MSTR-Eyelid_Upper.'+side].location.y=-.004
 sourceRig.update_tag();bpy.context.view_layer.update()
 keep=['body','head','eyebrows','eyes','eye_dots','gums_lower','gums_upper','teeth_lower','teeth_upper','tongue','shirt','pants','shoes_base','shoes_bottom','shoes_parts']
@@ -413,15 +413,16 @@ def makeclip(name,frames):
  for f in range(frames+1):
   t=f/frames;phase=t*2*pi
   for p in rig.pose.bones:p.rotation_mode='QUATERNION';p.rotation_quaternion=(1,0,0,0);p.location=(0,0,0)
-  rot('hips',-.04 if name=='Run' else 0,0,.025*sin(phase));rot('spine',-.08 if name=='Run' else .008*sin(phase),0,-.025*sin(phase));rot('head',.06 if name=='Run' else 0,0,.025*sin(phase))
+  moving=name in ['Jog','Run'];fast=name=='Run'
+  rot('hips',-.075 if fast else -.04 if moving else 0,0,.025*sin(phase));rot('spine',-.12 if fast else -.08 if moving else .008*sin(phase),0,-.025*sin(phase));rot('head',.11 if fast else .06 if moving else 0,0,.025*sin(phase))
   for sign,side in [(-1,'L'),(1,'R')]:
    p=phase+(0 if side=='L' else pi);sw=sin(p);bend=max(0,cos(p))
-   armSwing=-sw*.48 if name=='Run' else -.08
+   armSwing=-sw*(.70 if fast else .38) if moving else -.08
    rot('upper_arm_'+side,armSwing,sign*1.36,0)
    # Elbow hinge is source-space Z: the shoulder's T-pose rotation maps it to the sagittal bend axis.
-   rot('forearm_'+side,0,0,sign*(.95+.12*sw if name=='Run' else .18))
+   rot('forearm_'+side,0,0,sign*(1.12+.18*sw if fast else .85+.10*sw if moving else .18))
    rot('hand_'+side,.06)
-   if name=='Run':rot('thigh_'+side,sw*.65);rot('shin_'+side,-.12-bend*1.05);rot('foot_'+side,-.10-.20*bend)
+   if moving:rot('thigh_'+side,sw*(.85 if fast else .65));rot('shin_'+side,-.12-bend*(1.30 if fast else 1.05));rot('foot_'+side,-.10-(.25 if fast else .20)*bend)
    elif name=='Jump':
     rot('thigh_'+side,.65 if side=='L' else -.1);rot('shin_'+side,-.85 if side=='L' else -1.0);rot('upper_arm_'+side,.55,sign*1.30);rot('forearm_'+side,0,0,sign*.95)
    elif name=='Slide':
@@ -431,13 +432,13 @@ def makeclip(name,frames):
   bpy.context.view_layer.update()
   dg=bpy.context.evaluated_depsgraph_get();feet=[o for o in exports if 'shoes' in o.name or (name=='Slide' and o.name=='Snow_pants')]
   lowest=min(min((o.evaluated_get(dg).matrix_world@v.co).z for v in o.evaluated_get(dg).data.vertices) for o in feet)
-  if name in ['Idle','Run']:
-   flight=.025*max(0,sin(phase*2)) if name=='Run' else 0;offset('hips',.012+flight-lowest)
+  if name in ['Idle','Jog','Run']:
+   flight=(.05 if fast else .025)*max(0,sin(phase*2)) if moving else 0;offset('hips',.012+flight-lowest)
   elif name=='Slide' and lowest<.015:offset('hips',-.90+.015-lowest)
   for p in rig.pose.bones:
    p.keyframe_insert(data_path='rotation_quaternion',frame=f);p.keyframe_insert(data_path='location',frame=f)
  a.use_fake_user=True;clips.append(a)
-for name,dur in [('Idle',90),('Run',24),('Jump',24),('Slide',24)]:makeclip(name,dur)
+for name,dur in [('Idle',90),('Jog',24),('Run',24),('Jump',24),('Slide',24)]:makeclip(name,dur)
 rig.animation_data_clear();rig.animation_data_create()
 for a in clips:
  tr=rig.animation_data.nla_tracks.new();tr.name=a.name;tr.mute=True;tr.strips.new(a.name,0,a)
@@ -464,5 +465,5 @@ for loc,power,size in [((3,4,5),500,4),((-3,1,3),250,3),((0,-3,4),450,3)]:
 bpy.ops.object.camera_add(location=(2.3,5.4,2.7));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,1.25))-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.type='ORTHO';cam.data.ortho_scale=3.15;scene.camera=cam
 scene.render.engine='CYCLES';scene.cycles.samples=32;scene.cycles.use_denoising=True;scene.render.resolution_x=900;scene.render.resolution_y=1050;scene.render.resolution_percentage=100;scene.view_settings.view_transform='AgX';scene.render.image_settings.file_format='PNG'
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT,'tools/snow-ally.blend'))
-for label,loc in [('front',(2.3,5.4,2.7)),('back',(-1.8,-5.6,2.7)),('side',(5.7,0,2.5))]:
+for label,loc in ([] if os.environ.get('ALLY_SKIP_REVIEW_RENDERS')=='1' else [('front',(2.3,5.4,2.7)),('back',(-1.8,-5.6,2.7)),('side',(5.7,0,2.5))]):
  cam.location=loc;cam.rotation_euler=(Vector((0,0,1.25))-cam.location).to_track_quat('-Z','Y').to_euler();scene.render.filepath=os.path.join(CACHE,'snow-'+label+'.png');bpy.ops.render.render(write_still=True)

@@ -83,14 +83,15 @@
     <div id="canvas"></div>
     <nav aria-label="Character review">
       <button data-pose="Idle" aria-pressed="true">Idle</button
-      ><button data-pose="Run" aria-pressed="false">Run</button
+      ><button data-pose="Jog" aria-pressed="false">Jog</button><button data-pose="Run" aria-pressed="false">Run</button
       ><button data-pose="Jump" aria-pressed="false">Jump</button
       ><button data-pose="Slide" aria-pressed="false">Slide</button
-      ><button id="front">Front</button><button id="back">Back</button
+      ><button id="face">Face</button><button id="front">Front</button><button id="back">Back</button
       ><button id="side">Side</button
       ><button id="slow" aria-pressed="false">Slow motion</button
       ><button id="freeze" aria-pressed="false">Freeze</button
       ><button id="step">Step frame</button>
+      <label>Speed <input id="speed" type="range" min="11" max="23" step="0.1" value="11" /><output id="speed-value">11</output></label>
     </nav>
     <script type="module" src="./character-review.js"></script>
   </body>

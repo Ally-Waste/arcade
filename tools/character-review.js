@@ -98,16 +98,27 @@ document.querySelectorAll("[data-pose]").forEach(
       pose = button.dataset.pose;
       Object.assign(model, {
         state: pose === "Idle" ? "ready" : "running",
+        speed: pose === "Run" ? 23 : 11,
         y: pose === "Jump" ? 0.45 : 0,
         vy: 0,
         slide: pose === "Slide" ? 1 : 0,
       });
+      document.querySelector("#speed").value = model.speed;
+      document.querySelector("#speed-value").textContent = model.speed;
       character.root.position.y = model.y;
       document
         .querySelectorAll("[data-pose]")
         .forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
     }),
 );
+document.querySelector("#speed").oninput = (event) => {
+  model.speed = Number(event.target.value);
+  document.querySelector("#speed-value").textContent = model.speed;
+};
+document.querySelector("#face").onclick = () => {
+  camera.position.set(-0.08, 2.25, -1.6);
+  controls.target.set(0, 2.24, 0);
+};
 document.querySelector("#front").onclick = () => {
   camera.position.set(-0.3, 1.65, -5.4);
   controls.target.set(0, 1.25, 0);

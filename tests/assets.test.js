@@ -11,11 +11,12 @@ function document(name) {
   assert.equal(b.readUInt32LE(8), b.length);
   return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
 }
-test("deployed valet retains skin, all four animation clips, and blinking morph targets", () => {
+test("deployed valet retains skin, both locomotion gaits and gameplay clips, and blinking morph targets", () => {
   const d = document("valet");
   assert.ok(d.skins.length > 0);
   assert.deepEqual(d.animations.map((a) => a.name).sort(), [
     "Idle",
+    "Jog",
     "Jump",
     "Run",
     "Slide",

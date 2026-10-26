@@ -87,3 +87,9 @@ Personal records currently live only in `localStorage`, capped at ten. Audio, gr
 See [RESEARCH.md](RESEARCH.md) for primary-source research and design decisions. See [QA.md](QA.md) for verification results and limits. See [ART_PIPELINE.md](ART_PIPELINE.md) for the Blender assets, compressed glTF pipeline, animation review controls, and next quality gates. The field guide now includes a magnet practice shift whose scores are not saved.
 
 The valet is adapted from Blender Studio’s Snow v4 under CC BY 4.0, with a yellow reflective safety vest, Ally back logo, gloves, relaxed-fit work trousers, dark closed shoes, and a black baseball cap with a green accent over short hair. The original character sculpt, core topology, and face textures are credited to Blender Foundation. Wardrobe adaptation, game animation, architecture, props, UI icons, and effects were authored for this game. See `public/SNOW-LICENSE.txt`. Ally’s logo was copied from the provided website checkout. Geist fonts use SIL OFL 1.1. The HDRI and material maps are CC0 Poly Haven assets already used in that checkout. License notices are included in `public/`.
+
+### Character pace and title preview
+
+The title scene is stationary. Snow’s smile is baked from the original facial controls; blinking remains animated. Jog and Run share a cycle duration and footfall phase, blending continuously as route speed rises from 13 to 18. Faster running uses a longer stride, more arm drive and a forward lean. Jump and slide retain their own transitions. `tools/character-review.html` provides a face close-up, both gait presets and a speed slider for review. `tools/audit-character.mjs` checks the compressed skin and actual runtime mixer.
+
+`tools/asset-compression.config.mjs` is loaded by the pinned glTF Transform CLI to preserve unquantized repeating UVs while compressing the character. `ALLY_SKIP_REVIEW_RENDERS=1` skips only the optional Blender still renders when rebuilding.

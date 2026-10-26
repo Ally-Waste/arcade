@@ -62,6 +62,15 @@ export function createCharacter() {
     if (!next) return;
     const previous = actions[active];
     next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+    // The two authored gaits have identical phase and duration. Their shared
+    // fade envelope also keeps jump/slide interruptions from doubling weight.
+    if (name === "Run" && actions.Jog) {
+      actions.Jog.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+      if (duration > 0) actions.Jog.fadeIn(duration);
+    } else if (active === "Run" && actions.Jog) {
+      if (duration > 0) actions.Jog.fadeOut(duration);
+      else actions.Jog.stop();
+    }
     if (previous && duration > 0) next.crossFadeFrom(previous, duration, false);
     else previous?.stop();
     active = name;
@@ -76,9 +85,19 @@ export function createCharacter() {
       sliding ? "Slide" : jumping ? "Jump" : running ? "Run" : "Idle",
       sliding ? 0.12 : 0.18,
     );
-    if (active === "Run")
-      // A brisk 2.9–3.8 steps/second follows the accelerating course.
-      actions.Run.timeScale = 1.15 + (model.speed - 11) * 0.03;
+    if (active === "Run") {
+      // Blend posture and stride, not just playback speed. Keep left/right
+      // footfalls aligned throughout the transition (13–18 route units/sec).
+      const effort = THREE.MathUtils.smoothstep(model.speed, 13, 18);
+      const cadence = 1.05 + Math.max(0, model.speed - 11) * 0.035;
+      actions.Run.timeScale = cadence;
+      actions.Run.setEffectiveWeight(actions.Jog ? effort : 1);
+      if (actions.Jog) {
+        actions.Jog.timeScale = cadence;
+        actions.Jog.time = actions.Run.time;
+        actions.Jog.setEffectiveWeight(1 - effort);
+      }
+    }
     mixer.update(dt);
     const blinkPhase = elapsed % 4.1;
     const blink =

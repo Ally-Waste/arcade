@@ -745,11 +745,7 @@ export class GameWorld {
     }
     this.elapsed += dt;
     const t = this.elapsed,
-      movement = running
-        ? model.speed * dt
-        : ready && !this.lowMotion
-          ? dt * 1.3
-          : 0;
+      movement = running ? model.speed * dt : 0;
     for (const section of this.sections) {
       section.z += movement;
       if (section.z > 28) {
