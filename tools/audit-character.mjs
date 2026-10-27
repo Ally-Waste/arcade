@@ -1,15 +1,16 @@
 // Evaluate the shipped, compressed skin through Three.js, independently of Blender.
 // Images are omitted from this geometry-only audit; vertex/morph/animation data is unchanged.
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { createCharacter } from "../src/game/character.js";
 
-const source = readFileSync(
-  process.argv[2] ??
-    new URL("../public/assets/models/squirrel.glb", import.meta.url),
-);
+const file =
+  process.argv[2] ?? fileURLToPath(new URL("../public/assets/models/squirrel.glb", import.meta.url));
+const source = readFileSync(file);
 const jsonLength = source.readUInt32LE(12);
 const doc = JSON.parse(source.subarray(20, 20 + jsonLength).toString());
 for (const material of doc.materials ?? []) {
@@ -162,7 +163,7 @@ if (jogClip && runClip) {
 mixer.stopAllAction();
 const loadAsync = GLTFLoader.prototype.loadAsync;
 GLTFLoader.prototype.loadAsync = async () => gltf;
-const character = createCharacter();
+const character = createCharacter(`/assets/models/${basename(file)}`);
 try { await character.ready; } finally { GLTFLoader.prototype.loadAsync = loadAsync; }
 const model = {state:"ready",speed:11,lane:1,x:0,y:0,vy:0,slide:0,magnet:0,invincible:0};
 for(let i=0;i<60;i++) character.update(1/60,model);
