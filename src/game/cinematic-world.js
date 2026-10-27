@@ -918,6 +918,8 @@ export class GameWorld {
     this.player.update(dt, model, {
       preview: this.preview,
       lowMotion: this.lowMotion,
+      greet: ready && !this.nextPlayer,
+      lookAt: ready ? this.camera.position : null,
     });
     this.shadow.position.set(model.x, 0.082, PLAYER_Z + this.preview * titleForward);
     this.shadow.scale.setScalar(

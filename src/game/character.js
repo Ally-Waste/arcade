@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { WAVE, eyeAngles, eyeTurn, headTurn, waveTimer } from "./greeting.js";
 import { widen } from "./world-kit.js";
 
 // Authored, weighted surfaces replace the former collection of rigid primitives.
@@ -98,12 +99,17 @@ export function createCharacter(url = CHARACTERS.squirrel.url) {
     hit = 0;
   const bones = {},
     eyelids = [];
+  let greeting = null,
+    gaze = null;
   const geometries = new Set(),
     materials = new Set(),
     textures = new Set(),
     skeletons = new Set();
   const axis = new THREE.Vector3(1, 0, 0),
-    q = new THREE.Quaternion();
+    q = new THREE.Quaternion(),
+    look = new THREE.Vector3(),
+    socket = new THREE.Matrix4(),
+    turn = new THREE.Euler();
   const ready = new GLTFLoader()
     .setMeshoptDecoder(MeshoptDecoder)
     .loadAsync(url)
@@ -135,12 +141,27 @@ export function createCharacter(url = CHARACTERS.squirrel.url) {
       );
       // Jump and Slide are one-shot poses that hold their last frame; the
       // crossfade back to Run is the recovery.
-      for (const name of ["Jump", "Slide"]) {
+      for (const name of ["Jump", "Slide", "Wave"]) {
         actions[name]?.setLoop(THREE.LoopOnce, 1);
         if (actions[name]) actions[name].clampWhenFinished = true;
       }
+      if (actions.Wave) greeting = waveTimer(actions.Wave.getClip().duration);
       change("Idle", 0);
       mixer.update(0);
+      const eyes = [bones.eye_L, bones.eye_R].filter(Boolean);
+      if (eyes.length && eyes.every((eye) => eye.parent === eyes[0].parent))
+        gaze = {
+          head: eyes[0].parent,
+          yaw: 0,
+          pitch: 0,
+          turn: new THREE.Quaternion(),
+          eyes: eyes.map((bone) => ({
+            bone,
+            rest: bone.quaternion.clone(),
+            yaw: 0,
+            pitch: 0,
+          })),
+        };
     });
   function change(name, duration = 0.18) {
     if (!actions || active === name) return;
@@ -161,16 +182,40 @@ export function createCharacter(url = CHARACTERS.squirrel.url) {
     else previous?.stop();
     active = name;
   }
-  function update(dt, model, { preview = 0, lowMotion = false } = {}) {
+  // greet: the title screen is up and settled, so the wave may play.
+  // lookAt: the world point the eyes hold, or null to rest them.
+  function update(
+    dt,
+    model,
+    { preview = 0, lowMotion = false, greet = false, lookAt = null } = {},
+  ) {
     if (!mixer || model.state === "paused" || model.state === "over") return;
     elapsed += dt;
     const running = model.state === "running";
     const jumping = model.y > 0.045 || model.vy > 0;
     const sliding = model.slide > 0;
-    change(
-      sliding ? "Slide" : jumping ? "Jump" : running ? "Run" : "Idle",
-      sliding ? 0.12 : 0.18,
-    );
+    const waving = greeting?.step(dt, greet);
+    const clip = sliding
+      ? "Slide"
+      : jumping
+        ? "Jump"
+        : running
+          ? "Run"
+          : waving
+            ? "Wave"
+            : "Idle";
+    // A wave that ends on time eases back to Idle; Play or a character swap
+    // cuts it shorter so the countdown starts from Idle at once.
+    const fade = sliding
+      ? 0.12
+      : clip === "Wave"
+        ? WAVE.fadeIn
+        : active !== "Wave"
+          ? 0.18
+          : greet
+            ? WAVE.fadeOut
+            : WAVE.cancel;
+    change(clip, fade);
     if (active === "Run") {
       // Blend posture and stride, not just playback speed. Keep left/right
       // footfalls aligned throughout the transition (13–18 route units/sec).
@@ -184,6 +229,9 @@ export function createCharacter(url = CHARACTERS.squirrel.url) {
         actions.Jog.setEffectiveWeight(1 - effort);
       }
     }
+    // The mixer skips a bone whose blended value has not changed, so the
+    // head would keep last frame's turn and stack the next one onto it.
+    if (gaze) gaze.head.quaternion.multiply(q.copy(gaze.turn).invert());
     mixer.update(dt);
     const blinkPhase = elapsed % 4.1;
     const blink =
@@ -209,9 +257,51 @@ export function createCharacter(url = CHARACTERS.squirrel.url) {
       bones.forearm_R.quaternion.multiply(
         q.setFromAxisAngle(axis, -0.25 * reach),
       );
+    if (gaze) aim(dt, lookAt);
     root.visible = !(
       model.invincible > 0 && Math.floor(model.invincible * 12) % 3 === 0
     );
+  }
+  // Each eye aims from its own socket, so the two converge, and the head's
+  // tilt in the wave is already in its world matrix. The clips hold the eyes
+  // at rest and the mixer only writes a bone when its value changes, so each
+  // frame sets rest × turn outright.
+  function aim(dt, lookAt) {
+    const angles = [];
+    if (lookAt) {
+      gaze.head.updateWorldMatrix(true, false);
+      socket.copy(gaze.head.matrixWorld).invert();
+      for (const eye of gaze.eyes)
+        angles.push(
+          eyeAngles(
+            look
+              .copy(lookAt)
+              .applyMatrix4(socket)
+              .sub(eye.bone.position)
+              .applyQuaternion(q.copy(eye.rest).invert()),
+          ),
+        );
+    }
+    const rate = lookAt ? 8 : 10,
+      still = { yaw: 0, pitch: 0 };
+    const head = lookAt
+      ? headTurn({
+          yaw: angles.reduce((sum, a) => sum + a.yaw, 0) / angles.length,
+          pitch: angles.reduce((sum, a) => sum + a.pitch, 0) / angles.length,
+        })
+      : still;
+    gaze.yaw = THREE.MathUtils.damp(gaze.yaw, head.yaw, rate / 2, dt);
+    gaze.pitch = THREE.MathUtils.damp(gaze.pitch, head.pitch, rate / 2, dt);
+    gaze.turn.setFromEuler(turn.set(gaze.pitch, gaze.yaw, 0, "YXZ"));
+    gaze.head.quaternion.multiply(gaze.turn);
+    gaze.eyes.forEach((eye, i) => {
+      const target = lookAt ? eyeTurn(angles[i], gaze) : still;
+      eye.yaw = THREE.MathUtils.damp(eye.yaw, target.yaw, rate, dt);
+      eye.pitch = THREE.MathUtils.damp(eye.pitch, target.pitch, rate, dt);
+      eye.bone.quaternion
+        .copy(eye.rest)
+        .multiply(q.setFromEuler(turn.set(eye.pitch, 0, eye.yaw, "ZXY")));
+    });
   }
   return {
     profile,
@@ -232,6 +322,9 @@ export function createCharacter(url = CHARACTERS.squirrel.url) {
     },
     react() {
       hit = 1;
+    },
+    wave() {
+      greeting?.now();
     },
     dispose() {
       mixer?.stopAllAction();
