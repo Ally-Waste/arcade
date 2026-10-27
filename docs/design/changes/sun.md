@@ -46,7 +46,7 @@ With the sun behind, scenery behind the camera shades the ground in front of it.
 
 ### Shadow casters
 
-Section batches skip frustum culling, so the shadow pass used to draw every submitted strip, including strips past the tier's shadowed ground that cannot shade anything in the box. Instances now run nearest first, and `onBeforeShadow` trims each batch to the strips that can shade the tier's ground (near edge past z −48 on the phone tier, −100 on high, padded by the backward shadow shift for the ahead rig). The main pass still draws every strip. On the phone tier this more than pays for the strips kept behind the camera: triangles go from 1.75 M on main to 1.68 M.
+Section batches skip frustum culling, so the shadow pass used to draw every submitted strip, including strips past the tier's shadowed ground that cannot shade anything in the box. Instances now run nearest first, and `onBeforeShadow` trims each batch to the strips that can shade the tier's ground (near edge past z −48 on the phone tier, −100 on high, padded by the backward shadow shift for the ahead rig). The main pass still draws every strip. On the phone tier this more than pays for the strips kept behind the camera: triangles go from 1.69 M on main (dc4473e) to 1.60 M.
 
 ### Sun disc
 
