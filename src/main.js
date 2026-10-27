@@ -9,6 +9,7 @@ import { GameAudio } from "./game/audio.js";
 import { autopilotAction } from "./game/autopilot.js";
 import { startMeasurement } from "./game/measure.js";
 import { characterName } from "./game/character.js";
+import { resolveSettings } from "./game/settings.js";
 
 const icon = (name, size = 20) => {
   const paths = {
@@ -72,13 +73,12 @@ const phoneLike =
   matchMedia("(pointer: coarse)").matches &&
   navigator.maxTouchPoints > 0 &&
   Math.min(screen.width, screen.height) < 900;
-let settings = {
+let settings = resolveSettings(read("ally-arcade-settings-v2", {}), {
   muted: false,
   quality: phoneLike ? "low" : "high",
   motion: !matchMedia("(prefers-reduced-motion: reduce)").matches,
-  ...read("ally-arcade-settings-v2", {}),
-};
-settings.character = characterName(settings.character);
+  character: "squirrel",
+}).values;
 const format = (n) => Math.floor(n).toLocaleString("en-US");
 const best = () => Math.max(0, ...records.map((r) => Number(r.score) || 0));
 
