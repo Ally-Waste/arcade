@@ -9,6 +9,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CollectionEffects } from "./magnet-effects.js";
+import { obstacleVariants, ObstacleDealer } from "./obstacles.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
@@ -138,6 +139,10 @@ function makeItem(type) {
     });
     box(g, mattress, 0.05, 1.6, -0.57, 1.54, 3.0, 0.28, 0.13).rotation.z =
       -0.05;
+    // Moving straps: the vertical orange-red bands every dodge carries.
+    for (const x of [-0.38, 0.48])
+      box(g, mat("#c9542e", 0.9), x, 2.2, -0.42, 0.08, 1.7, 0.014, 0).rotation.z =
+        -0.05;
     for (const x of [-0.45, 0, 0.45])
       for (const y of [0.55, 1.1, 1.65, 2.2, 2.75])
         ellipsoid(g, mat("#c1bda8", 0.95), x, y, -0.41, 0.025, 0.025, 0.012);
@@ -468,6 +473,9 @@ export class GameWorld {
         bake(makeItem(type)),
       ]),
     ]);
+    for (const [key, group] of obstacleVariants())
+      this.prototypes.set(key, bake(group));
+    this.dealer = new ObstacleDealer();
     this.previewProps = new THREE.Group();
     for (const [type, lane, z] of [
       ["bag", 1, -5],
@@ -546,7 +554,8 @@ export class GameWorld {
   // Compiles the shaders a run will need before Play is enabled: the magnet
   // effect, and one of each obstacle, which otherwise compile on first sight.
   async warmUp() {
-    const samples = ["box", "cart", "bar", "magnet", "loose"].map((type, i) => {
+    const keys = [...this.prototypes.keys()].filter((key) => key !== "bag");
+    const samples = keys.map((type, i) => {
       const mesh = this.prototypes.get(type).clone();
       mesh.position.set(LANES[i % 3], 0, -40 - i * 4);
       this.scene.add(mesh);
@@ -846,6 +855,7 @@ export class GameWorld {
     this.looks.reset();
     this.serviceMarkers.count = 0;
     this.shake = 0;
+    this.dealer.reset();
     this.resetSections();
   }
   release(id, entry) {
@@ -965,7 +975,10 @@ export class GameWorld {
       if (!active.has(item.id)) continue;
       let entry = this.itemMeshes.get(item.id);
       if (!entry) {
-        const type = item.type === "bag" ? this.looks.next(item) : item.type;
+        const type =
+          item.type === "bag"
+            ? this.looks.next(item)
+            : this.dealer.deal(item, this.startTheme);
         const mesh = this.getItemMesh(type, item.id);
         entry = { mesh, type };
         this.scene.add(mesh);

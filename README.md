@@ -24,7 +24,7 @@ Vite prints the local URL. `npm run build` creates the portable static site in `
 | Start from title | Enter or Play       |
 | Phone            | Swipe left, right, up, down |
 
-Collect the Ally Waste trash cans residents set out for 25 points each (now and then a loose bag, which valets take too and which counts the same), build a multiplier every eight pickups without a collision, and collect the magnet for nine seconds of collection across all lanes. Jump boxes, slide below striped maintenance barriers, and change lanes around tall bulk-furniture piles. Three collisions end the shift. A hit gives a brief recovery window and resets the multiplier. Distance and successful obstacle clearances also score points.
+Collect the Ally Waste trash cans residents set out for 25 points each (now and then a loose bag, which valets take too and which counts the same), build a multiplier every eight pickups without a collision, and collect the magnet for nine seconds of collection across all lanes. Jump anything waist high, slide under anything striped overhead, and change lanes around anything tall. Three collisions end the shift. A hit gives a brief recovery window and resets the multiplier. Distance and successful obstacle clearances also score points.
 
 The route visits a new community every 280 metres, starting at Palm Terrace, then Foundry Lofts, The Oasis, Parkline Residences and Cedar & Glass.
 
@@ -42,6 +42,7 @@ The simulation runs at 120 fixed steps per second independently of rendering. Th
 - `src/game/input.js`: semantic actions, currently keyboard plus touch-button input.
 - `src/game/route.js`: community sequence and route boundaries.
 - `src/game/cinematic-world.js`: renderer, scene lifecycle, effects, lighting, and object pools.
+- `src/game/obstacles.js`: the obstacle variants per clearance class and the seeded pick that ties them to each community.
 - `src/game/communities.js`: five distinct architectural kits.
 - `src/game/community-vistas.js`: courtyard, coast, and woodland scenery, each with two planting/furniture variants.
 - `src/game/world-kit.js`: shared geometry, material, texture, and batching helpers.
@@ -94,3 +95,7 @@ The title scene is stationary; blinking is animated. Jog and Run share a cycle d
 Route speed rises from 12 to 25 m/s over 520 m (about 30 seconds). The first three phrases teach steering, jumping and sliding in three beats each; mixed patterns begin around 22 seconds. After the lessons, action beats become forced rows with the obstacle in every lane: every other one at first, two of three past 700 m. Mature phrases allow 1.08 s between beats at 300 m tightening to 0.88 s by 1,100 m, and 2.1 s of recovery tightening to 1.5 s, with a 42 m floor so pickups never crowd the next trail.
 
 The jump launches at 9.3 m/s with gravity 30 rising and 42 falling: a 1.44 m apex and 0.57 s in the air. A tight clearance (leaving the obstacle's lane under 0.3 s before it passes, clearing a box below 1.2 m, or a bar with under 0.25 s of slide left) is a close call worth 25 points. A hit freezes the sim for 70 ms with a camera punch. The slide is a baseball slide: both legs forward along the floor, torso leaning back. `docs/design/changes/feel.md` records the numbers.
+
+### Obstacles
+
+The sim knows three obstacles: a box to jump, a bar to slide under, a cart to steer around. Each draws as one of five or six variants. A shared core of the cardboard box, the DUCK barrier and the strapped sofa appears in every community, about three picks in ten; the rest belong to the community they stand in, such as grills, planters and patio umbrellas in the garden courtyards, parcels, laundry, vending machines and maintenance carts in the interior corridors. Shape carries the class: jump-overs are knee to waist high and solid, slide-unders have an open gap below 1.55 m and a yellow hazard band overhead, dodges are over 1.95 m and carry vertical orange straps. `tests/obstacles.test.js` checks every variant's band and budget, and `tools/obstacle-review.html` (`?silhouette=1` for shapes only) shows them side by side. `?debug=1&obstacle=grill,plank` forces variants for review. `docs/design/changes/obstacles.md` is the spec.
