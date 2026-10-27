@@ -1,9 +1,19 @@
+import { Music } from "./music.js";
+
+const SCENES = {
+  ready: "title",
+  countdown: "run",
+  running: "run",
+  paused: "paused",
+  over: "over",
+};
+
 export class GameAudio {
   constructor(muted = false) {
     this.muted = muted;
     this.context = null;
-    this.nextBeat = 0;
-    this.beat = 0;
+    this.music = null;
+    this.unlockedBy = null;
     this.nextStep = 0;
     this.noiseBuffer = null;
     // Chrome's first AudioContext in a browser blocks the main thread for
@@ -12,12 +22,29 @@ export class GameAudio {
     // thread, so the context unlock() creates on Play costs about 1 ms.
     navigator.mediaDevices?.enumerateDevices?.().catch(() => {});
   }
-  unlock() {
+  // Call from a user gesture. Creates the context on the first one, and
+  // resumes it when the browser has suspended it, or iOS has "interrupted" it
+  // for a call, Control Center or backgrounding. `source` names the event, for
+  // the measure card.
+  unlock(source) {
     try {
-      this.context ??= new (window.AudioContext || window.webkitAudioContext)();
-      if (this.context.state === "suspended")
+      if (!this.context) {
+        this.context = new (window.AudioContext || window.webkitAudioContext)();
+        this.music = new Music(this.context, this.context.destination);
+        this.context.addEventListener("statechange", () => {
+          if (this.context.state === "interrupted" && !document.hidden)
+            this.context.resume().catch(() => {});
+        });
+      }
+      if (source) this.unlockedBy = source;
+      if (this.context.state !== "running")
         this.context.resume().catch(() => {});
     } catch {}
+  }
+  // A hidden tab stops all sound; showing it again resumes what was playing.
+  setHidden(hidden) {
+    if (!this.context) return;
+    (hidden ? this.context.suspend() : this.context.resume()).catch(() => {});
   }
   tone(freq, duration = 0.1, type = "sine", volume = 0.08, delay = 0, endFreq) {
     if (this.muted || !this.context || this.context.state !== "running") return;
@@ -86,27 +113,23 @@ export class GameAudio {
       [659, 880, 1318].forEach((f, i) =>
         this.tone(f, 0.24, "sine", 0.055, i * 0.09),
       );
-    if (type === "over")
+    if (type === "over" && !this.music?.buffers.sting)
       [392, 330, 262].forEach((f, i) =>
         this.tone(f, 0.3, "triangle", 0.1, i * 0.12),
       );
   }
-  update(time, running, grounded = true) {
-    if (!running) {
-      this.nextBeat = time;
+  // Runs every frame. Music plays only once the context runs, which needs a
+  // user gesture, so nothing loads before the player's first tap or key.
+  update(time, state, grounded = true, level = 0) {
+    if (this.context?.state === "running")
+      this.music?.update(SCENES[state], level, this.muted);
+    if (state !== "running") {
       this.nextStep = time;
       return;
     }
     if (grounded && time > this.nextStep) {
       this.nextStep = time + 0.32;
       this.noise(0.045, 0.022, 500);
-    }
-    if (time > this.nextBeat) {
-      this.nextBeat = time + 0.26;
-      const notes = [130.81, 130.81, 164.81, 196, 174.61, 174.61, 164.81, 196];
-      this.tone(notes[Math.floor(this.beat / 2) % 8], 0.15, "triangle", 0.024);
-      if (this.beat % 4 === 0) this.tone(65, 0.12, "sine", 0.045, 0, 35);
-      this.beat++;
     }
   }
 }

@@ -95,14 +95,18 @@ await page.screenshot({ path: path.join(outDir, "card.jpg"), quality: 80 });
 await browser.close();
 server?.kill();
 
+// transferKB is first load to Play enabled, the budgeted number. The page's
+// own count at the end of the run includes what loads after Play, such as
+// music, and is kept as runTransferKB.
 const summary = {
   label,
   viewport: `${width}x${height}@${dpr}x`,
   url,
   loadMs,
-  transferKB: resources.reduce((s, r) => s + r.kb, 0),
-  heaviest: resources.slice(0, 8),
   ...measured,
+  transferKB: resources.reduce((s, r) => s + r.kb, 0),
+  runTransferKB: measured.transferKB,
+  heaviest: resources.slice(0, 8),
   consoleErrors,
 };
 await writeFile(path.join(outDir, "summary.json"), JSON.stringify(summary, null, 2));

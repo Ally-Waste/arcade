@@ -6,6 +6,7 @@ import { cursorGaze } from "./game/gaze-target.js";
 import { COMMUNITIES, COMMUNITY_DISTANCE } from "./game/route.js";
 import { mountReviewControls } from "./game/review-controls.js";
 import { GameAudio } from "./game/audio.js";
+import { intensity } from "./game/music-tracks.js";
 import { autopilotAction } from "./game/autopilot.js";
 import { startMeasurement } from "./game/measure.js";
 import { characterName } from "./game/character.js";
@@ -551,7 +552,13 @@ document.addEventListener("keydown", (event) => {
     beginRun();
   }
 });
+// Any tap, click or key counts as the gesture that lets audio start, and
+// resumes a context the browser suspended. iOS grants the gesture on the end
+// of a touch, not its start, so both ends are listened to.
+for (const type of ["pointerdown", "pointerup", "touchend", "keydown"])
+  document.addEventListener(type, () => audio.unlock(type), { capture: true });
 document.addEventListener("visibilitychange", () => {
+  audio.setHidden(document.hidden);
   if (document.hidden && model.state === "running") model.command("pause");
   accumulator = 0;
 });
@@ -576,7 +583,7 @@ function openDialog(type) {
       `<h2 id="dialog-title">How to play</h2><p class="dialog-intro">Collect trash cans. Avoid obstacles. Three collisions end your shift.</p><div class="guide-grid"><div><h3>Move</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Change lanes around anything tall.</p></div><div><h3>Jump</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Clear anything waist high.</p></div><div><h3>Slide</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Pass under anything striped overhead.</p></div></div><details class="scoring-guide"><summary>Scoring and bonuses</summary><p>Cans earn 25 points. Every 8 consecutive cans increases your multiplier, up to 5×. A collision resets your streak.</p><p><b>Clean Sweep · +250</b><br>Collect every green-ringed can in a stretch.</p><p><b>Safe Service · +500</b><br>Complete a community without collisions. Missed goals reset at the next stretch or community.</p><p><b>Magnet</b><br>Collect cans from every lane for 9 seconds.</p></details><p class="dialog-note">Pause with <kbd>Esc</kbd>. On a phone, swipe.</p><div class="guide-actions"><button class="play-button" id="guide-done">Done</button><button class="link-button" id="guide-practice">Try the magnet</button></div>`;
   if (type === "credits")
     $("#dialog-content").innerHTML =
-      `<h2 id="dialog-title">Game credits</h2><div class="credits-content"><h3>Our valets</h3><p>The squirrel valet is an original character, modelled, rigged and animated for this game.</p><p>The human valet is based on <a href="https://studio.blender.org/characters/snow/v4/" target="_blank" rel="noopener">Snow v4</a>. Snow Rig (CC) Blender Foundation | <a href="https://studio.blender.org" target="_blank" rel="noopener">studio.blender.org</a>.</p><p>Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>. Adapted for Ally Waste with safety workwear, branding, game animation, materials, and web optimization. Blender Foundation does not endorse this game.</p><h3>World &amp; sound</h3><p>Original community scenery, Ally Waste trash cans and bags, gameplay effects, and synthesized arcade audio. Selected environment textures and daylight lighting from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p><h3>Type &amp; technology</h3><p>Geist and Geist Pixel by Vercel. Built with Three.js and Meshoptimizer. <a href="/SNOW-LICENSE.txt" target="_blank" rel="noopener">Character attribution and license</a>.</p></div>`;
+      `<h2 id="dialog-title">Game credits</h2><div class="credits-content"><h3>Our valets</h3><p>The squirrel valet is an original character, modelled, rigged and animated for this game.</p><p>The human valet is based on <a href="https://studio.blender.org/characters/snow/v4/" target="_blank" rel="noopener">Snow v4</a>. Snow Rig (CC) Blender Foundation | <a href="https://studio.blender.org" target="_blank" rel="noopener">studio.blender.org</a>.</p><p>Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>. Adapted for Ally Waste with safety workwear, branding, game animation, materials, and web optimization. Blender Foundation does not endorse this game.</p><h3>World &amp; sound</h3><p>Original community scenery, Ally Waste trash cans and bags, gameplay effects, synthesized arcade sounds, and an original soundtrack composed for the game. Selected environment textures and daylight lighting from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p><h3>Type &amp; technology</h3><p>Geist and Geist Pixel by Vercel. Built with Three.js and Meshoptimizer. <a href="/SNOW-LICENSE.txt" target="_blank" rel="noopener">Character attribution and license</a>.</p></div>`;
   if (type === "records")
     $("#dialog-content").innerHTML =
       `<h2 id="dialog-title">Your best shifts</h2>${records.length ? `<div class="records-list">${records.map((r, i) => `<div><span class="rank">${String(i + 1).padStart(2, "0")}</span><span><b>${format(r.score)} pts</b><small>${format(r.bags)} cans · ${format(r.distance)} m</small></span><time>${new Date(r.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</time>${i === 0 ? icon("trophy", 20) : ""}</div>`).join("")}</div>` : `<div class="empty-records">${icon("trophy", 44)}<p>Finish a run to save your first score.</p></div>`}<p class="dialog-note">Personal records live in this browser on this device.</p>`;
@@ -644,7 +651,7 @@ document.documentElement.classList.toggle("reduced-motion", !settings.motion);
 const params = new URLSearchParams(location.search);
 const debug = params.has("debug");
 const autopilot = params.has("autopilot") || params.has("measure");
-if (debug) Object.assign(window, { __world: world, __model: model });
+if (debug) Object.assign(window, { __world: world, __model: model, __audio: audio });
 if (debug && params.has("obstacle"))
   world?.dealer.force(params.get("obstacle").split(","));
 let meter = null,
@@ -748,8 +755,9 @@ function frame(now) {
     else world?.render();
     audio.update(
       model.time,
-      model.state === "running",
+      model.state,
       model.y < 0.04 && model.slide <= 0,
+      intensity(model.speed, model.multiplier),
     );
     uiElapsed += dt;
     if (uiElapsed > 0.09) {
@@ -773,6 +781,7 @@ if (params.has("measure") && world)
   startMeasurement({
     model,
     world,
+    audio,
     settings,
     chosen,
     beginRun,
