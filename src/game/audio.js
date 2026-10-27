@@ -16,6 +16,11 @@ export class GameAudio {
     this.unlockedBy = null;
     this.nextStep = 0;
     this.noiseBuffer = null;
+    // Chrome's first AudioContext in a browser blocks the main thread for
+    // about 120 ms while it queries the output device, which stalled the
+    // Play click. Enumerating devices at load runs that query off the main
+    // thread, so the context unlock() creates on Play costs about 1 ms.
+    navigator.mediaDevices?.enumerateDevices?.().catch(() => {});
   }
   // Call from a user gesture. Creates the context on the first one, and
   // resumes it when the browser has suspended it, or iOS has "interrupted" it
