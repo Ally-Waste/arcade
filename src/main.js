@@ -73,12 +73,19 @@ const phoneLike =
   matchMedia("(pointer: coarse)").matches &&
   navigator.maxTouchPoints > 0 &&
   Math.min(screen.width, screen.height) < 900;
-let settings = resolveSettings(read("ally-arcade-settings-v2", {}), {
-  muted: false,
-  quality: phoneLike ? "low" : "high",
-  motion: !matchMedia("(prefers-reduced-motion: reduce)").matches,
-  character: "squirrel",
-}).values;
+const { values: settings, chosen } = resolveSettings(
+  read("ally-arcade-settings-v2", {}),
+  {
+    muted: false,
+    quality: phoneLike ? "low" : "high",
+    motion: !matchMedia("(prefers-reduced-motion: reduce)").matches,
+    character: "squirrel",
+  },
+);
+const choose = (key, value) => {
+  settings[key] = chosen[key] = value;
+  write("ally-arcade-settings-v2", { chosen });
+};
 const format = (n) => Math.floor(n).toLocaleString("en-US");
 const best = () => Math.max(0, ...records.map((r) => Number(r.score) || 0));
 
@@ -270,7 +277,6 @@ function updateSound() {
     settings.muted ? "Unmute sound" : "Mute sound",
   );
   $("#sound-button").setAttribute("aria-pressed", String(settings.muted));
-  write("ally-arcade-settings-v2", settings);
 }
 updateSound();
 function updateBest() {
@@ -476,7 +482,7 @@ $("#play-button").onclick = beginRun;
 $("#pause-button").onclick = () => model.command("pause");
 $("#sound-button").onclick = () => {
   audio.unlock();
-  settings.muted = !settings.muted;
+  choose("muted", !settings.muted);
   updateSound();
 };
 // Expanded view: real fullscreen where the browser allows it, otherwise the
@@ -587,28 +593,25 @@ function openDialog(type) {
     $("#quality-setting").value = settings.quality;
     $("#character-setting").value = settings.character;
     $("#character-setting").onchange = (e) => {
-      settings.character = characterName(e.target.value);
+      choose("character", characterName(e.target.value));
       world?.setCharacter(settings.character);
-      write("ally-arcade-settings-v2", settings);
     };
     $("#audio-setting").onchange = (e) => {
-      settings.muted = !e.target.checked;
+      choose("muted", !e.target.checked);
       audio.unlock();
       updateSound();
     };
     $("#motion-setting").onchange = (e) => {
-      settings.motion = e.target.checked;
+      choose("motion", e.target.checked);
       if (world) world.lowMotion = !settings.motion;
       document.documentElement.classList.toggle(
         "reduced-motion",
         !settings.motion,
       );
-      write("ally-arcade-settings-v2", settings);
     };
     $("#quality-setting").onchange = (e) => {
-      settings.quality = e.target.value;
+      choose("quality", e.target.value);
       world?.setQuality(settings.quality);
-      write("ally-arcade-settings-v2", settings);
     };
   }
 }
@@ -771,6 +774,7 @@ if (params.has("measure") && world)
     model,
     world,
     settings,
+    chosen,
     beginRun,
     playable,
     overlay: $("#center-overlay"),

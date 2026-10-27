@@ -4,7 +4,7 @@
 
 const SECONDS = 30;
 
-export function startMeasurement({ model, world, settings, beginRun, playable, overlay }) {
+export function startMeasurement({ model, world, settings, chosen, beginRun, playable, overlay }) {
   const frames = [];
   const draws = [];
   const triangles = [];
@@ -47,6 +47,7 @@ export function startMeasurement({ model, world, settings, beginRun, playable, o
       ua: navigator.userAgent,
       viewport: `${innerWidth}x${innerHeight}@${devicePixelRatio}x`,
       quality: settings.quality,
+      qualitySource: Object.hasOwn(chosen, "quality") ? "user" : "device",
       loadMs,
       transferKB,
       seconds: SECONDS,
