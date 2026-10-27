@@ -13,7 +13,10 @@ function rng(seed) {
 const gaussian = (random) =>
   Math.sqrt(-2 * Math.log(random() || 1e-9)) * Math.cos(2 * Math.PI * random());
 
-export function landmarks({ side = 0, lift = 0, bend = 0 }, { scale, noise, random }) {
+export function landmarks(
+  { side = 0, lift = 0, bend = 0, arms = 0, armL = arms, armR = arms },
+  { scale, noise, random },
+) {
   const points = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.2 }));
   const hipY = 0.75 - lift * scale;
   const shoulderY = hipY - 0.5 * scale + bend * scale;
@@ -32,8 +35,17 @@ export function landmarks({ side = 0, lift = 0, bend = 0 }, { scale, noise, rand
   put(12, cx - half, shoulderY);
   put(23, cx + hipHalf, hipY);
   put(24, cx - hipHalf, hipY);
+  const steadyWrist = (x, arm) => ({ x, y: shoulderY + 0.5 * scale - arm * 1.05 * scale, visibility: 0.99 });
+  points[15] = steadyWrist(cx + half * 1.2, armL);
+  points[16] = steadyWrist(cx - half * 1.2, armR);
   return points;
 }
+
+export const body = ({ scale = NEAR, noise = 0.004, seed = 7 } = {}) => ({
+  scale,
+  noise,
+  random: rng(seed),
+});
 
 export function run(
   motion,
@@ -42,14 +54,14 @@ export function run(
 ) {
   const frame = 1000 / fps;
   const detector = new BodyDetector({ aspect: ASPECT, ...config });
-  const body = { scale, noise, random: rng(seed) };
+  const person = body({ scale, noise, seed });
   const events = [];
   let t = 0;
-  for (; t < 2000; t += frame) detector.update({ t, landmarks: landmarks({}, body) });
+  for (; t < 2000; t += frame) detector.update({ t, landmarks: landmarks({}, person) });
   if (detector.phase !== "tracking") throw new Error("not calibrated after standing still");
   const start = t;
   for (; t - start < seconds * 1000; t += frame) {
-    const out = detector.update({ t, landmarks: landmarks(motion((t - start) / 1000), body) });
+    const out = detector.update({ t, landmarks: landmarks(motion((t - start) / 1000), person) });
     for (const e of out) events.push({ ...e, at: (e.t - start) / 1000 });
   }
   return events;

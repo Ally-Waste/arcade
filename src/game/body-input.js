@@ -24,10 +24,17 @@ export const BODY_CONFIG = {
   duckOnset: 0.08,
   restSpeed: 0.3,
   lostResetMs: 400,
+  handsUpLift: 0.45,
+  handsUpMs: 500,
+  lockRadius: 1,
+  lockSize: 1.3,
+  awayMs: 1000,
 };
 
 const L_SHOULDER = 11,
   R_SHOULDER = 12,
+  L_WRIST = 15,
+  R_WRIST = 16,
   L_HIP = 23,
   R_HIP = 24;
 
@@ -137,6 +144,8 @@ export class BodyDetector {
     this.lateral = new Channel(this.config);
     this.lift = new Channel(this.config);
     this.drop = new Channel(this.config);
+    this.handsSince = null;
+    this.handsFired = false;
     this.calibrate();
   }
   calibrate() {
@@ -161,21 +170,49 @@ export class BodyDetector {
       ? 0
       : Math.min(1, (s.at(-1).t - s[0].t) / this.config.calibrationMs);
   }
+  get handsUpProgress() {
+    return this.handsSince === null || this.handsFired
+      ? 0
+      : Math.min(1, (this.lastT - this.handsSince) / this.config.handsUpMs);
+  }
   update({ t, landmarks }) {
     const pose = measurePose(landmarks, this.config);
     this.visible = Boolean(pose);
+    this.lastT = t;
     if (!pose) {
       if (this.phase === "calibrating") this.samples = [];
+      this.handsSince = null;
+      this.handsFired = false;
       return [];
     }
-    if (this.phase === "calibrating") {
-      this.collect(pose, t);
+    let events = [];
+    if (this.phase === "calibrating") this.collect(pose, t);
+    else {
+      if (this.lastSeenT !== null && t - this.lastSeenT > this.config.lostResetMs)
+        for (const channel of [this.lateral, this.lift, this.drop]) channel.reset();
+      this.lastSeenT = t;
+      events = this.track(pose, t);
+    }
+    return [...events, ...this.watchHands(landmarks, pose, t)];
+  }
+  watchHands(landmarks, pose, t) {
+    const { handsUpLift, handsUpMs, minVisibility } = this.config;
+    const up = [landmarks[L_WRIST], landmarks[R_WRIST]].every(
+      (w) =>
+        w &&
+        (w.visibility ?? 1) >= minVisibility &&
+        (pose.shoulderY - w.y) / pose.torso > handsUpLift,
+    );
+    if (!up) {
+      this.handsSince = null;
+      this.handsFired = false;
       return [];
     }
-    if (this.lastSeenT !== null && t - this.lastSeenT > this.config.lostResetMs)
-      for (const channel of [this.lateral, this.lift, this.drop]) channel.reset();
-    this.lastSeenT = t;
-    return this.track(pose, t);
+    this.handsSince ??= t;
+    if (this.handsFired || this.phase !== "tracking" || t - this.handsSince < handsUpMs)
+      return [];
+    this.handsFired = true;
+    return [{ type: "start", t, lag: t - this.handsSince }];
   }
   collect(pose, t) {
     const { calibrationMs, calibrationStillness } = this.config;
@@ -269,3 +306,88 @@ export class BodyDetector {
 
 const mean = (items, key) =>
   items.reduce((sum, item) => sum + item[key], 0) / items.length;
+
+export function lockPlayer(lock, poses, t, config) {
+  const people = poses
+    .map((landmarks) => ({ landmarks, pose: measurePose(landmarks, config) }))
+    .filter((p) => p.pose);
+  const follow = (p, isNew) => ({ lock: { ...p.pose, t }, landmarks: p.landmarks, isNew });
+  if (lock) {
+    const { lockRadius, lockSize, awayMs } = config;
+    const distance = (p) => Math.hypot(p.pose.hipX - lock.hipX, p.pose.hipY - lock.hipY);
+    const sameSize = (p) =>
+      Math.max(
+        p.pose.shoulderWidth / lock.shoulderWidth,
+        lock.shoulderWidth / p.pose.shoulderWidth,
+      ) <= lockSize;
+    const same = people
+      .filter((p) => distance(p) <= lockRadius * lock.shoulderWidth && sameSize(p))
+      .sort((a, b) => distance(a) - distance(b))[0];
+    if (same) return follow(same, false);
+    if (t - lock.t <= awayMs) return { lock, landmarks: null, isNew: false };
+  }
+  const nearest = people.sort((a, b) => b.pose.torso - a.pose.torso)[0];
+  return nearest ? follow(nearest, true) : { lock: null, landmarks: null, isNew: false };
+}
+
+export class BodyPilot {
+  constructor(overrides = {}) {
+    this.detector = new BodyDetector(overrides);
+    this.config = this.detector.config;
+    this.lock = null;
+    this.player = null;
+    this.state = null;
+    this.awaySince = null;
+    this.pausedAway = false;
+    this.wasTracked = false;
+  }
+  update({ t, poses, game }) {
+    const d = this.detector;
+    const found = lockPlayer(this.lock, poses, t, this.config);
+    const newPlayer = found.isNew;
+    this.lock = found.lock;
+    this.player = found.landmarks;
+    const entering = game.state !== this.state;
+    this.state = game.state;
+    const between = game.state === "ready" || game.state === "over";
+    if (newPlayer || (entering && between)) d.calibrate();
+    const events = d.update({ t, landmarks: this.player });
+    this.awaySince = d.visible ? null : (this.awaySince ?? t);
+
+    if (between) {
+      if (d.phase === "tracking" && d.lane !== 1) d.calibrate();
+      return events.some((e) => e.type === "start") ? ["start"] : [];
+    }
+    if (game.state === "paused") {
+      if (!this.pausedAway || d.phase !== "tracking" || !d.visible) return [];
+      this.pausedAway = false;
+      return ["pause"];
+    }
+    if (game.state !== "running") return [];
+    if (entering) this.wasTracked = false;
+    this.pausedAway = false;
+    const tracking = d.phase === "tracking" && d.visible;
+    if (tracking) this.wasTracked = true;
+    const away = this.awaySince !== null && t - this.awaySince > this.config.awayMs;
+    if (this.wasTracked && (away || newPlayer)) {
+      this.pausedAway = true;
+      d.calibrate();
+      return ["pause"];
+    }
+    if (!tracking) return [];
+    const actions = events
+      .filter((e) => e.type === "jump" || e.type === "slide")
+      .map((e) => e.type);
+    for (let lane = game.lane; lane !== d.lane; lane += Math.sign(d.lane - lane))
+      actions.push(d.lane < lane ? "left" : "right");
+    return actions;
+  }
+  get prompt() {
+    const d = this.detector,
+      waiting = this.state === "ready" || this.state === "over";
+    if (!waiting && !(this.state === "paused" && this.pausedAway)) return null;
+    if (!d.visible || d.phase === "calibrating")
+      return { cue: "stand", progress: d.visible ? d.calibrationProgress : 0 };
+    return { cue: "hands", progress: d.handsUpProgress };
+  }
+}
