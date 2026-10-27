@@ -23,6 +23,9 @@ Run `npm run dev` in this worktree and open `/tools/character-review.html?model=
 | Vest back logo, close | ![vest back](squirrel/vest-back.webp) |
 | Feet, low front and side | ![feet](squirrel/feet.webp) |
 | Pass 4 feet, low front and side (before) | ![pass 4 feet](squirrel/pass4-feet.webp) |
+| Hand: palm and back at the wave's peak, Idle, Run | ![hand](squirrel/hand.webp) |
+| Pass 4 hand, same views (before) | ![pass 4 hand](squirrel/pass4-hand.webp) |
+| Wave peak on the title screen: desktop before and after, portrait before and after | ![wave hand](squirrel/wave-hand.webp) |
 | Jump, side | ![jump](squirrel/jump-side.webp) |
 | Slide, side | ![slide side](squirrel/slide-side.webp) |
 | Slide, front | ![slide front](squirrel/slide-front.webp) |
@@ -254,11 +257,21 @@ The pupil and its highlight are thin domed caps on the ball and are weighted who
 
 With the logo and the feet the file is 422 KB (432,232 bytes). That is 2 KB over the 420 KB budget and inside the approved 440 KB. The texture accounts for 3 KB and the UVs for about 3.6 KB. Removing the claws saved about 2 KB.
 
+**Hands.** Nick asked for real fingers to sell the wave. Each paw was a palm ball with four small finger balls, and the raised paw read as a round pad (`pass4-hand.webp`). The palm is now a flat ellipsoid, wider than thick (0.092 across, 0.040 thick and 0.069 long in authoring units). Four fingers and a short thumb are fused into it in the arm's field. Each finger is three ellipsoid phalanges along a gentle curl toward the palm, 0.65 rad over its length. The middle two are 0.055 long and the outer two 0.046, about four fifths of the palm's length. That is longer than the half the brief asked for. At half length, with the same thickness, the fingers webbed into a mitten at title size. The fingers fan out to 0.3 rad at the outside and end in round tips with no claws. The thumb is one ellipsoid on the thumb side of the palm, angled toward the fingers. Every hand element follows `hand_L` or `hand_R`, with no new bones, and the palm blends to the forearm at the wrist as before. The wrist does not pinch in any clip.
+
+The finger elements are stiffer than the rest of the field (stiffness 4, not 2). Blender's field is stiffness times (1 - d²/R²)³, so a stiffer element keeps its visible size but reaches less far, and neighbouring fingers stay apart instead of webbing. Their skin weights still use the soft reach. Fingers also need a finer grid than the arms had. The arm shells are now built at voxel 0.0045 (was 0.0095) and decimated to a fifth. The decimation is weighted by each vertex's hand share, so the cuts fall on the upper arm and forearm and the paw keeps its detail.
+
+The Wave clip now turns the open palm to the title camera. Measured in the game on this branch, the camera sits ahead of the squirrel, a little up and to its left. In the character's frame (x right, y forward, z up) its direction is (-0.08, 0.97, 0.21) on desktop and (-0.38, 0.89, 0.25) in portrait. Each frame the clip solves the hand's rotation so the palm faces (-0.2, 0.92, 0.3), between the two, with the fingers up and a little out. The hand wags 0.3 rad either way about that line of sight and does not take the forearm's swing, so the palm stays square to the viewer through all three waves. At title size the raised hand reads as an open hand with four fingers, on desktop and in portrait (`wave-hand.webp`, captured from the title screen's own wave, 1.1 s after `__world.player.wave()`). Idle and Run keep the curled rest shape, so a running paw hangs loose rather than splayed (`hand.webp`).
+
+The file shrank to 416 KB (426,040 bytes), and the fur has 50,470 triangles (was 51,022), because the decimated arms cost less than the old coarse ones. Draw calls stay at 8. The audit passes with the same numbers as the feet: slide max 1.391 in the clip and 1.390 at runtime, worst runtime contact 0.084, lowest vertex -0.001, Run travel 0.401 per foot.
+
 What pass 4 does not reach:
 
 - **Hair.** The tail reads as a soft plush plume, not as hair. Wisps at the silhouette still need cards or a groom.
 - **Colour steps.** The tail's stripe and the face's cream mask follow the voxel grid, so their edges step close up.
 - **Ears.** They have no bones, so they cannot bounce in the wave or in a landing.
 - **Look range.** The eyes are tall ovals on round balls, so a sideways look of more than about 10° starts to tuck a pupil under the rim. Wider looks need eye-shaped balls or a squashed eye joint, which glTF bones do not carry well.
+- **Fingers.** They have no bones, so one static shape serves every clip. It is curled enough for the run and open enough for the wave, but the paw cannot make a fist or spread wider. The palm keeps the dark paw tone and has no pads, so at title size the hand reads by its outline. In portrait the hand is small and the gaps between fingers are only a couple of pixels wide.
+- **Wave aim.** The palm is aimed at the title camera on `main`. If the title framing or the squirrel's title yaw changes, the palm direction in `build_squirrel.py` should follow it.
 - **Animation.** The clips are still procedural, as before.
 

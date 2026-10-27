@@ -53,7 +53,10 @@ for k in range(4):bones.append(('tail_%d'%(k+1),tuple(tailLine[k*28]),tuple(tail
 # Each shell is one fused metaball volume. Every element names the bone it
 # follows, so skin weights come from each element's share of the implicit field.
 VIS=.575
-def ell(into,c,half,bone,rot=None):into.append(('E',Vector(c),Vector(half),1/VIS,bone,rot))
+def ell(into,c,half,bone,rot=None,stiff=2):
+ # A stiffer element keeps the same visible size but a shorter reach, so it
+ # blends less with its neighbours: Blender's field is stiffness*(1-d²/R²)³.
+ into.append(('E' if stiff==2 else ('F',stiff),Vector(c),Vector(half),1/math.sqrt(1-(.6/stiff)**(1/3)),bone,rot))
 def ball(into,c,r,bone):into.append(('B',Vector(c),Vector((1,1,1)),r/VIS,bone,None))
 def chain(into,a,b,ra,rb,bone,n=4):
  a=Vector(a);b=Vector(b)
@@ -79,20 +82,36 @@ for sign,side in [(-1,'L'),(1,'R')]:
   ell(body,heel+splay@Vector((k*.042,.245-.014*abs(k),-.002)),(w,l,.029),'foot_'+side,splay)
 # Arms are separate shells so the implicit surface cannot web them to the
 # torso. Shoulder balls sit on the joint and sink into the chest, under the vest.
-arms=[]
+arms=[];PALM={}
 for sign,side in [(-1,'L'),(1,'R')]:
  A=[];sh,el,wr,pw=(mirror(v,sign) for v in (SH,EL,WR,PW))
  ball(A,sh,.056,'upper_arm_'+side);chain(A,sh,el,.047,.036,'upper_arm_'+side,4)
  ball(A,el,.037,'forearm_'+side);chain(A,el.lerp(wr,.25),wr,.041,.03,'forearm_'+side,3)
- ell(A,pw,(.031,.044,.048),'hand_'+side)
- for k in range(4):ball(A,pw+Vector((sign*.003,-.036+.024*k,-.052+.008*abs(k-1.5))),.0155,'hand_'+side)
+ # Paw: a flat palm, wider than thick, with four chunky fingers and a short
+ # thumb fused into it in the same field, the cartoon four-finger hand. The
+ # palm faces the body and the thumb points forward, so the Wave can turn it
+ # to the camera. The fingers fan out from the knuckles, the middle two
+ # longer, and curl a little toward the palm so the run stays relaxed.
+ d=(mirror(PW,sign)+Vector((0,.01,-.05))-wr).normalized();t=Vector((0,1,0));t=(t-d*t.dot(d)).normalized();n=t.cross(d)*sign
+ C=wr+d*.0526;PALM[side]=(n,d)
+ ell(A,C,(.0202,.0459,.0347),'hand_'+side,Matrix((n,t,d)).transposed())
+ for k in range(4):
+  u=(k-1.5)/1.5;a=u*.3;f=d*cos(a)+t*sin(a);L=.0549 if abs(u)<.5 else .0459
+  p=C+d*.0336+t*(u*.0347);across=f.cross(n).normalized()
+  # Each phalanx is an ellipsoid along its segment, stiffer than the rest of
+  # the field, so neighbouring fingers stay apart instead of webbing.
+  for j in range(3):
+   g=(f*cos(.65*(j+.5)/3)+n*sin(.65*(j+.5)/3)).normalized();r=mix(.0116,.0108,j/2)
+   ell(A,p+g*L/6,(r,r,L*.3),'hand_'+side,Matrix((g.cross(across).normalized(),across,g)).transposed(),4);p=p+g*L/3
+ td=(d*.75+t*.6+n*.3).normalized();tc=C+t*.038+d*.0045+n*.0045+td*.019;across=td.cross(n).normalized()
+ ell(A,tc,(.0116,.0116,.019),'hand_'+side,Matrix((td.cross(across).normalized(),across,td)).transposed(),4)
  arms.append(A)
 
 def shell(elems,res,voxel=None):
  mb=bpy.data.metaballs.new('field');mb.resolution=res;mb.render_resolution=res;mb.threshold=.6
  for kind,c,half,r,bone,rot in elems:
-  e=mb.elements.new();e.co=c;e.radius=r;e.stiffness=2
-  if kind in 'EN':e.type='ELLIPSOID';e.size_x,e.size_y,e.size_z=half
+  e=mb.elements.new();e.co=c;e.radius=r;e.stiffness=kind[1] if kind[0]=='F' else 2
+  if kind[0] in 'ENF':e.type='ELLIPSOID';e.size_x,e.size_y,e.size_z=half
   if rot:e.rotation=rot.to_quaternion()
   e.use_negative=kind=='N'
  o=bpy.data.objects.new('field',mb);scene.collection.objects.link(o);bpy.context.view_layer.update()
@@ -108,6 +127,8 @@ def field(p,elems):
   if kind=='N':continue
   q=rot.transposed()@(p-c) if rot else p-c
   d=Vector((q[i]/half[i] for i in range(3)))
+  # Weights keep the soft reach even for stiff elements.
+  if kind[0]=='F':r=1/VIS
   f=1-d.length_squared/(r*r)
   if f>0:out[bone]=out.get(bone,0)+f**6
  return out
@@ -142,7 +163,17 @@ for e in eyes:
   if loc:ball(body,loc-n*.012,.022-.004*abs(k-3)/3,'head')
 bodyMesh=shell(body,.012,VOXEL)
 bvh=BVHTree.FromPolygons([v.co for v in bodyMesh.vertices],[p.vertices for p in bodyMesh.polygons])
-armMeshes=[(A,shell(A,.007,.0095)) for A in arms]
+# The fingers need a fine grid to stay apart, which would bloat the arms. The
+# fine shell is decimated to a fifth, weighted so the cuts fall on the arm and
+# the paw keeps its detail.
+def armShell(elems):
+ tmp=bpy.data.objects.new('tmp',shell(elems,.004,.0045));scene.collection.objects.link(tmp)
+ vg=tmp.vertex_groups.new(name='arm')
+ for v in tmp.data.vertices:vg.add([v.index],1-sum(x for b,x in normalize(field(v.co,elems)).items() if b.startswith('hand')),'REPLACE')
+ dm=tmp.modifiers.new('decimate','DECIMATE');dm.ratio=.2;dm.vertex_group='arm'
+ bpy.context.view_layer.update();out=bpy.data.meshes.new_from_object(tmp.evaluated_get(bpy.context.evaluated_depsgraph_get()));bpy.data.objects.remove(tmp)
+ return out
+armMeshes=[(A,armShell(A)) for A in arms]
 
 # Every furred surface ends up in one mesh with one material, so the runtime
 # never merges it (merging drops COLOR_0) and it costs a single draw.
@@ -477,7 +508,16 @@ def makeclip(name,frames):
    idle(0);up=smooth(0,.25,t)*smooth(1,.75,t);w=sin(2*pi*3*smooth(.2,.8,t))*up
    rot('upper_arm_R',mix(.5,.9,up),mix(.35,-1.4,up),0)
    rot('forearm_R',mix(1.27,1.2,up),mix(.35,-.3,up)+.35*w)
-   rot('hand_R',mix(.25,-.1,up),0,.25*w)
+   # The paw turns its open palm to the title camera, which sits ahead, a
+   # little up and to the squirrel's left, with the fingers up and a little
+   # out. It wags about that line of sight and does not take the forearm's
+   # swing, so the palm stays square to the viewer and the fingers read.
+   bpy.context.view_layer.update();pb=rig.pose.bones['hand_R']
+   M=rig.pose.bones['forearm_R'].matrix.to_quaternion()@rest['forearm_R'].inverted()
+   n0,f0=PALM['R'];nt=Vector((-.2,.92,.3)).normalized();ft=Vector((.35,0,1));ft=(ft-nt*ft.dot(nt)).normalized()
+   D=Matrix((nt,ft,nt.cross(ft))).transposed()@Matrix((n0,f0,n0.cross(f0)))
+   q=(rest['hand_R']@pb.rotation_quaternion@rest['hand_R'].inverted()).slerp(M.inverted()@Quaternion(nt,.3*w)@D.to_quaternion(),up)
+   pb.rotation_quaternion=rest['hand_R'].inverted()@q@rest['hand_R']
    rot('head',.157+.04*up,0,0);rot('neck',0,.12*up,0)
    tail((.26,0,0,0),.04,.8,.06,0,(-.12,0,0,0))
   elif moving:
