@@ -10,6 +10,71 @@ Nothing here has seen a real person. The real-model runs used a rendered stand-i
 
 ![The lab page during a run of the valet clip](body-control/lab.webp)
 
+## Body mode
+
+Status: built on the `body-mode` branch. Add `?input=body` to the game's URL and the webcam plays it. Without the parameter nothing changes. The game never asks for the camera, and MediaPipe, the model and the WASM never download.
+
+![The title screen in body mode, waiting for the player to raise both hands](body-control/game-title-hands.webp)
+
+### Running it at the booth
+
+1. Open `https://arcade.allywaste.com/?input=body` in Chrome on the booth machine and allow the camera once. Chrome remembers the grant for the site.
+2. For a booth nobody touches, launch Chrome with `--kiosk --autoplay-policy=no-user-gesture-required` and that URL. Kiosk keeps the window full screen. The autoplay flag lets sound start without a click. Without it the game runs silent until someone presses a key.
+3. Click the expand button once so the stage fills the TV. Full screen lasts until the page reloads.
+4. Put tape on the floor 2.5 m from the camera. Aim the camera so the aisle behind the player is out of frame where you can.
+
+The keyboard still works for an attendant. Enter or Play starts a run, the arrows steer, and Esc pauses.
+
+### The hands-free flow
+
+- **Title and game over.** The camera preview sits at the top right with one cue under it. "Stand in frame" shows until the player has stood still for 1 s with shoulders and hips in view. That is the calibration, and a green bar fills as it runs. Then "Raise both hands" shows. Both wrists held 0.45 torso lengths above the shoulders for 0.5 s starts the run, and the bar fills during the hold. Each raise starts at most one run.
+- **Calibration.** It restarts every time the title or game-over screen appears. It also restarts if the player steps a lane's width away before raising their hands, so the centre lane is wherever they stand when they start.
+- **During a run.** The preview shrinks to the bottom right. Lanes are absolute. Each frame the adapter compares the detector's lane with `model.lane` and sends left or right until they match. That covers a new run, where the model starts in the centre and the player may not. Jump and slide pass through as they are.
+- **Leaving.** If the tracked player is missing for more than 1 s, the run pauses and the cue says "Stand in frame". It resumes on its own once someone has stood still for 1 s. A pause from the keyboard stays paused until the keyboard resumes it.
+- **No player.** While nobody is tracked, body mode sends nothing, so a run started from the keyboard plays normally.
+
+### Locking onto the nearest player
+
+The landmarker returns up to 3 poses. `lockPlayer` in `src/game/body-input.js` picks the largest torso, the nearest person. From then on it follows the pose whose hips stay within 1 shoulder width of the player's last position and whose shoulder width stays within 1.3 times the player's. The size check uses shoulder width because a duck shortens the torso. A passer-by more than roughly 0.7 m nearer or farther than a player at 2.5 m fails the size check (guess from 1/distance scaling, not measured). Someone of the same size right beside the player loses to the player, who is nearer the last position. The lock lets go only after the player has been missing for 1 s. If a different person takes the lock mid-run, the run pauses until they calibrate.
+
+### What loads
+
+| | Normal player | `?input=body` |
+| --- | --- | --- |
+| Game entry `index-*.js` | 503,172 bytes (was 501,662 on `body-control`) | same |
+| `body-mode-*.js` and `.css` | not fetched | 151,944 + 894 bytes |
+| `vision_wasm_internal.wasm` and loader | not fetched | 13,519,920 bytes (3.97 MB gzipped) + 334,133 bytes |
+| `public/body/pose_landmarker_lite.task` | not fetched | 5,777,746 bytes (4.96 MB gzipped) |
+| Camera prompt | never | once per site |
+
+The entry grew 1,510 bytes, or 0.84 kB gzipped. That is the dynamic import and Vite's preload helper for it. The CSS entry and the `three` chunk are byte for byte the same as on `body-control`. The model is the float16 lite model from `storage.googleapis.com/mediapipe-models` (Apache 2.0), now served from the site so the booth works offline once the page has loaded. The WASM comes from `@mediapipe/tasks-vision` 1.1.1, as in the lab.
+
+### Code
+
+- `src/game/body-input.js` is still pure. `BodyDetector` gains a `start` event (`handsUpLift`, `handsUpMs`). `lockPlayer` picks the player. `BodyPilot` owns the detector and the lock, and turns each frame plus the game's state and lane into actions. Its `prompt` says which cue to show.
+- `src/game/body-mode.js` loads only in body mode. It owns the camera, the landmarker (3 poses, GPU with a CPU fallback), the preview and the cue. It calls `input.dispatch(action, "body")`, and `beginRun` for a start.
+- `src/main.js` adds one dynamic import, behind `?input=body`.
+- The lab logs the wrists too, and `body-replay.mjs` replays them, so a replay reproduces starts. Older logs replay without starts.
+
+### How body mode was verified
+
+- `npm test` passes 116 tests. `tests/body-mode.test.js` adds 15. They cover a hands-up hold starting once per raise, no start from a short raise, one hand, swinging arms or a jump with the arms thrown overhead, starting only once calibrated, the lock ignoring a larger stranger and a farther one, the lock holding through a short gap and letting go after 1 s, a pilot driving a real `RunnerModel` through start, absolute lanes after a restart, pause and resume, a replaced player, game over and restart, keyboard play with nobody in frame, and the cues.
+- `node tools/body-clip.mjs clip.y4m --game` renders the valet through a booth session in 38 s. He stands still, raises both hands, steps left, right, right and left while a second valet jogs across 2.5 m behind him, jumps, ducks, jumps, walks out of frame for 3 s, walks back, and plays on.
+- `node tools/body-play.mjs clip.y4m` builds the game, plays that clip into Chrome as the webcam, and reads `window.__model` under `?debug=1`. On this Mac the run started hands-free. The lanes went 0, 1, 2, 1 with the passer-by in frame, and the model jumped and slid. The run paused about 1.4 s after the valet began to walk out and resumed about 1 s after he stopped back in the centre. The script then ended the run with a cart, and the next hands-up restarted it. The same script loads the game without the parameter and saw no camera call, no body-mode file and no preview.
+- With the same clip in the lab, the detector fired exactly the scripted events. That is a start, six steps, two jumps and two ducks, plus a left and a right for walking out and back in. The start fired 0.88 s after the valet began to raise his arms. Replaying that log reproduced all 13 events.
+- In body mode the running game held 112 to 120 fps at 1920x1080 on this Mac, against 120 without it (debug meter).
+- `npm run measure` on desktop, body mode off, alternating branches: `body-control` 111 and 104 fps, 245 to 246 draws. This branch 111, 117 and 88 fps, 245 to 248 draws. Triangles were 3.10 M to 3.19 M on both. Frame times vary run to run on this machine, and the draw counts match.
+
+![A run in body mode, with the camera preview at the bottom right](body-control/game-running-lane.webp)
+
+### What body mode has not been tested on
+
+- A real person in the game. Every run above used the rendered valet.
+- How high real people raise their hands. The valet's raised arms read 0.56 torso lengths above the shoulders, so 0.45 leaves room. Wrists below about forehead height will not start a run (guess from typical proportions).
+- The booth machine, camera and TV, including the cost of 3 poses per frame there.
+- A passer-by walking between the camera and the player, or two people side by side at the same distance.
+- Gameplay tuning. Speed and spacing are unchanged. Nick decides after playing whether body mode needs a gentler curve.
+
 ## Try it
 
 Open `/tools/body-lab.html` on the branch preview, or run `npm run build && npm run preview` and open `http://127.0.0.1:4173/tools/body-lab.html`. The camera needs HTTPS or localhost.
@@ -110,7 +175,7 @@ Set that against the program brief's numbers. The box-clearance window is about 
 
 ## Locking onto the player
 
-The spike uses `numPoses: 1`. A booth build would run `numPoses: 2` or 3 and pick the player itself.
+The lab uses `numPoses: 1`. Body mode runs 3 and picks the player as [described above](#locking-onto-the-nearest-player), a variant of this plan.
 
 1. At calibration, pick the pose with the longest torso, which is the nearest person, whose shoulders, hips and ankles are all visible.
 2. On every later frame, keep the pose whose hip midpoint is closest to the player's last one, within half a shoulder width.
@@ -120,10 +185,9 @@ Inference cost per extra pose was not measured. Floor tape at 2.5 m and a camera
 
 ## What booth integration needs
 
-- **An input source in `src/game/input.js`.** `InputController.dispatch(action, "camera")` already exists for this. A body adapter owns the camera and the landmarker and calls `dispatch(event.type, "camera")` for each detector event. It calls `detector.syncLane(model.lane)` when a run starts.
-- **A calibration screen** before each run. It shows the camera feed with a front-facing outline to stand in, the 1 s hold, and the lane strip for a test step.
+- **An input source and a calibration flow.** Built as [body mode](#body-mode). The cue replaces the front-facing outline this list first asked for.
 - **Body-mode tuning.** A lower top speed than the 25 units/s cap keeps obstacles readable for longer. Wider gaps between consecutive actions give the body time to recover. Both values should come from drill-mode numbers on real players, not from this doc.
-- **A vendored model.** The spike fetches `pose_landmarker_lite.task` (5.8 MB) from `storage.googleapis.com`. The booth build should ship it in `public/` so the booth works offline. Vite already bundles the WASM from the npm package (13.5 MB, 4.0 MB gzipped). It loads only on the lab page today.
+- **A vendored model.** Body mode serves `pose_landmarker_lite.task` from `public/body/`. The lab still fetches it from `storage.googleapis.com`.
 - **Measure on the booth machine.** That covers inference, capture to landmarks, and glass to glass with the booth camera and TV.
 
 ## What a human test must settle
