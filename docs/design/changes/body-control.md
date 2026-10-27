@@ -65,16 +65,16 @@ Every number is from this Mac (M4 Max) in Chrome launched by Playwright. Inferen
 
 | Measure | Result | Source |
 | --- | --- | --- |
-| Inference, lite, GPU | p50 8.8 to 11.1 ms, p95 12.6 to 14.6 ms | 5 runs, 800 to 1,600 frames each |
+| Inference, lite, GPU | p50 8.8 to 11.1 ms, p95 11.9 to 14.6 ms | 6 runs, 800 to 1,600 frames each |
 | Inference, lite, CPU | p50 11.7 ms, p95 12.0 ms | 1 run |
 | Inference, full, GPU | p50 9.4 ms, p95 11.4 ms | 1 run |
-| Capture to landmarks | p50 12 to 22 ms, p95 16 to 30 ms | `requestVideoFrameCallback` `captureTime` to the end of `detectForVideo`, 7 runs |
-| Pose found | 100% of frames | 6 valet clip runs |
-| Detector lag, lanes | 160 to 172 ms | Valet clip, 6 runs. Synthetic 0.4 s step: 167 ms |
-| Detector lag, jump | 35 to 102 ms | Valet clip, 6 runs. Synthetic hop: 67 ms, firing 5 ms before takeoff |
-| Detector lag, duck | 129 to 136 ms | Valet clip, 6 runs. Synthetic: 133 ms |
-| Smoothing cost | 0 or about 35 ms (one frame) per event, p50 0 to 43 ms on jumps and 33 to 38 ms on ducks | Same frames through an unsmoothed shadow detector in the lab, 6 runs |
-| False triggers | 0. All 75 events came in the scripted order | 6 valet clip runs. The clip has no bystanders, lighting changes, or real jitter |
+| Capture to landmarks | p50 11 to 22 ms, p95 16 to 30 ms | `requestVideoFrameCallback` `captureTime` to the end of `detectForVideo`, 8 runs |
+| Pose found | 100% of frames | 7 valet clip runs |
+| Detector lag, lanes | 160 to 177 ms | Valet clip, 7 runs. Synthetic 0.4 s step: 167 ms |
+| Detector lag, jump | 35 to 110 ms | Valet clip, 7 runs. Synthetic hop: 67 ms, firing 5 ms before takeoff |
+| Detector lag, duck | 129 to 139 ms | Valet clip, 7 runs. Synthetic: 133 ms |
+| Smoothing cost | 0 or about 35 ms (one frame) per event, p50 0 to 43 ms on jumps and 33 to 38 ms on ducks | Same frames through an unsmoothed shadow detector in the lab, 7 runs |
+| False triggers | 0. All 85 events came in the scripted order | 7 valet clip runs. The clip has no bystanders, lighting changes, or real jitter |
 
 Capture to landmarks is about 10 ms more than inference, and it shifts between runs. Chrome calls `requestVideoFrameCallback` on the next compositor frame after a camera frame arrives. That adds 0 to 16.7 ms depending on the phase between the 30 fps camera and the 60 Hz display, and the phase changes per run. `MediaStreamTrackProcessor` delivers frames without waiting for the compositor and could remove that wait. I did not try it. The lite and full models cost the same on this GPU, which suggests a fixed per-frame cost (upload and readback) dominates here. A weaker booth GPU may show the gap. The lab shows inference live, so measure on the booth machine.
 
@@ -88,9 +88,9 @@ This budget runs from the player moving to the game showing the result. Only the
 | --- | --- | --- | --- |
 | Camera exposure, readout, USB, driver | 30 to 60 ms | same | Guess for a 60 fps UVC webcam. Double it at 30 fps. Not measured |
 | Wait for the next frame | 0 to 33 ms | same | 30 fps frame interval |
-| Capture to landmarks | 12 to 30 ms | same | Measured above, p50 to p95 |
+| Capture to landmarks | 11 to 30 ms | same | Measured above, p50 to p95 |
 | MediaPipe's own temporal smoothing | unknown | unknown | Not measured. The clip's onset-to-trigger lags match the synthetic ones, so it does not reshape the motion. Its absolute delay is unknown |
-| Detector lag from onset | 67 to 100 ms | 165 ms | Measured above |
+| Detector lag from onset | 35 to 110 ms | 160 to 177 ms | Measured above |
 | Sim tick and render | about 17 ms | about 17 ms | One 60 Hz frame. The sim applies the command on its next 1/120 s step |
 | TV display lag | 10 to 20 ms in game mode, 50 to 100 ms otherwise | same | Guess. Not measured |
 
@@ -142,4 +142,5 @@ Send the downloaded session logs back. `tools/body-replay.mjs` turns them into t
 - `node tools/body-tune.mjs` (30 or 60 fps) sweeps the smoothing settings over the same motions.
 - `node tools/body-clip.mjs out.y4m` renders the valet doing the same synthetic moves. It plays 3 s of standing, then left, right, right, left, two hops and two ducks over 25 s. The render is at 640x360, 30 fps, from a camera 3 m back and 1.3 m up. Chrome played the clip as a fake camera (`--use-file-for-fake-video-capture`) into the built lab page. MediaPipe found the pose in every frame. Every loop fired exactly the 8 scripted events and nothing else.
 - Chrome's default fake camera, which shows no person, proved that the model loads and the loop runs at the device's 20 fps.
+- The same clip run against the branch preview (`https://body-control-ally-arcade.ally-waste.workers.dev/tools/body-lab`, behind basic auth) loaded the model over HTTPS and fired the same scripted events. It is the seventh clip run in the table.
 - `npm run build` writes the game's files byte for byte as on `main` (same names, same sizes). The lab builds in a second pass, `tools/body-lab.vite.config.js`. As a second input to the main build it would have split Vite's module-preload polyfill out of the game's bundle.
