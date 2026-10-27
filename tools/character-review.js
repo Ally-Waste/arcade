@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 import { createCharacter } from "../src/game/character.js";
 
 const holder = document.querySelector("#canvas");
@@ -12,33 +13,35 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 holder.append(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color("#253121");
+scene.background = new THREE.Color("#a9c9de");
 const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 80);
 camera.position.set(-1.6, 1.8, -5.4);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 1.25, 0);
 controls.enableDamping = true;
-scene.add(new THREE.HemisphereLight(0xe8f1ff, 0x4c4933, 1));
-const key = new THREE.DirectionalLight(0xffefdc, 3.1);
-key.position.set(-3, 6, -4);
-key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
-key.shadow.bias = -0.0002;
-Object.assign(key.shadow.camera, {
-  left: -4,
-  right: 4,
-  top: 4,
-  bottom: -4,
-  near: 0.1,
-  far: 20,
-});
-scene.add(key);
-const rim = new THREE.DirectionalLight(0xd7e8ff, 2);
-rim.position.set(3, 4, 3);
+// The game's light rig from src/game/cinematic-world.js, with the same light
+// directions, moved from the player's spot at z = 2 to the origin.
+scene.add(new THREE.HemisphereLight("#b9d2e5", "#8f7561", 1));
+const sun = new THREE.DirectionalLight("#ffda9f", 3.7);
+sun.position.set(-17, 24, -8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.00015;
+sun.shadow.normalBias = 0.035;
+Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 85 });
+scene.add(sun);
+const rim = new THREE.DirectionalLight("#d3e6e9", 1.2);
+rim.position.set(8, 10, 7);
 scene.add(rim);
+RectAreaLightUniformsLib.init();
+const softbox = new THREE.RectAreaLight("#ffe3bc", 3.5, 6, 5);
+softbox.position.set(-4, 5, 5);
+softbox.lookAt(0, 1.2, 0);
+scene.add(softbox);
+scene.environmentIntensity = 0.45;
 const floor = new THREE.Mesh(
   new THREE.PlaneGeometry(100, 100),
-  new THREE.MeshStandardMaterial({ color: 0x35462e, roughness: 0.9 }),
+  new THREE.MeshStandardMaterial({ color: 0x77736b, roughness: 0.9 }),
 );
 floor.rotation.x = -Math.PI / 2;
 floor.position.y = -0.015;
