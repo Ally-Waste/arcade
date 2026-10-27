@@ -950,7 +950,10 @@ export class GameWorld {
       preview: this.preview,
       lowMotion: this.lowMotion,
       greet: ready && !this.nextPlayer,
-      lookAt: ready ? this.camera.position : null,
+      lookAt: ready
+        ? (this.gaze?.target(dt, this.camera, this.player.root.position) ??
+          this.camera.position)
+        : null,
     });
     this.shadow.position.set(model.x, 0.082, PLAYER_Z + this.preview * titleForward);
     this.shadow.scale.setScalar(
