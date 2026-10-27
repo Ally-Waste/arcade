@@ -71,7 +71,7 @@ What this session set out to check.
 ## Numbers, if captured
 - Score and distance per run:
 - Cause of each game over: <obstacle type and lane>
-- Bags collected, longest streak:
+- Cans collected, longest streak:
 - Features discovered versus missed:
 - Time from page load to first input:
 

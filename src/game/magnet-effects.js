@@ -201,8 +201,8 @@ export class CollectionEffects {
       f.mesh.position.set(p.x, p.y, p.z);
       f.mesh.scale.setScalar(p.scale);
       f.mesh.rotation.set(
-        p.roll * 0.6,
-        f.rotation + Math.sin(progress * Math.PI) * 0.4,
+        p.roll * 0.5,
+        f.rotation + Math.sin(progress * Math.PI) * 0.15,
         p.roll,
       );
       if (f.magnet && !lowMotion) {

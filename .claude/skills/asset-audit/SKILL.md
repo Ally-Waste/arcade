@@ -50,7 +50,7 @@ npm run measure
 - The HDR header line, such as `-Y 512 +X 1024`, gives its resolution.
 - `gltf-transform inspect` lists meshes, primitives, vertex counts, materials, embedded texture dimensions and sizes, animations, and extensions. Use the same pinned version as `tools/build-assets.mjs`.
 - `npm run measure` gives `transferKB` and the eight heaviest resources for the real first load. This is the number the budget binds. Bytes on disk are not bytes transferred. Compression and caching change them.
-- Run `npm test`. `tests/assets.test.js` checks the GLB contracts: skin, clips, morphs, bag roots, and compression. A failing contract is a format violation.
+- Run `npm test`. `tests/assets.test.js` checks the GLB contracts: skin, clips, morphs, bag roots, the bin's triangle and logo contract, and compression. A failing contract is a format violation.
 
 ## Compliance checks
 

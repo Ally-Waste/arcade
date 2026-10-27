@@ -13,6 +13,8 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 import { CHARACTERS, createCharacter } from "./character.js";
+import { createBin } from "./waste-bin.js";
+import { pickupLooks } from "./pickup-looks.js";
 import {
   createCommunity,
   createCommunityVista,
@@ -40,9 +42,14 @@ import { routeTheme, COMMUNITY_DISTANCE } from "./route.js";
 const SWAPPABLE = new Set(["ready", "countdown"]);
 const CHUNKS = 11,
   LENGTH = 14;
+// Residents set their bins out by hand, so each one turns a few degrees off
+// square, never far enough to hide the logo.
+function binYaw(id) {
+  const hash = [...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) | 0, 7);
+  return ((hash % 1000) / 1000) * 0.14;
+}
 function makeItem(type) {
   const g = new THREE.Group();
-  if (type === "bag") return g;
   if (type === "box") {
     box(g, mat("#bb8c52", 0.92), 0, 0.52, 0, 1.42, 1.04, 1.18, 0.055);
     box(g, mat("#d5ac70", 0.88), 0, 1.055, 0, 1.45, 0.045, 1.2, 0.018);
@@ -446,12 +453,14 @@ export class GameWorld {
     this.serviceMarkerMatrix = new THREE.Matrix4();
     this.scene.add(this.serviceMarkers);
     this.pools = new Map();
-    this.prototypes = new Map(
-      ["bag", "box", "cart", "bar", "magnet"].map((type) => [
+    const { bin, ready: binReady } = createBin();
+    this.prototypes = new Map([
+      ["bag", bin],
+      ...["box", "cart", "bar", "magnet"].map((type) => [
         type,
         bake(makeItem(type)),
       ]),
-    );
+    ]);
     this.previewProps = new THREE.Group();
     for (const [type, lane, z] of [
       ["bag", 1, -5],
@@ -462,6 +471,7 @@ export class GameWorld {
     ]) {
       const mesh = this.prototypes.get(type).clone();
       mesh.position.set(LANES[lane], 0, z);
+      if (type === "bag") mesh.rotation.y = binYaw(`preview${z}`);
       this.previewProps.add(mesh);
     }
     this.scene.add(this.previewProps);
@@ -505,6 +515,7 @@ export class GameWorld {
     this.effects = new CollectionEffects(this.scene, {
       onArrival: (event) => this.onCollectionArrival?.(event),
     });
+    this.looks = pickupLooks();
     this.bagVariants = [];
     const bagsReady = new GLTFLoader()
       .setMeshoptDecoder(MeshoptDecoder)
@@ -515,27 +526,20 @@ export class GameWorld {
           if (!group) throw new Error(`Missing bag asset ${name}`);
           this.bagVariants.push(mergeBag(group));
         }
-        this.prototypes.set("bag", this.bagVariants[0]);
-        // Replace loading placeholders in the attract scene with the actual assets.
-        const placeholders = this.previewProps.children.slice(0, 3);
-        placeholders.forEach((old, i) => {
-          const mesh = this.bagVariants[i].clone(true);
-          mesh.position.copy(old.position);
-          this.previewProps.remove(old);
-          this.previewProps.add(mesh);
-        });
+        this.prototypes.set("loose", this.bagVariants[0]);
       });
     this.ready = Promise.all([
       this.ready,
       materialsReady(),
       this.player.ready,
+      binReady,
       bagsReady,
     ]).then(() => this.warmUp());
   }
   // Compiles the shaders a run will need before Play is enabled: the magnet
   // effect, and one of each obstacle, which otherwise compile on first sight.
   async warmUp() {
-    const samples = ["box", "cart", "bar", "magnet"].map((type, i) => {
+    const samples = ["box", "cart", "bar", "magnet", "loose"].map((type, i) => {
       const mesh = this.prototypes.get(type).clone();
       mesh.position.set(LANES[i % 3], 0, -40 - i * 4);
       this.scene.add(mesh);
@@ -787,20 +791,17 @@ export class GameWorld {
       if (!this.pools.has(type)) this.pools.set(type, []);
       this.pools.get(type).push(mesh);
     });
+    return type === "loose";
   }
   getItemMesh(type, id = "") {
-    const pooled = this.pools.get(type)?.pop();
-    if (pooled) {
-      pooled.scale.setScalar(1);
-      return pooled;
-    }
-    const variant =
-      type === "bag" && this.bagVariants?.length
-        ? this.bagVariants[
-            [...String(id)].reduce((n, c) => n + c.charCodeAt(0), 0) % 3
-          ]
+    const prototype =
+      type === "loose"
+        ? this.bagVariants[[...String(id)].reduce((n, c) => n + c.charCodeAt(0), 0) % 3]
         : this.prototypes.get(type);
-    return variant.clone(true);
+    const mesh = this.pools.get(type)?.pop() ?? prototype.clone(true);
+    mesh.scale.setScalar(1);
+    if (type === "bag" || type === "loose") mesh.rotation.y = binYaw(id);
+    return mesh;
   }
   burst(lane, hit = false) {
     if (hit) {
@@ -824,6 +825,7 @@ export class GameWorld {
     for (const [id, entry] of this.itemMeshes) this.release(id, entry);
     this.particles = [];
     this.effects.reset();
+    this.looks.reset();
     this.serviceMarkers.count = 0;
     this.shake = 0;
     this.resetSections();
@@ -944,8 +946,9 @@ export class GameWorld {
       if (!active.has(item.id)) continue;
       let entry = this.itemMeshes.get(item.id);
       if (!entry) {
-        const mesh = this.getItemMesh(item.type, item.id);
-        entry = { mesh, type: item.type };
+        const type = item.type === "bag" ? this.looks.next(item) : item.type;
+        const mesh = this.getItemMesh(type, item.id);
+        entry = { mesh, type };
         this.scene.add(mesh);
         this.itemMeshes.set(item.id, entry);
       }

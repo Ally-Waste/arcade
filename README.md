@@ -24,7 +24,7 @@ Vite prints the local URL. `npm run build` creates the portable static site in `
 | Start from title | Enter or Play       |
 | Phone            | Swipe left, right, up, down |
 
-Collect bags for 25 points each, build a multiplier every eight pickups without a collision, and collect the magnet for nine seconds of collection across all lanes. Jump boxes, slide below striped maintenance barriers, and change lanes around tall bulk-furniture piles. Three collisions end the shift. A hit gives a brief recovery window and resets the multiplier. Distance and successful obstacle clearances also score points.
+Collect the Ally Waste trash cans residents set out for 25 points each (now and then a loose bag, which valets take too and which counts the same), build a multiplier every eight pickups without a collision, and collect the magnet for nine seconds of collection across all lanes. Jump boxes, slide below striped maintenance barriers, and change lanes around tall bulk-furniture piles. Three collisions end the shift. A hit gives a brief recovery window and resets the multiplier. Distance and successful obstacle clearances also score points.
 
 The route visits a new community every 280 metres, starting at Palm Terrace, then Foundry Lofts, The Oasis, Parkline Residences and Cedar & Glass.
 
@@ -53,13 +53,13 @@ Use `?debug=1` to inspect FPS, draw calls, submitted triangles across all render
 
 ## Designed route sequences
 
-Runs begin with a steering pattern, followed by jump and slide rhythms. Later runs mix seven authored patterns, mirrored left/right, without immediate repeats. Each pattern returns to the centre lane and ends in a clear recovery stretch. Bags mark the intended line before and after obstacles; jump and slide challenges always have an adjacent open escape lane. Every third recovery offers a magnet and a fan of pickups.
+Runs begin with a steering pattern, followed by jump and slide rhythms. Later runs mix seven authored patterns, mirrored left/right, without immediate repeats. Each pattern returns to the centre lane and ends in a clear recovery stretch. Cans mark the intended line before and after obstacles; jump and slide challenges always have an adjacent open escape lane. Every third recovery offers a magnet and a fan of pickups.
 
 Obstacle spacing scales with speed to preserve at least 1.3 seconds between beats. Recovery gaps preserve at least 3.6 seconds between the last obstacle and the next pattern. Generation uses absolute route distance with a bounded 90-metre streaming window, so frame rate does not alter the route. The debug panel includes a seeded Sequence rehearsal; practice runs do not save records.
 
 ## Service objectives
 
-Clean Sweep awards 250 points for collecting every green-ringed bag in a marked stretch. The opening six bags form the first objective; each authored sequence then provides another. Unmarked recovery pickups are bonus opportunities outside that goal, and magnet pickups count toward marked targets. Missing a bag ends that stretch’s eligibility and the next stretch starts fresh.
+Clean Sweep awards 250 points for collecting every green-ringed can in a marked stretch. The opening six cans form the first objective; each authored sequence then provides another. Unmarked recovery pickups are bonus opportunities outside that goal, and magnet pickups count toward marked targets. Missing a can ends that stretch’s eligibility and the next stretch starts fresh.
 
 Safe Service awards 500 points at each completed 280-metre community if there were no collisions. Contacts during damage protection still invalidate it. Collision checks use the actual encounter distance so boundaries are attributed correctly. Progress pauses with the game, restart resets all goals, and the end-of-run summary shows both completion counts and the bonus already included in the score. These remain browser-local gameplay objectives; no backend is required.
 
