@@ -50,7 +50,10 @@ async function newPage() {
   const page = await context.newPage();
   const requests = [],
     errors = [];
-  page.on("request", (r) => requests.push(new URL(r.url()).pathname));
+  page.on("request", (r) => {
+    const { protocol, pathname } = new URL(r.url());
+    if (protocol.startsWith("http")) requests.push(pathname);
+  });
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.addInitScript(() => {
