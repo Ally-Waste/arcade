@@ -16,6 +16,7 @@ const run = (command, args) => {
 mkdirSync(path.join(root, "tools/.cache"), { recursive: true });
 run(process.execPath, ["tools/prepare-snow.mjs"]);
 run(process.execPath, ["tools/vest-logo.mjs"]);
+run(process.execPath, ["tools/bin-logo.mjs"]);
 for (const [script, name] of [
   ["build_snow.py", "valet"],
   ["build_bags.py", "trash-bags"],

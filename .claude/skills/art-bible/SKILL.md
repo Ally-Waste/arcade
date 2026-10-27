@@ -13,7 +13,7 @@ Output is `docs/design/art-bible.md`. Write it directly.
 ## Gather inputs
 
 - `RESEARCH.md` states the quality target and the genre references.
-- `ART_PIPELINE.md` records the character, bag, and community scenery decisions already made, and the asset contracts the tests enforce.
+- `ART_PIPELINE.md` records the character, bin, bag, and community scenery decisions already made, and the asset contracts the tests enforce.
 - `CLAUDE.md` holds the performance budgets. They bind section 8.
 - `src/game/communities.js` and `src/game/community-vistas.js` define the five communities and their palettes.
 - `src/style.css` holds the UI type and color choices.
