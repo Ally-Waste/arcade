@@ -39,9 +39,10 @@ export const SHADOW_TIERS = {
   auto: { x: [-12, 16], z: [-100, NEAREST_GROUND_Z], texels: 2048 * 2048 },
   low: { x: [-10, 10], z: [-48, NEAREST_GROUND_Z], texels: 1024 * 1024 },
 };
-// How far toward the camera the sun throws the shadow of something this tall.
-export const shadowReach = (rig, height) =>
-  Math.max(0, (height * rig.toward[2]) / rig.toward[1]);
+// How far along z the sun moves the shadow of a point this high: negative
+// is forward, along the run, when the sun is behind the camera.
+export const shadowShiftZ = (rig, height) =>
+  (-height * rig.toward[2]) / rig.toward[1];
 const CASTER_HEIGHT = 21;
 
 // Places the sun and sizes its shadow box to cover the tier's ground plus

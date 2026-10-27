@@ -39,7 +39,7 @@ import {
   SHADOW_TIERS,
   NEAREST_GROUND_Z,
   fitSunShadow,
-  shadowReach,
+  shadowShiftZ,
 } from "./sun.js";
 
 // A new character takes over on the title screen or at the countdown, so a
@@ -47,12 +47,12 @@ import {
 const SWAPPABLE = new Set(["ready", "countdown"]);
 const CHUNKS = 11,
   LENGTH = 14,
-  SCENERY_HEIGHT = 11.2;
+  SCENERY_SHADOW_SHIFT = shadowShiftZ(SUN_RIG, 11.2);
 // A strip behind the camera stays drawn while its shadow can still fall on
 // ground in view, and is recycled to the far end only after that.
 const KEEP_BEHIND = Math.max(
     13,
-    NEAREST_GROUND_Z + shadowReach(SUN_RIG, SCENERY_HEIGHT),
+    NEAREST_GROUND_Z - Math.min(0, SCENERY_SHADOW_SHIFT),
   ),
   RECYCLE_Z = Math.max(28, KEEP_BEHIND + LENGTH / 2);
 function makeItem(type) {
@@ -287,6 +287,7 @@ export class GameWorld {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog("#edccb0", 43, 112);
     this.farCull = -112;
+    this.shadowFarZ = SHADOW_TIERS[quality].z[0];
     this.camera = new THREE.PerspectiveCamera(53, 1, 0.15, 170);
     this.fill = new THREE.HemisphereLight("#b9d2e5", "#8f7561", SUN_RIG.fill);
     this.scene.add(this.fill);
@@ -640,6 +641,7 @@ export class GameWorld {
       SHADOW_TIERS[value],
       this.renderer.capabilities.maxTextureSize,
     );
+    this.shadowFarZ = SHADOW_TIERS[value].z[0];
     this.scene.fog.near = phone ? 34 : 43;
     this.scene.fog.far = phone ? 88 : 112;
     this.farCull = phone ? -90 : -112;
@@ -654,6 +656,16 @@ export class GameWorld {
       );
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;
+      // Instances run nearest first, so the shadow pass draws only the
+      // leading strips that can shade the tier's ground.
+      mesh.userData.casters = 0;
+      mesh.onBeforeShadow = () => {
+        mesh.userData.drawn = mesh.count;
+        mesh.count = mesh.userData.casters;
+      };
+      mesh.onAfterShadow = () => {
+        mesh.count = mesh.userData.drawn;
+      };
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.scene.add(mesh);
       return mesh;
@@ -668,10 +680,15 @@ export class GameWorld {
     this.syncSections();
   }
   syncSections() {
+    const shadedFrom = this.shadowFarZ - Math.max(0, SCENERY_SHADOW_SHIFT);
     const sync = (meshes, sections) => {
+      const casters = sections.filter(
+        (s) => s.z + LENGTH / 2 > shadedFrom,
+      ).length;
       for (const mesh of meshes) {
         mesh.visible = sections.length > 0;
         mesh.count = sections.length;
+        mesh.userData.casters = casters;
         for (let i = 0; i < sections.length; i++) {
           this.sectionMatrix.makeTranslation(0, 0, sections[i].z);
           mesh.setMatrixAt(i, this.sectionMatrix);
@@ -683,12 +700,14 @@ export class GameWorld {
       // Keep the coverage pool longer than the fog range, but don't submit
       // strips behind the camera that can no longer shade the view, or
       // strips entirely swallowed by far fog.
-      const sections = this.sections.filter(
-        (s) =>
-          s.theme === theme &&
-          s.z - LENGTH / 2 < KEEP_BEHIND &&
-          s.z + LENGTH / 2 > this.farCull,
-      );
+      const sections = this.sections
+        .filter(
+          (s) =>
+            s.theme === theme &&
+            s.z - LENGTH / 2 < KEEP_BEHIND &&
+            s.z + LENGTH / 2 > this.farCull,
+        )
+        .sort((a, b) => b.z - a.z);
       sync(this.sectionBatches[theme], sections);
       // Landmarks are spaced out; quieter garden stretches and alternating
       // woodland planting keep the repeating architecture from dominating.
