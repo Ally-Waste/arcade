@@ -82,7 +82,7 @@ for sign,side in [(-1,'L'),(1,'R')]:
   ell(body,heel+splay@Vector((k*.042,.245-.014*abs(k),-.002)),(w,l,.029),'foot_'+side,splay)
 # Arms are separate shells so the implicit surface cannot web them to the
 # torso. Shoulder balls sit on the joint and sink into the chest, under the vest.
-arms=[];PALM={}
+arms=[];PALM={};CUFF={}
 for sign,side in [(-1,'L'),(1,'R')]:
  A=[];sh,el,wr,pw=(mirror(v,sign) for v in (SH,EL,WR,PW))
  ball(A,sh,.056,'upper_arm_'+side);chain(A,sh,el,.047,.036,'upper_arm_'+side,4)
@@ -94,6 +94,11 @@ for sign,side in [(-1,'L'),(1,'R')]:
  # longer, and curl a little toward the palm so the run stays relaxed.
  d=(mirror(PW,sign)+Vector((0,.01,-.05))-wr).normalized();t=Vector((0,1,0));t=(t-d*t.dot(d)).normalized();n=t.cross(d)*sign
  C=wr+d*.0526;PALM[side]=(n,d)
+ # Work gloves to match the valet's. The cuff is a band across the wrist,
+ # measured along the mean of the forearm and hand axes so it sits square to
+ # both. A stiff ring in the field gives its top edge a step in silhouette.
+ ax=((wr-el).normalized()+d).normalized();CUFF[side]=(wr,ax)
+ cu=(t-ax*t.dot(ax)).normalized();ell(A,wr+ax*-.006,(.033,.033,.008),'forearm_'+side,Matrix((cu.cross(ax),cu,ax)).transposed(),4)
  ell(A,C,(.0202,.0459,.0347),'hand_'+side,Matrix((n,t,d)).transposed())
  for k in range(4):
   u=(k-1.5)/1.5;a=u*.3;f=d*cos(a)+t*sin(a);L=.0549 if abs(u)<.5 else .0459
@@ -163,17 +168,29 @@ for e in eyes:
   if loc:ball(body,loc-n*.012,.022-.004*abs(k-3)/3,'head')
 bodyMesh=shell(body,.012,VOXEL)
 bvh=BVHTree.FromPolygons([v.co for v in bodyMesh.vertices],[p.vertices for p in bodyMesh.polygons])
+# Position along the arm from the wrist, toward the fingertips. The glove's
+# colour edges are cut on it, so they run straight round the wrist.
+def wristS(p,side):wr,ax=CUFF[side];return (p-wr).dot(ax)
+CUFF_TOP,CUFF_END,EDGE=-.016,.002,.0006
 # The fingers need a fine grid to stay apart, which would bloat the arms. The
-# fine shell is decimated to a fifth, weighted so the cuts fall on the arm and
-# the paw keeps its detail.
-def armShell(elems):
+# fine shell is decimated to about a fifth, weighted so the cuts fall on the
+# arm and the paw keeps its detail.
+def armShell(elems,side):
  tmp=bpy.data.objects.new('tmp',shell(elems,.004,.0045));scene.collection.objects.link(tmp)
  vg=tmp.vertex_groups.new(name='arm')
- for v in tmp.data.vertices:vg.add([v.index],1-sum(x for b,x in normalize(field(v.co,elems)).items() if b.startswith('hand')),'REPLACE')
- dm=tmp.modifiers.new('decimate','DECIMATE');dm.ratio=.2;dm.vertex_group='arm'
+ # The cuff is spared most of the cuts too, so it stays round, and the ratio
+ # rises to match so the forearm keeps as many vertices as before the gloves.
+ for v in tmp.data.vertices:vg.add([v.index],1-max(.7*smooth(CUFF_TOP-.016,CUFF_TOP-.006,wristS(v.co,side)),sum(x for b,x in normalize(field(v.co,elems)).items() if b.startswith('hand'))),'REPLACE')
+ dm=tmp.modifiers.new('decimate','DECIMATE');dm.ratio=.215;dm.vertex_group='arm'
  bpy.context.view_layer.update();out=bpy.data.meshes.new_from_object(tmp.evaluated_get(bpy.context.evaluated_depsgraph_get()));bpy.data.objects.remove(tmp)
+ # Each glove colour edge is a pair of loops cut a millimetre apart, so the
+ # colour turns over within that strip however coarse the decimated wrist is.
+ bm=bmesh.new();bm.from_mesh(out);wr,ax=CUFF[side]
+ for s_ in (CUFF_TOP-EDGE,CUFF_TOP+EDGE,CUFF_END-EDGE,CUFF_END+EDGE):
+  bmesh.ops.bisect_plane(bm,geom=bm.verts[:]+bm.edges[:]+bm.faces[:],plane_co=wr+ax*s_,plane_no=ax)
+ bm.to_mesh(out);bm.free();out.update()
  return out
-armMeshes=[(A,armShell(A)) for A in arms]
+armMeshes=[(A,armShell(A,side),side) for A,side in zip(arms,'LR')]
 
 # Every furred surface ends up in one mesh with one material, so the runtime
 # never merges it (merging drops COLOR_0) and it costs a single draw.
@@ -183,6 +200,8 @@ def addpart(part,vs,fs,cols,ws):
 # Colours are set for the game's ACES exposure: lighter chestnuts hit the
 # shoulder of the curve under the sun, where red compresses and fur turns peach.
 RUST=rgb('#82401c');BACK=rgb('#4e220c');STRIPE=rgb('#24120a');CREAM=rgb('#e6c79a');PAW=rgb('#4e2512');EAR=rgb('#b97a5c')
+# The valet's charcoal work gloves (build_snow.py), with a cuff in the vest's yellow.
+GLOVE=rgb('#343a32');CUFFC=rgb('#d6e21e')
 torsoMesh=shell([e for e in body if e[4] in ('hips','spine','neck')],.02)
 torsoBvh=BVHTree.FromPolygons([v.co for v in torsoMesh.vertices],[p.vertices for p in torsoMesh.polygons])
 def furColour(p,n,w):
@@ -200,12 +219,15 @@ def furColour(p,n,w):
  c=mix(c,CREAM,max(bib,eye,mz,cheek))
  # Brown fur runs down between the eyes to the top of the muzzle.
  c=mix(c,RUST,smooth(.028,.008,abs(p.x))*smooth(EYE_Z-.06,EYE_Z-.01,p.z)*front)
- return mix(c,PAW,smooth(.45,.85,sum(w.get(b+'_'+s,0) for b in ('hand','foot') for s in 'LR'))*.6)
-def addShell(me,elems):
+ return mix(c,PAW,smooth(.45,.85,sum(w.get('foot_'+s,0) for s in 'LR'))*.6)
+def gloveColour(p,n,w,side):
+ s_=wristS(p,side);c=mix(furColour(p,n,w),CUFFC,smooth(CUFF_TOP-EDGE,CUFF_TOP+EDGE,s_))
+ return mix(c,GLOVE,smooth(CUFF_END-EDGE,CUFF_END+EDGE,s_))
+def addShell(me,elems,colour=furColour):
  ws=[normalize(field(v.co,elems)) for v in me.vertices]
- addpart(fur,[v.co for v in me.vertices],[tuple(p.vertices) for p in me.polygons],[furColour(v.co,v.normal,w) for v,w in zip(me.vertices,ws)],ws)
+ addpart(fur,[v.co for v in me.vertices],[tuple(p.vertices) for p in me.polygons],[colour(v.co,v.normal,w) for v,w in zip(me.vertices,ws)],ws)
 addShell(bodyMesh,body)
-for A,me in armMeshes:addShell(me,A)
+for A,me,side in armMeshes:addShell(me,A,lambda p,n,w,side=side:gloveColour(p,n,w,side))
 
 # Tail: a fluffy cartoon plume, not sculpted hair. It is its own metaball
 # shell of a dozen big soft puffs strung along an S, growing from a slim root
