@@ -7,6 +7,7 @@ import { mountReviewControls } from "./game/review-controls.js";
 import { GameAudio } from "./game/audio.js";
 import { autopilotAction } from "./game/autopilot.js";
 import { startMeasurement } from "./game/measure.js";
+import { characterName } from "./game/character.js";
 
 const icon = (name, size = 20) => {
   const paths = {
@@ -76,6 +77,7 @@ let settings = {
   motion: !matchMedia("(prefers-reduced-motion: reduce)").matches,
   ...read("ally-arcade-settings-v2", {}),
 };
+settings.character = characterName(settings.character);
 const format = (n) => Math.floor(n).toLocaleString("en-US");
 const best = () => Math.max(0, ...records.map((r) => Number(r.score) || 0));
 
@@ -199,6 +201,7 @@ try {
   world = new GameWorld($("#world"), {
     lowMotion: !settings.motion,
     quality: settings.quality,
+    character: settings.character,
   });
   world.setQuality(settings.quality);
   world.onCollectionArrival = (event) => {
@@ -567,7 +570,7 @@ function openDialog(type) {
       `<h2 id="dialog-title">Your best shifts</h2>${records.length ? `<div class="records-list">${records.map((r, i) => `<div><span class="rank">${String(i + 1).padStart(2, "0")}</span><span><b>${format(r.score)} pts</b><small>${format(r.bags)} bags · ${format(r.distance)} m</small></span><time>${new Date(r.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</time>${i === 0 ? icon("trophy", 20) : ""}</div>`).join("")}</div>` : `<div class="empty-records">${icon("trophy", 44)}<p>Finish a run to save your first score.</p></div>`}<p class="dialog-note">Personal records live in this browser on this device.</p>`;
   if (type === "settings")
     $("#dialog-content").innerHTML =
-      `<h2 id="dialog-title">Settings</h2><div class="settings-list"><label><span><b>Sound</b></span><input type="checkbox" id="audio-setting" ${!settings.muted ? "checked" : ""}></label><label><span><b>Extra motion</b><small>Camera feedback and particles.</small></span><input type="checkbox" id="motion-setting" ${settings.motion ? "checked" : ""}></label><label><span><b>Graphics quality</b><small>Try Performance for a smoother run.</small></span><select id="quality-setting"><option value="auto">Balanced</option><option value="high">Cinematic</option><option value="low">Performance</option></select></label></div>`;
+      `<h2 id="dialog-title">Settings</h2><div class="settings-list"><label><span><b>Character</b></span><select id="character-setting"><option value="squirrel">Squirrel</option><option value="valet">Valet</option></select></label><label><span><b>Sound</b></span><input type="checkbox" id="audio-setting" ${!settings.muted ? "checked" : ""}></label><label><span><b>Extra motion</b><small>Camera feedback and particles.</small></span><input type="checkbox" id="motion-setting" ${settings.motion ? "checked" : ""}></label><label><span><b>Graphics quality</b><small>Try Performance for a smoother run.</small></span><select id="quality-setting"><option value="auto">Balanced</option><option value="high">Cinematic</option><option value="low">Performance</option></select></label></div>`;
   dialog.showModal();
   $("#guide-done")?.addEventListener("click", () => dialog.close());
   $("#guide-practice")?.addEventListener("click", () => {
@@ -576,6 +579,12 @@ function openDialog(type) {
   });
   if (type === "settings") {
     $("#quality-setting").value = settings.quality;
+    $("#character-setting").value = settings.character;
+    $("#character-setting").onchange = (e) => {
+      settings.character = characterName(e.target.value);
+      world?.setCharacter(settings.character);
+      write("ally-arcade-settings-v2", settings);
+    };
     $("#audio-setting").onchange = (e) => {
       settings.muted = !e.target.checked;
       audio.unlock();
