@@ -39,23 +39,25 @@ export class Music {
     this.targets = {};
   }
 
+  // One format for every track, so the stems share one codec delay. If any
+  // track fails in the first format, the whole set loads in the other.
   load() {
-    this.loading ??= this.fetchTrack("title").then(() =>
-      Promise.all(Object.keys(TRACKS).filter((name) => name !== "title").map((name) => this.fetchTrack(name))),
-    );
+    this.loading ??= (async () => {
+      for (const format of opusFirst() ? ["ogg", "m4a"] : ["m4a", "ogg"]) {
+        try {
+          await this.fetchTrack("title", format);
+          await Promise.all(Object.keys(TRACKS).filter((name) => name !== "title").map((name) => this.fetchTrack(name, format)));
+          return;
+        } catch {}
+      }
+    })();
     return this.loading;
   }
 
-  async fetchTrack(name) {
-    this.formats ??= opusFirst() ? ["ogg", "m4a"] : ["m4a", "ogg"];
-    for (const format of this.formats) {
-      try {
-        const response = await fetch(`${import.meta.env.BASE_URL}assets/audio/${name}.${format}`);
-        if (!response.ok) continue;
-        this.buffers[name] = await this.context.decodeAudioData(await response.arrayBuffer());
-        return;
-      } catch {}
-    }
+  async fetchTrack(name, format) {
+    const response = await fetch(`${import.meta.env.BASE_URL}assets/audio/${name}.${format}`);
+    if (!response.ok) throw new Error(`${name}.${format}: ${response.status}`);
+    this.buffers[name] = await this.context.decodeAudioData(await response.arrayBuffer());
   }
 
   update(want, level, muted) {
@@ -124,20 +126,24 @@ export class Music {
     return { name, source, gain: node };
   }
 
-  // Ends every voice at `when` with a short fade so nothing clicks.
+  // Fades every voice out over `fade` seconds ending at `when`, or ending
+  // `fade` from now if `when` is sooner, so nothing cuts mid-waveform.
   stop(when, fade) {
+    const start = Math.max(this.context.currentTime, when - fade);
+    const end = Math.max(when, start + fade);
     for (const { source, gain } of this.voices) {
-      gain.gain.cancelScheduledValues(when - fade);
-      gain.gain.setValueAtTime(gain.gain.value, Math.max(this.context.currentTime, when - fade));
-      gain.gain.linearRampToValueAtTime(0, when);
+      gain.gain.cancelScheduledValues(start);
+      gain.gain.setValueAtTime(gain.gain.value, start);
+      gain.gain.linearRampToValueAtTime(0, end);
       try {
-        source.stop(when + 0.01);
+        source.stop(end + 0.01);
       } catch {}
     }
     this.voices = [];
   }
 
-  // Slows the stems to a halt like a turntable losing power.
+  // Slows the stems to a halt like a turntable losing power. They stay in
+  // `voices` so a scene change during the power-down fades them out too.
   powerDown(now) {
     for (const { source, gain } of this.voices) {
       source.playbackRate.setValueAtTime(1, now);
@@ -147,7 +153,6 @@ export class Music {
       gain.gain.linearRampToValueAtTime(0, now + POWER_DOWN);
       source.stop(now + POWER_DOWN + 0.02);
     }
-    this.voices = [];
   }
 
   snapshot() {
@@ -161,7 +166,7 @@ export class Music {
       now: this.context.currentTime,
       bus: this.bus.gain.value,
       cutoff: this.tone.frequency.value,
-      voices: this.voices.map((v) => ({ name: v.name, gain: v.gain.gain.value })),
+      voices: this.voices.map((v) => ({ name: v.name, gain: v.gain.gain.value, rate: v.source.playbackRate.value })),
       rmsDb: 20 * Math.log10(Math.max(rms, 1e-9)),
     };
   }

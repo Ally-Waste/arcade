@@ -314,18 +314,30 @@ await page.evaluate(() => {
   window.__model.invincible = 0;
 });
 await page.waitForFunction(() => window.__model.state === "over", null, { timeout: 60000 });
-await sleep(300);
+await sleep(1400);
 const over = await snap();
-check("game over powers the stems down and queues the sting", over.scene === "over" && over.voices.length === 1 && over.voices[0].name === "sting", over.voices);
+const stemsStopped = over.voices.filter((v) => v.name !== "sting").every((v) => v.rate < 0.01 && v.gain < 0.01);
+check("game over powers the stems down and plays the sting", over.scene === "over" && stemsStopped && over.voices.some((v) => v.name === "sting") && over.voices.length === 4, over.voices);
 await sleep(10000);
 const afterRms = await rmsOver(1000);
 check("the result card is silent once the sting ends", afterRms < -80, { rmsDb: +afterRms.toFixed(1) });
 
 await page.click("#again-button");
 await page.waitForFunction(() => window.__audio.music.snapshot().scene === "run", null, { timeout: 5000 });
-await page.evaluate(() => (window.__model.lives = 99));
 await sleep(1500);
 check("play again restarts the stems", (await rmsOver(1000)) > -50);
+
+// Play again during the power-down: the dying run must fade out, not play on
+// under the new one.
+await page.evaluate(() => Object.assign(window.__model, { lives: 1, invincible: 0 }));
+await page.waitForFunction(() => window.__model.state === "over", null, { timeout: 60000 });
+await sleep(300);
+await page.click("#again-button");
+await sleep(1500);
+const quick = await snap();
+check("play again during the power-down leaves only the new stems", quick.scene === "run" && quick.voices.length === 3 && quick.voices.every((v) => v.rate === 1), quick.voices);
+await page.evaluate(() => Object.assign(window.__model, { lives: 99, invincible: 1e9 }));
+await page.waitForFunction(() => window.__model.state === "running", null, { timeout: 5000 });
 await page.evaluate(() => window.__model.command("pause"));
 await page.click("#pause-home");
 await sleep(800);
