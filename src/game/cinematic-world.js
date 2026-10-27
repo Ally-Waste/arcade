@@ -1016,24 +1016,26 @@ export class GameWorld {
       10,
       dt,
     );
-    // Portrait phones get a taller field of view from higher and further
-    // back, aimed lower, so all three lanes and the road ahead fill the
-    // screen instead of the sky.
+    // Portrait phones get a taller field of view from further back, aimed
+    // lower, so all three lanes and the road ahead fill the screen instead
+    // of the sky. The height stays at least 0.6 m under the interior's
+    // pendant fixtures (4.85) with shake, so a hallway keeps its ceiling
+    // overhead instead of at the lens.
     const portrait = this.camera.aspect < 1;
     const kick = this.lowMotion ? 0 : this.shake,
       offset = this.camera.aspect > 1.25 ? this.preview * 2.25 : 0;
     this.camera.position.set(
       -offset + this.camX + (Math.random() - 0.5) * kick,
-      (portrait ? 4.8 : 3.3) - this.dip * 0.07 + (Math.random() - 0.5) * kick * 0.4,
-      portrait ? 11.0 : 9.7,
+      (portrait ? 3.7 : 3.3) - this.dip * 0.07 + (Math.random() - 0.5) * kick * 0.4,
+      portrait ? 10.4 : 9.7,
     );
     this.camera.lookAt(
       -offset * 0.85 + this.camX * 0.4,
-      portrait ? -0.9 : 1.65,
+      portrait ? -0.8 : 1.65,
       -15,
     );
     this.camera.rotateZ(this.roll);
-    const baseFov = portrait ? 80 : 53;
+    const baseFov = portrait ? 78 : 53;
     this.camera.fov = THREE.MathUtils.damp(
       this.camera.fov,
       (running ? baseFov + (model.speed - 11) * 0.35 : baseFov) - this.punch * 5,
