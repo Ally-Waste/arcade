@@ -16,7 +16,7 @@ const video = $("#video"),
   overlay = $("#overlay"),
   ctx = overlay.getContext("2d");
 const WINDOW = 300;
-const TORSO = [11, 12, 23, 24];
+const LOGGED_POINTS = [11, 12, 23, 24, 15, 16];
 const LANE_STRIP_SHOULDER_WIDTHS = 2;
 
 const session = {
@@ -36,7 +36,7 @@ const session = {
   drill: [],
 };
 const PROMPTS = { LEFT: "left", RIGHT: "right", JUMP: "jump", DUCK: "slide" };
-const LABEL = { left: "LEFT", right: "RIGHT", jump: "JUMP", slide: "DUCK" };
+const LABEL = { left: "LEFT", right: "RIGHT", jump: "JUMP", slide: "DUCK", start: "HANDS UP" };
 
 let detector, rawDetector, landmarker;
 let drill = null;
@@ -109,7 +109,7 @@ function onFrame(now, metadata) {
     inferMs: round(after - before),
     pipelineMs: round(after - captured),
     pose: Boolean(landmarks),
-    torso: landmarks && TORSO.flatMap((i) => [landmarks[i].x, landmarks[i].y, landmarks[i].visibility].map((v) => Math.round(v * 1e4) / 1e4)),
+    torso: landmarks && LOGGED_POINTS.flatMap((i) => [landmarks[i].x, landmarks[i].y, landmarks[i].visibility].map((v) => Math.round(v * 1e4) / 1e4)),
   };
   session.frames.push(frame);
 

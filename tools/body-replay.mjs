@@ -10,7 +10,7 @@ const overrides = Object.fromEntries(
   }),
 );
 const detector = new BodyDetector({ ...session.config, ...overrides });
-const TORSO = [11, 12, 23, 24];
+const LOGGED_POINTS = [11, 12, 23, 24, 15, 16];
 const calibrations = session.calibrations ?? [];
 const replayed = [];
 for (const frame of session.frames) {
@@ -21,9 +21,9 @@ for (const frame of session.frames) {
   let landmarks = null;
   if (frame.torso) {
     landmarks = [];
-    TORSO.forEach((index, i) => {
+    LOGGED_POINTS.forEach((index, i) => {
       const [x, y, visibility] = frame.torso.slice(i * 3, i * 3 + 3);
-      landmarks[index] = { x, y, visibility };
+      if (x !== undefined) landmarks[index] = { x, y, visibility };
     });
   }
   replayed.push(...detector.update({ t: frame.t, landmarks }));
