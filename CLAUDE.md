@@ -21,7 +21,7 @@ After the render-budget branch (same machine): 1.9 MB first load; desktop tier 2
 
 ## Tiers
 
-`quality` in settings. `high` is the booth and desktop tier: composer with GTAO, bloom and title-screen bokeh, 4096 shadow map. `auto` is the same stack with a 2048 shadow map at 1.5× DPR. `low` is the phone tier: direct render with hardware multisampling, 1024 PCF shadow map over a short range, no rect-area softbox, nearer fog and culling. Coarse-pointer touch devices with a small screen start on `low`. Anything drawn with a custom shader must include the tone-mapping and colour-space output chunks so it matches across tiers.
+`quality` in settings. `high` is the booth and desktop tier: composer with GTAO, bloom and title-screen bokeh, a 4096²-texel shadow map. `auto` is the same stack with a 2048²-texel shadow map at 1.5× DPR. `low` is the phone tier: direct render with hardware multisampling, a 1024²-texel PCF shadow map over a shorter range, no rect-area softbox, nearer fog and culling. Coarse-pointer touch devices with a small screen start on `low`. Anything drawn with a custom shader must include the tone-mapping and colour-space output chunks so it matches across tiers. The sun's shadow box is fitted from the ground each tier must shadow (`SHADOW_TIERS` in `src/game/sun.js`); change that ground, never the box by hand, or a shadow edge appears in view.
 
 ## Working here
 
