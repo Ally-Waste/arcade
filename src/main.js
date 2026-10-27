@@ -777,6 +777,12 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+if (params.get("input") === "body")
+  import("./game/body-mode.js")
+    .then(({ startBodyMode }) =>
+      startBodyMode({ stage, input, model, start: beginRun }),
+    )
+    .catch((error) => console.error("Body mode is unavailable:", error));
 if (params.has("measure") && world)
   startMeasurement({
     model,
