@@ -30,13 +30,18 @@ export const SUN_RIGS = {
 };
 export const SUN_RIG = SUN_RIGS.behind;
 
-// The ground each tier shadows, from behind the title-screen pose to where
-// fog hides the far edge, and the shadow-map texel count it may spend.
+// The nearest ground any camera sees, behind the title-screen pose.
+export const NEAREST_GROUND_Z = 8;
+// The ground each tier shadows, out to where fog hides the far edge, and the
+// shadow-map texel count it may spend.
 export const SHADOW_TIERS = {
-  high: { x: [-12, 16], z: [-100, 8], texels: 4096 * 4096 },
-  auto: { x: [-12, 16], z: [-100, 8], texels: 2048 * 2048 },
-  low: { x: [-10, 10], z: [-48, 8], texels: 1024 * 1024 },
+  high: { x: [-12, 16], z: [-100, NEAREST_GROUND_Z], texels: 4096 * 4096 },
+  auto: { x: [-12, 16], z: [-100, NEAREST_GROUND_Z], texels: 2048 * 2048 },
+  low: { x: [-10, 10], z: [-48, NEAREST_GROUND_Z], texels: 1024 * 1024 },
 };
+// How far toward the camera the sun throws the shadow of something this tall.
+export const shadowReach = (rig, height) =>
+  Math.max(0, (height * rig.toward[2]) / rig.toward[1]);
 const CASTER_HEIGHT = 21;
 
 // Places the sun and sizes its shadow box to cover the tier's ground plus

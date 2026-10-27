@@ -34,13 +34,27 @@ import {
 } from "./world-kit.js";
 import { LANES, PLAYER_Z } from "./model.js";
 import { routeTheme, COMMUNITY_DISTANCE } from "./route.js";
-import { SUN_RIG, SHADOW_TIERS, fitSunShadow } from "./sun.js";
+import {
+  SUN_RIG,
+  SHADOW_TIERS,
+  NEAREST_GROUND_Z,
+  fitSunShadow,
+  shadowReach,
+} from "./sun.js";
 
 // A new character takes over on the title screen or at the countdown, so a
 // run and the result card that ends it keep the runner who played.
 const SWAPPABLE = new Set(["ready", "countdown"]);
 const CHUNKS = 11,
-  LENGTH = 14;
+  LENGTH = 14,
+  SCENERY_HEIGHT = 11.2;
+// A strip behind the camera stays drawn while its shadow can still fall on
+// ground in view, and is recycled to the far end only after that.
+const KEEP_BEHIND = Math.max(
+    13,
+    NEAREST_GROUND_Z + shadowReach(SUN_RIG, SCENERY_HEIGHT),
+  ),
+  RECYCLE_Z = Math.max(28, KEEP_BEHIND + LENGTH / 2);
 function makeItem(type) {
   const g = new THREE.Group();
   if (type === "bag") return g;
@@ -667,11 +681,12 @@ export class GameWorld {
     };
     for (let theme = 0; theme < COMMUNITIES.length; theme++) {
       // Keep the coverage pool longer than the fog range, but don't submit
-      // strips wholly behind the camera or entirely swallowed by far fog.
+      // strips behind the camera that can no longer shade the view, or
+      // strips entirely swallowed by far fog.
       const sections = this.sections.filter(
         (s) =>
           s.theme === theme &&
-          s.z - LENGTH / 2 < 13 &&
+          s.z - LENGTH / 2 < KEEP_BEHIND &&
           s.z + LENGTH / 2 > this.farCull,
       );
       sync(this.sectionBatches[theme], sections);
@@ -838,7 +853,7 @@ export class GameWorld {
       movement = running ? model.speed * dt : 0;
     for (const section of this.sections) {
       section.z += movement;
-      if (section.z > 28) {
+      if (section.z > RECYCLE_Z) {
         section.z -= CHUNKS * LENGTH;
         section.serial += CHUNKS;
         section.theme = ready
