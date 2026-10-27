@@ -1,7 +1,6 @@
 // Development-only source preparation. The website never downloads authoring files.
 import { createHash } from "node:crypto";
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -42,8 +41,4 @@ if (!existsSync(path.join(directory, "Snow/snow_v4.2.blend"))) {
   if (result.status !== 0)
     throw new Error("Could not extract Snow. Install unzip and retry.");
 }
-copyFileSync(
-  path.join(root, "tools/snow-logo.png"),
-  path.join(directory, "ally-logo.png"),
-);
 console.log("Snow v4 source ready. Attribution: public/SNOW-LICENSE.txt.");
