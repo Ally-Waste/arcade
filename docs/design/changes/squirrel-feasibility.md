@@ -20,21 +20,29 @@ Run `npm run dev` in this worktree and open `/tools/character-review.html?model=
 | Run, front | ![run front](squirrel/run-front.webp) |
 | Run, side | ![run side](squirrel/run-side.webp) |
 | Run, back | ![run back](squirrel/run-back.webp) |
+| Vest back logo, close | ![vest back](squirrel/vest-back.webp) |
+| Feet, low front and side | ![feet](squirrel/feet.webp) |
+| Pass 4 feet, low front and side (before) | ![pass 4 feet](squirrel/pass4-feet.webp) |
 | Jump, side | ![jump](squirrel/jump-side.webp) |
 | Slide, side | ![slide side](squirrel/slide-side.webp) |
 | Slide, front | ![slide front](squirrel/slide-front.webp) |
 | Run, game camera | ![game](squirrel/run-game.webp) |
 | Run, game camera, cropped to the character | ![game detail](squirrel/run-game-detail.webp) |
 | Run, game camera, three phases | ![game phases](squirrel/run-game-phases.webp) |
-| Under the game's own lighting | ![game lighting](squirrel/game-light-sheet.webp) |
+| Wave, title-screen clip | ![wave](squirrel/wave.webp) |
+| Eyes ahead, turned 25° each way, pitched 15° each way, and blinking | ![eye look](squirrel/eyes-look.webp) |
+| Eyes turned toward the camera, front and three-quarter | ![eyes to camera](squirrel/eyes-camera.webp) |
+| Pass 3, idle, three-quarter (before) | ![pass 3 idle](squirrel/pass3-idle-threequarter.webp) |
+| Pass 3, run, game camera, cropped (before) | ![pass 3 game detail](squirrel/pass3-run-game-detail.webp) |
 | Pass 2, run, front (before) | ![pass 2 run front](squirrel/pass2-run-front.webp) |
 | Pass 2, run, game camera (before) | ![pass 2 game](squirrel/pass2-run-game.webp) |
 | Pass 1, run, front (before) | ![pass 1 run front](squirrel/pass1-run-front.webp) |
 | Pass 1, run, game camera, tail streaming (before) | ![pass 1 game](squirrel/pass1-run-game.webp) |
 | Pass 1, run, game camera, tail upright (rejected) | ![tail up](squirrel/run-game-tail-up.webp) |
 | Valet, game camera, for scale | ![valet](squirrel/valet-run-game.webp) |
+| Valet, front, on the review page's new lights | ![valet front](squirrel/valet-front.webp) |
 
-The images were captured headless in Chrome from the review page by a Playwright script outside the repo. They are 600 px reductions of the originals. The images without a "Pass 1" or "Pass 2" label show pass 3, described in section 7. Section 6 describes pass 2, and sections 1 to 5 describe pass 1. The game-lighting sheet comes from a scratch copy of the review page that swaps in the lights from `src/game/cinematic-world.js`.
+The images were captured headless in Chrome from the review page by a Playwright script outside the repo. They are 600 px reductions of the originals. The images without a pass label show pass 4, described in section 8, under the game's own lights. Section 7 describes pass 3, section 6 pass 2, and sections 1 to 5 pass 1. The pass 1 to 3 images were lit by the review page's old, harder rig. The wave and eye images come from a scratch page outside the repo that plays a named clip and turns the eye bones, because the runtime does not play Wave or move the eyes yet.
 
 ## 1. Source
 
@@ -197,3 +205,60 @@ What pass 3 does not reach:
 - **Fur.** The tail reads as sculpted clumps, not hair. Soft wisps at the silhouette need cards or a groom.
 - **Saddle.** The dark saddle runs down the back as in the figure, but the vest covers most of it.
 - **Colour steps.** Vertex colour still follows the voxel grid, so the edges of the cream mask step close up.
+
+## 8. Pass 4
+
+Nick liked pass 3 and shipped it. He asked for a tail that looks fluffy, then for a wave and eyes that look at the player on the title screen. Pass 4 also widens the head, sinks the eyes into the face, and puts the game's lights on the review page. The export contract keeps its names. It gains two bones and one clip, described below.
+
+**Tail.** Three passes sculpted fur into a lofted tube, as shingles, grooves and then clumps. All three read as carved, and a smooth loft with scalloped edges, tried first in this pass, read as a ribbed caterpillar from every side. The tail is now its own metaball shell of 13 soft puffs strung along the S, the way the body is built. Puffs grow from a 0.058 radius at the root to 0.16 at the tip, so the plume is fattest at its round, puffy end. Each puff steps alternately toward the inner and outer edge and a little to either flank. The fused surface stays smooth, and the outline carries big, soft, uneven scallops from every view. Each puff names the tail bone it follows, so its skin weights come from the field like the rest of the fur. The colour is two tones. The outside is the back's dark chestnut and a cream stripe runs along the inner side, widening to cover the tip. The blend between them is soft, and the tail has no frosting. The fur material is unchanged (roughness 0.9, a faint sheen). Run swings the tail out further left (tail_1 yaw from -0.34 to -0.42). The vest back and both straps stay clear of the plume at three Run phases (`run-game-phases.webp`).
+
+The plume is larger than the brief's 0.10 to 0.12. Its puffs peak at 0.16, flattened to 0.86 side to side, and at 0.10 the tail read as a thin worm beside the body. Nick's word was fluffy, and at 250 px fluffy needs volume.
+
+**Head.** The cranium is wider (half-width 0.165 to 0.178), and the cheek pouches are bigger, higher and further out. Measured against the figure's band table, in rest pose without tail and arms:
+
+| Height (share of standing height) | Figure | Pass 3 | Pass 4 |
+| --- | --- | --- | --- |
+| 0.67 | 0.37 to 0.39 | 0.350 | 0.399 |
+| 0.70 to 0.74 (pouches) | 0.41 to 0.42 | 0.300 to 0.346 | 0.396 to 0.404 |
+| 0.77 | 0.396 | 0.289 | 0.350 |
+| 0.81 | 0.33 | 0.293 | 0.311 |
+
+Widths are shares of standing height. The pouches now match the figure. At the temples the head is still 2 to 5 points narrower than the figure, and the ears still sit a little wider.
+
+**Eyes.** Each eye is now the front of a ball, radius 0.11, on its own bone (`eye_L`, `eye_R`, children of `head`, at the ball's centre, pointing forward). A negative metaball carves an oval socket into the head, so the ball shows as a tall oval and the skin wraps its edge. The head is probed once before the final mesh to place the eyes and carve the sockets. An upper lid sits on a shell 7% outside the ball, as a crescent from the socket rim to just inside the top of the oval. It takes the face's cream and darkens to a lash line at its edge. A lower lid hides under the pouch. Blink moves both edges to meet a little below the centre. A soft brow ridge of seven small metaballs rises over each eye in the head volume, so the drawn brow line is gone. In profile the eyes stay inside the head (`face-side.webp`).
+
+The pupil and its highlight are thin domed caps on the ball and are weighted wholly to the eye bone. The white and lids stay on `head`. Turning a bone slides its pupil over the ball. At 25° of yaw the pupil slides mostly under the socket rim, and nothing floats or sinks anywhere within 25° of yaw and 15° of pitch (`eyes-look.webp`). Beyond that range the pupil leaves the ball's built front and shows on the skin, so the runtime must clamp the look. At 15° of yaw the pupil turning toward the nose already meets the rim, so a title-screen look reads best within about 10°. The rest pose looks along the game's forward axis, so the pupils sit a little toward the nose.
+
+**Wave.** A new clip, `Wave`, runs 2.0 s (60 frames at 30 fps, the file's frame rate). It starts and ends on Idle's first frame. The right paw rises beside the head, waves three times with a small head tilt, and comes back down. The clip is exported as an NLA track like the others. The squirrel has no ear bones, so the ear and tuft bounce the request mentioned is not built.
+
+**Review lighting.** `tools/character-review.js` now uses the game's light rig from `src/game/cinematic-world.js`. It has the same hemisphere, sun, rim and softbox colours and intensities, the same light directions, and environment intensity 0.45. The lights are moved from the player's spot at z = 2 to the page's origin. The floor and sky colours match too. The valet still reads correctly on it (`valet-front.webp`). Without `?model=` the page now loads the squirrel, because `createCharacter` defaults to it since the ship PR. The valet needs `?model=valet`.
+
+**Budget.** The tail, the eye shells and the new clip pushed the file to 451 KB. The tail's voxel size grew from 0.011 to 0.017 and the arms' from 0.0085 to 0.0095, and the lids use a coarser grid. The renders above use these sizes.
+
+| | Pass 3 | Pass 4 |
+| --- | --- | --- |
+| File | 388 KB (397,716 bytes) | 417 KB (426,764 bytes) |
+| Draw calls | 8 | 8 |
+| Fur triangles | 49,526 | 51,082 |
+| Clips | 5 | 6 (adds Wave) |
+| Slide max height (clip / runtime) | 1.395 / 1.394 | 1.395 / 1.394, limit 1.585 |
+| Run gait, backward ground travel per foot (forward) | 0.399 (0) | 0.399 (0) |
+| Runtime gaits, worst max contact | 0.084 | 0.084, limit 0.10 |
+| Lowest vertex, all clips | -0.002 | -0.002 (runtime gait at speed 15.5) |
+
+`node tools/audit-character.mjs public/assets/models/squirrel.glb` exits 0. `tests/assets.test.js` now expects the Wave clip and the two eye joints.
+
+**Vest logo.** The Ally leaf mark now sits on the vest back, 0.095 tall and 0.092 wide in authoring units (0.138 by 0.134 in game units), centred between the back straps just above the top band. It is charcoal `#252b24` on the vest yellow. That panel is only about 0.12 wide, so the wordmark does not fit and is left off. The vest was never vertex coloured. The yellow material's flat colour is replaced by a 256×256 texture, exported as WebP at quality 85. Its yellow is the same `#d6e21e`. The UVs follow the arc around the vest from the back centre and are clamped, so the texture covers only that panel and its plain yellow border fills the rest. Draw calls stay at 8. The masks come from `tools/vest-logo.mjs` and `tools/vest_logo.py`, the same step the valet uses.
+
+**Feet.** Nick saw claws sticking out past the feet. The three cone claws are gone. The foot is a long, flat ellipsoid with the heel under the shin, and three rounded toe ellipsoids in the same field form its front, the middle one biggest, splayed 0.2 rad outward. From the front and the side nothing sticks out past the foot (`pass4-feet.webp` before, `feet.webp` after). The sole stays at the same height. Run's backward ground travel is now 0.401 per foot (was 0.399), the worst runtime contact is still 0.084, and the lowest vertex across clips is -0.001.
+
+With the logo and the feet the file is 422 KB (432,232 bytes). That is 2 KB over the 420 KB budget and inside the approved 440 KB. The texture accounts for 3 KB and the UVs for about 3.6 KB. Removing the claws saved about 2 KB.
+
+What pass 4 does not reach:
+
+- **Hair.** The tail reads as a soft plush plume, not as hair. Wisps at the silhouette still need cards or a groom.
+- **Colour steps.** The tail's stripe and the face's cream mask follow the voxel grid, so their edges step close up.
+- **Ears.** They have no bones, so they cannot bounce in the wave or in a landing.
+- **Look range.** The eyes are tall ovals on round balls, so a sideways look of more than about 10° starts to tuck a pupil under the rim. Wider looks need eye-shaped balls or a squashed eye joint, which glTF bones do not carry well.
+- **Animation.** The clips are still procedural, as before.
+

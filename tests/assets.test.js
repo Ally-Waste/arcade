@@ -12,7 +12,7 @@ function document(name) {
   assert.equal(b.readUInt32LE(8), b.length);
   return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
 }
-test("deployed squirrel retains skin, both locomotion gaits and gameplay clips, and blinking morph targets", () => {
+test("deployed squirrel retains skin, both locomotion gaits, gameplay and title clips, look-at eye joints and blinking morph targets", () => {
   const d = document("squirrel");
   assert.ok(d.skins.length > 0);
   assert.deepEqual(d.animations.map((a) => a.name).sort(), [
@@ -21,6 +21,7 @@ test("deployed squirrel retains skin, both locomotion gaits and gameplay clips, 
     "Jump",
     "Run",
     "Slide",
+    "Wave",
   ]);
   for (const clip of d.animations) {
     assert.ok(clip.channels.length > 10);
@@ -29,7 +30,7 @@ test("deployed squirrel retains skin, both locomotion gaits and gameplay clips, 
   assert.ok(d.meshes.some((m) => m.extras?.targetNames?.includes("Blink")));
   assert.ok(d.extensionsRequired.includes("EXT_meshopt_compression"));
   const joints = new Set(d.skins.flatMap((skin) => skin.joints));
-  for (const name of ["spine", "forearm_R", "hand_R", "foot_L", "foot_R"])
+  for (const name of ["spine", "forearm_R", "hand_R", "foot_L", "foot_R", "eye_L", "eye_R"])
     assert.ok(
       d.nodes.some((node, index) => node.name === name && joints.has(index)),
     );
