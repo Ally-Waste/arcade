@@ -2,7 +2,7 @@
   "name": "ally-arcade",
   "main": "worker/index.js",
   "compatibility_date": "2026-10-25",
-  // run_worker_first: otherwise asset paths are served before the auth check.
+  // run_worker_first: otherwise asset paths skip the worker and its noindex header.
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true },
   "preview_urls": true,
   // Workers Builds runs `wrangler preview` for every branch except main.
