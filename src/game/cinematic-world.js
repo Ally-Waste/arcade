@@ -12,7 +12,7 @@ import { CollectionEffects } from "./magnet-effects.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
-import { createCharacter } from "./character.js";
+import { CHARACTERS, createCharacter } from "./character.js";
 import { createBin } from "./waste-bin.js";
 import { pickupLooks } from "./pickup-looks.js";
 import {
@@ -37,6 +37,9 @@ import {
 import { LANES, PLAYER_Z } from "./model.js";
 import { routeTheme, COMMUNITY_DISTANCE } from "./route.js";
 
+// A new character takes over on the title screen or at the countdown, so a
+// run and the result card that ends it keep the runner who played.
+const SWAPPABLE = new Set(["ready", "countdown"]);
 const CHUNKS = 11,
   LENGTH = 14;
 // Residents set their bins out by hand, so each one turns a few degrees off
@@ -238,7 +241,10 @@ function mergeBag(group) {
   return result;
 }
 export class GameWorld {
-  constructor(container, { lowMotion = false, quality = "high" } = {}) {
+  constructor(
+    container,
+    { lowMotion = false, quality = "high", character = "squirrel" } = {},
+  ) {
     this.container = container;
     this.lowMotion = lowMotion;
     this.quality = quality;
@@ -395,7 +401,8 @@ export class GameWorld {
     this.sections = [];
     this.sectionMatrix = new THREE.Matrix4();
     this.resetSections();
-    this.player = createCharacter();
+    this.player = createCharacter(CHARACTERS[character].url);
+    this.nextPlayer = null;
     this.player.root.position.z = PLAYER_Z;
     this.scene.add(this.player.root);
     const shadowCanvas = document.createElement("canvas");
@@ -540,6 +547,30 @@ export class GameWorld {
     });
     await this.effects.warm(this.renderer, this.scene, this.camera);
     for (const mesh of samples) this.scene.remove(mesh);
+  }
+  // Loads and compiles the requested model while the current one stays on
+  // screen; update() swaps them on the first frame a swap is allowed.
+  setCharacter(name) {
+    const { url } = CHARACTERS[name];
+    if (url === this.nextPlayer?.url) return;
+    this.nextPlayer?.character?.dispose();
+    this.nextPlayer = null;
+    if (url === this.player.profile.url) return;
+    const request = { url, character: null };
+    this.nextPlayer = request;
+    const character = createCharacter(url);
+    character.ready
+      .then(() => this.renderer.compileAsync(character.root, this.camera, this.scene))
+      .then(
+        () => {
+          if (this.nextPlayer === request) request.character = character;
+          else character.dispose();
+        },
+        (error) => {
+          if (this.nextPlayer === request) this.nextPlayer = null;
+          console.error("Character failed to load", error);
+        },
+      );
   }
   setupPost() {
     const target = new THREE.WebGLRenderTarget(1, 1, {
@@ -872,6 +903,13 @@ export class GameWorld {
     this.motes.visible = !interior && !this.lowMotion;
     this.motes.position.z = (t * 0.6) % 14;
     this.motes.position.y = Math.sin(t * 0.2) * 0.2;
+    if (this.nextPlayer?.character && SWAPPABLE.has(model.state)) {
+      this.scene.remove(this.player.root);
+      this.player.dispose();
+      this.player = this.nextPlayer.character;
+      this.nextPlayer = null;
+      this.scene.add(this.player.root);
+    }
     const { titleScale, titleForward, footRestY } = this.player.profile;
     this.player.root.scale.setScalar(1 + this.preview * (titleScale - 1));
     this.player.root.position.set(
@@ -1007,6 +1045,7 @@ export class GameWorld {
   destroy() {
     this.resizeObserver.disconnect();
     this.player.dispose();
+    this.nextPlayer?.character?.dispose();
     this.effects.dispose();
     this.serviceMarkers.geometry.dispose();
     this.serviceMarkers.material.dispose();

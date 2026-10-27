@@ -78,10 +78,14 @@ test("bin is a light, grounded pickup with its logo only on the face toward the 
   for (const box of Object.values(logoLayout({ mark: 1, wordmark: 5 })).filter(Boolean))
     assert.ok(box.x > 0 && box.y > 0 && box.x + box.w < LOGO_SIZE && box.y + box.h < LOGO_SIZE);
 });
-test("deformed character clears the floor/barrier and pushes backward during run contact", () => {
-  execFileSync(
-    process.execPath,
-    [fileURLToPath(new URL("../tools/audit-character.mjs", import.meta.url))],
-    { stdio: "pipe" },
-  );
-});
+for (const name of ["squirrel", "valet"])
+  test(`deformed ${name} clears the floor/barrier and pushes backward during run contact`, () => {
+    execFileSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("../tools/audit-character.mjs", import.meta.url)),
+        fileURLToPath(new URL(`../public/assets/models/${name}.glb`, import.meta.url)),
+      ],
+      { stdio: "pipe" },
+    );
+  });
