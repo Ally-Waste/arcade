@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { binGeometry, logoLayout, LOGO_SIZE } from "../src/game/waste-bin.js";
 function document(name) {
   const b = readFileSync(
     new URL(`../public/assets/models/${name}.glb`, import.meta.url),
@@ -52,6 +53,30 @@ test("bag asset provides three distinct roots, packed materials, and compression
   assert.ok(d.images.every((image) => image.bufferView !== undefined));
   assert.ok(d.materials.some((m) => m.normalTexture));
   assert.ok(d.extensionsRequired.includes("EXT_meshopt_compression"));
+});
+test("bin is a light, grounded pickup with its logo only on the face toward the camera", () => {
+  const g = binGeometry();
+  assert.ok(g.attributes.position.count / 3 < 300);
+  const { min } = g.boundingBox;
+  // The walkway's top face is at y 0.035: sit on it, never float above it.
+  assert.ok(min.y > 0 && min.y <= 0.035, `base at ${min.y}`);
+  const uv = g.attributes.uv, normal = g.attributes.normal, position = g.attributes.position;
+  let reach = 0;
+  for (let i = 0; i < position.count; i++)
+    reach = Math.max(reach, Math.hypot(position.getX(i), position.getZ(i)));
+  assert.ok(reach < 0.54, `reaches ${reach}, past the service ring`);
+  let logo = 0;
+  for (let i = 0; i < uv.count; i++)
+    if (uv.getX(i) || uv.getY(i)) {
+      logo++;
+      assert.ok(normal.getZ(i) > 0.95, "logo texels only on the +z face");
+    }
+  assert.ok(logo > 0);
+  const png = readFileSync(new URL("../public/assets/textures/bin-logo.png", import.meta.url));
+  assert.equal(png.readUInt32BE(16), LOGO_SIZE);
+  assert.equal(png.readUInt32BE(20), LOGO_SIZE);
+  for (const box of Object.values(logoLayout({ mark: 1, wordmark: 5 })).filter(Boolean))
+    assert.ok(box.x > 0 && box.y > 0 && box.x + box.w < LOGO_SIZE && box.y + box.h < LOGO_SIZE);
 });
 test("deformed character clears the floor/barrier and pushes backward during run contact", () => {
   execFileSync(

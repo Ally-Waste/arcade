@@ -1,5 +1,6 @@
 // Pure animation sampling keeps the visual path deterministic and testable.
-// The first part lifts the bag; the second accelerates toward the moving glove.
+// The first part lifts the bin; the second accelerates toward the moving paw.
+// A bin is rigid, so it leans a little on the way instead of tumbling.
 export function sampleCollection(flight, progress, target, lowMotion = false) {
   const t = Math.max(0, Math.min(1, progress));
   const travel = t * t * (3 - 2 * t);
@@ -16,6 +17,6 @@ export function sampleCollection(flight, progress, target, lowMotion = false) {
     scale: (1 - finish * finish) * (1 + Math.sin(Math.PI * t) * 0.035),
     roll: lowMotion
       ? 0
-      : Math.sin(Math.PI * t) * 0.3 * (flight.from.x < target.x ? 1 : -1),
+      : Math.sin(Math.PI * t) * 0.12 * (flight.from.x < target.x ? 1 : -1),
   };
 }
