@@ -13,6 +13,7 @@ const run = (command, args, env = {}) => {
   if (result.status !== 0) throw new Error(`${command} failed (${result.status})`);
 };
 mkdirSync(path.join(root, "tools/.cache"), { recursive: true });
+run(process.execPath, ["tools/vest-logo.mjs"]);
 const built = "tools/.cache/squirrel-built.glb",
   out = "public/assets/models/squirrel.glb";
 run(blender, ["--background", "--factory-startup", "--python", "tools/build_squirrel.py"], { ALLY_CHARACTER_OUT: path.join(root, built) });

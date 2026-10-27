@@ -20,6 +20,9 @@ Run `npm run dev` in this worktree and open `/tools/character-review.html?model=
 | Run, front | ![run front](squirrel/run-front.webp) |
 | Run, side | ![run side](squirrel/run-side.webp) |
 | Run, back | ![run back](squirrel/run-back.webp) |
+| Vest back logo, close | ![vest back](squirrel/vest-back.webp) |
+| Feet, low front and side | ![feet](squirrel/feet.webp) |
+| Pass 4 feet, low front and side (before) | ![pass 4 feet](squirrel/pass4-feet.webp) |
 | Jump, side | ![jump](squirrel/jump-side.webp) |
 | Slide, side | ![slide side](squirrel/slide-side.webp) |
 | Slide, front | ![slide front](squirrel/slide-front.webp) |
@@ -244,6 +247,12 @@ The pupil and its highlight are thin domed caps on the ball and are weighted who
 | Lowest vertex, all clips | -0.002 | -0.002 (runtime gait at speed 15.5) |
 
 `node tools/audit-character.mjs public/assets/models/squirrel.glb` exits 0. `tests/assets.test.js` now expects the Wave clip and the two eye joints.
+
+**Vest logo.** The Ally leaf mark now sits on the vest back, 0.095 tall and 0.092 wide in authoring units (0.138 by 0.134 in game units), centred between the back straps just above the top band. It is charcoal `#252b24` on the vest yellow. That panel is only about 0.12 wide, so the wordmark does not fit and is left off. The vest was never vertex coloured. The yellow material's flat colour is replaced by a 256×256 texture, exported as WebP at quality 85. Its yellow is the same `#d6e21e`. The UVs follow the arc around the vest from the back centre and are clamped, so the texture covers only that panel and its plain yellow border fills the rest. Draw calls stay at 8. The masks come from `tools/vest-logo.mjs` and `tools/vest_logo.py`, the same step the valet uses.
+
+**Feet.** Nick saw claws sticking out past the feet. The three cone claws are gone. The foot is a long, flat ellipsoid with the heel under the shin, and three rounded toe ellipsoids in the same field form its front, the middle one biggest, splayed 0.2 rad outward. From the front and the side nothing sticks out past the foot (`pass4-feet.webp` before, `feet.webp` after). The sole stays at the same height. Run's backward ground travel is now 0.401 per foot (was 0.399), the worst runtime contact is still 0.084, and the lowest vertex across clips is -0.001.
+
+With the logo and the feet the file is 422 KB (432,232 bytes). That is 2 KB over the 420 KB budget and inside the approved 440 KB. The texture accounts for 3 KB and the UVs for about 3.6 KB. Removing the claws saved about 2 KB.
 
 What pass 4 does not reach:
 

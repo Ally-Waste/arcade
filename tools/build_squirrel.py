@@ -4,7 +4,7 @@ Mirrors build_snow.py's export contract: forward -Z, ground y=0, game bone
 names, Idle/Jog/Run/Jump/Slide clips and a Blink morph.
 Run: Blender --background --python tools/build_squirrel.py
 """
-import bpy,bmesh,os,math
+import bpy,bmesh,os,sys,math,numpy as np
 from mathutils import Vector,Matrix,Quaternion
 from mathutils.bvhtree import BVHTree
 from math import pi,sin,cos
@@ -70,8 +70,13 @@ for sign,side in [(-1,'L'),(1,'R')]:
  CHEEKS+=[(Vector((sign*.13,.075,HZ-.085)),.108)]
  ell(body,CHEEKS[-1][0],(.112,.095,.095),'head')
  ell(body,(sign*.14,.02,.29),(.125,.155,.145),'thigh_'+side)
- chain(body,(sign*.13,.05,.22),(sign*.12,-.01,.085),.058,.042,'shin_'+side,3);ell(body,(sign*.14,.085,.035),(.064,.145,.034),'foot_'+side)
- for k in (-1,0,1):ball(body,(sign*.165+k*.038,.225-.014*abs(k),.03),.027,'foot_'+side)
+ chain(body,(sign*.13,.05,.22),(sign*.12,-.01,.085),.058,.042,'shin_'+side,3)
+ # Long flat foot with the heel under the shin. Three rounded toes, the middle one
+ # biggest, are the front of the foot in the same field, splayed a little outward.
+ splay=Matrix.Rotation(-sign*.2,3,'Z');heel=Vector((sign*.125,-.02,.034))
+ ell(body,heel+splay@Vector((0,.09,0)),(.06,.12,.033),'foot_'+side,splay)
+ for k,(w,l) in zip((-1,0,1),((.019,.04),(.023,.046),(.019,.04))):
+  ell(body,heel+splay@Vector((k*.042,.245-.014*abs(k),-.002)),(w,l,.029),'foot_'+side,splay)
 # Arms are separate shells so the implicit surface cannot web them to the
 # torso. Shoulder balls sit on the joint and sink into the chest, under the vest.
 arms=[]
@@ -234,10 +239,6 @@ for k in range(9):
  u=(k-4)/4;loc,n=hit((.05*u,1,.895-.03*u*u),(0,-1,0));cone(loc-Vector((0,.02,0)),(.45*u,1.3,-1.1),.105-.02*abs(u),.045,CREAM,CREAM,'spine',7,.45)
 for k in range(5):
  u=(k-2)/2;loc,n=hit((.04*u,1,.84),(0,-1,0));cone(loc-Vector((0,.02,0)),(.35*u,1.2,-1.4),.085,.04,CREAM,CREAM,'spine',7,.45)
-# Small dark claws on the long toes.
-for sign,side in [(-1,'L'),(1,'R')]:
- for k in (-1,0,1):
-  loc,n=hit((sign*.165+k*.038,1,.028),(0,-1,0));cone(loc-Vector((0,.012,0)),(k*.15,1,-.35),.032,.009,PAW,STRIPE,'foot_'+side,5)
 
 # Face: white eyes with big dark pupils, eyelids carrying the Blink morph, a
 # round nose bulb at the front of the muzzle, a smile and two buck teeth.
@@ -333,7 +334,7 @@ def keep(i,j):
  if abs(sin(a))>.78 and zm>ARMHOLE and zm<VT-.035:return False
  if abs(a)<max(0,(zm-VNECK)/(VT-VNECK)*.62):return False
  return True
-vv=[];vmap={};ff=[];fm=[]
+vv=[];vmap={};ff=[];fm=[];fk=[]
 for i in range(len(zs)-1):
  for j in range(around):
   if not keep(i,j):continue
@@ -341,7 +342,7 @@ for i in range(len(zs)-1):
   for key in ((i,j),(i,(j+1)%around),(i+1,(j+1)%around),(i+1,j)):
    if key not in vmap:vmap[key]=len(vv);vv.append(grid[key])
    face.append(vmap[key])
-  ff.append(face);zm=(zs[i]+zs[i+1])/2;a=(j+.5)/around*2*pi;a=a if a<=pi else a-2*pi
+  fk.append(((i,j),(i,j+1),(i+1,j+1),(i+1,j)));ff.append(face);zm=(zs[i]+zs[i+1])/2;a=(j+.5)/around*2*pi;a=a if a<=pi else a-2*pi
   band=any(lo<zm<hi for lo,hi in BANDS) or (zm>BANDS[1][1] and min(abs(abs(a)-.5),abs(abs(a)-(pi-.5)))<.06)
   fm.append(1 if band else 0)
 vestMesh=bpy.data.meshes.new('Squirrel safety vest');vestMesh.from_pydata(vv,[],ff);vestMesh.update()
@@ -355,6 +356,25 @@ for iteration in range(10):
   if near:new[v]=v.co.lerp(sum((n.co for n in near),Vector())/len(near),.45)
  for v,co in new.items():v.co=co
 bm.to_mesh(vestMesh);bm.free();vestMesh.update();vv=[v.co.copy() for v in vestMesh.vertices]
+# Back logo. UVs run along the arc around the vest from the back centre, seam at the front
+# zip, so the texture covers only the panel between the back straps above the top band
+# and clamps to plain yellow everywhere else. +x is the viewer's right from behind.
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import vest_logo
+LOGO_W,LOGO_Z,LOGO_PX=.16,(BANDS[1][1],VT),256;MARK_H=.095;MARK_Z=LOGO_Z[0]+.022
+uv=vestMesh.uv_layers.new(name='Back logo')
+for p,keys in zip(vestMesh.polygons,fk):
+ for li,(i,j) in zip(p.loop_indices,keys):
+  g=grid[i,j%around];arc=-math.hypot(g.x,g.y)*(j/around*2*pi-pi)
+  # Clamped: the texture's border is plain yellow, and shared values compress.
+  uv.data[li].uv=(min(1,max(0,.5+arc/LOGO_W)),min(1,max(0,(zs[i]-LOGO_Z[0])/(LOGO_Z[1]-LOGO_Z[0]))))
+markW=MARK_H*vest_logo.aspect('mark')
+ink=vest_logo.stamp('mark',np.linspace(-LOGO_W/2,LOGO_W/2,LOGO_PX+1),np.linspace(*LOGO_Z,LOGO_PX+1),-markW/2,markW/2,MARK_Z,MARK_Z+MARK_H)[:,:,None]
+texel=(1-ink)*np.array(rgb('#d6e21e'))+ink*np.array(rgb('#252b24'))
+texel=np.where(texel<=.0031308,texel*12.92,1.055*np.power(texel,1/2.4)-.055)
+logoImage=bpy.data.images.new('Ally vest back logo',LOGO_PX,LOGO_PX,alpha=False)
+logoImage.pixels.foreach_set(np.concatenate([texel,np.ones_like(ink)],2).astype(np.float32).ravel());logoImage.pack()
+tx=yellow.node_tree.nodes.new('ShaderNodeTexImage');tx.image=logoImage;tx.extension='EXTEND'
+yellow.node_tree.links.new(tx.outputs['Color'],yellow.node_tree.nodes.get('Principled BSDF').inputs['Base Color'])
 def vestWeight(p):b=max(0,min(1,(p.z-.62)/.2));return {'spine':b,'hips':1-b} if b>0 else {'hips':1}
 trim={'v':[],'f':[],'w':[]}
 bm=bmesh.new();bm.from_mesh(vestMesh);edges={e for e in bm.edges if e.is_boundary}
@@ -500,6 +520,6 @@ scene.frame_set(0);bpy.ops.object.select_all(action='DESELECT');rig.select_set(T
 for o in exports:o.select_set(True)
 bpy.context.view_layer.objects.active=rig;bpy.context.view_layer.update()
 os.makedirs(os.path.dirname(OUT),exist_ok=True)
-bpy.ops.export_scene.gltf(filepath=OUT,export_format='GLB',use_selection=True,export_animations=True,export_animation_mode='NLA_TRACKS',export_nla_strips=True,export_skins=True,export_morph=True,export_apply=False,export_yup=True,export_vertex_color='MATERIAL',export_copyright='Ally Waste squirrel valet prototype, original work')
+bpy.ops.export_scene.gltf(filepath=OUT,export_format='GLB',use_selection=True,export_animations=True,export_animation_mode='NLA_TRACKS',export_nla_strips=True,export_skins=True,export_morph=True,export_apply=False,export_yup=True,export_vertex_color='MATERIAL',export_image_format='WEBP',export_image_quality=85,export_copyright='Ally Waste squirrel valet prototype, original work')
 print('EXPORTED',OUT,os.path.getsize(OUT),'fur verts',len(fur['v']),'fur faces',len(fur['f']))
 if os.environ.get('ALLY_SQUIRREL_BLEND'):bpy.ops.wm.save_as_mainfile(filepath=os.environ['ALLY_SQUIRREL_BLEND'])
