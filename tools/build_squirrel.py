@@ -38,8 +38,8 @@ for sign,side in [(-1,'L'),(1,'R')]:
 
 # The tail rises in an S behind and to the squirrel's left, so it frames the
 # body instead of standing behind the spine and hiding the vest. The tip
-# curls out at head height.
-TAIL=[Vector(p) for p in [(0,-.15,.36),(-.05,-.31,.31),(-.14,-.43,.40),(-.21,-.48,.57),(-.26,-.47,.76),(-.29,-.45,.93),(-.33,-.47,1.06),(-.39,-.52,1.14),(-.46,-.55,1.14)]]
+# rounds off at head height.
+TAIL=[Vector(p) for p in [(0,-.15,.36),(-.06,-.33,.32),(-.15,-.46,.44),(-.21,-.52,.62),(-.25,-.52,.80),(-.28,-.49,.96),(-.31,-.49,1.08),(-.34,-.53,1.16),(-.36,-.58,1.20)]]
 def catmull(points,n):
  out=[]
  for i in range(n+1):
@@ -47,14 +47,14 @@ def catmull(points,n):
   p0=points[max(0,k-1)];p1=points[k];p2=points[k+1];p3=points[min(len(points)-1,k+2)]
   out.append(.5*((2*p1)+(-p0+p2)*f+(2*p0-5*p1+4*p2-p3)*f*f+(-p0+3*p1-3*p2+p3)*f*f*f))
  return out
-tailLine=catmull(TAIL,72)
-for k in range(4):bones.append(('tail_%d'%(k+1),tuple(tailLine[k*18]),tuple(tailLine[(k+1)*18]),'hips' if k==0 else 'tail_%d'%k))
+tailLine=catmull(TAIL,112)
+for k in range(4):bones.append(('tail_%d'%(k+1),tuple(tailLine[k*28]),tuple(tailLine[(k+1)*28]),'hips' if k==0 else 'tail_%d'%k))
 
 # Each shell is one fused metaball volume. Every element names the bone it
 # follows, so skin weights come from each element's share of the implicit field.
 VIS=.575
-def ell(into,c,half,bone):into.append(('E',Vector(c),Vector(half),1/VIS,bone))
-def ball(into,c,r,bone):into.append(('B',Vector(c),Vector((1,1,1)),r/VIS,bone))
+def ell(into,c,half,bone,rot=None):into.append(('E',Vector(c),Vector(half),1/VIS,bone,rot))
+def ball(into,c,r,bone):into.append(('B',Vector(c),Vector((1,1,1)),r/VIS,bone,None))
 def chain(into,a,b,ra,rb,bone,n=4):
  a=Vector(a);b=Vector(b)
  for i in range(n+1):t=i/n;ball(into,a.lerp(b,t),mix(ra,rb,t)*.88,bone)
@@ -63,12 +63,12 @@ HZ=1.14 # head centre height; every face feature is placed relative to it
 ell(body,(0,.03,.47),(.205,.19,.235),'hips');ell(body,(0,.0,.75),(.145,.13,.16),'spine');ball(body,(0,.0,.92),.10,'neck')
 # Head in the classic chipmunk shape: a round cranium, a forehead that slopes
 # into a short muzzle, and cheek pouches that flare behind it and overhang the jaw.
-ell(body,(0,-.015,HZ+.05),(.165,.15,.175),'head');ell(body,(0,.05,HZ+.05),(.135,.12,.10),'head')
+ell(body,(0,-.015,HZ+.05),(.178,.15,.175),'head');ell(body,(0,.05,HZ+.05),(.135,.12,.10),'head')
 MUZZLE=(Vector((0,.175,HZ-.06)),Vector((.08,.11,.072)));ell(body,MUZZLE[0],MUZZLE[1],'head');ball(body,(0,.16,HZ-.14),.05,'head')
 CHEEKS=[]
 for sign,side in [(-1,'L'),(1,'R')]:
- CHEEKS+=[(Vector((sign*.115,.10,HZ-.115)),.095)]
- ell(body,CHEEKS[-1][0],(.095,.09,.082),'head')
+ CHEEKS+=[(Vector((sign*.13,.075,HZ-.085)),.108)]
+ ell(body,CHEEKS[-1][0],(.112,.095,.095),'head')
  ell(body,(sign*.14,.02,.29),(.125,.155,.145),'thigh_'+side)
  chain(body,(sign*.13,.05,.22),(sign*.12,-.01,.085),.058,.042,'shin_'+side,3);ell(body,(sign*.14,.085,.035),(.064,.145,.034),'foot_'+side)
  for k in (-1,0,1):ball(body,(sign*.165+k*.038,.225-.014*abs(k),.03),.027,'foot_'+side)
@@ -85,9 +85,11 @@ for sign,side in [(-1,'L'),(1,'R')]:
 
 def shell(elems,res,voxel=None):
  mb=bpy.data.metaballs.new('field');mb.resolution=res;mb.render_resolution=res;mb.threshold=.6
- for kind,c,half,r,bone in elems:
+ for kind,c,half,r,bone,rot in elems:
   e=mb.elements.new();e.co=c;e.radius=r;e.stiffness=2
-  if kind=='E':e.type='ELLIPSOID';e.size_x,e.size_y,e.size_z=half
+  if kind in 'EN':e.type='ELLIPSOID';e.size_x,e.size_y,e.size_z=half
+  if rot:e.rotation=rot.to_quaternion()
+  e.use_negative=kind=='N'
  o=bpy.data.objects.new('field',mb);scene.collection.objects.link(o);bpy.context.view_layer.update()
  me=bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()));bpy.data.objects.remove(o)
  if not voxel:return me
@@ -97,8 +99,10 @@ def shell(elems,res,voxel=None):
  return out
 def field(p,elems):
  out={}
- for kind,c,half,r,bone in elems:
-  d=Vector(((p[i]-c[i])/half[i] for i in range(3)))
+ for kind,c,half,r,bone,rot in elems:
+  if kind=='N':continue
+  q=rot.transposed()@(p-c) if rot else p-c
+  d=Vector((q[i]/half[i] for i in range(3)))
   f=1-d.length_squared/(r*r)
   if f>0:out[bone]=out.get(bone,0)+f**6
  return out
@@ -106,8 +110,34 @@ def normalize(d,limit=4):
  items=sorted(d.items(),key=lambda kv:-kv[1])[:limit];total=sum(v for k,v in items) or 1
  items=[(k,v/total) for k,v in items if v/total>.02];total=sum(v for k,v in items)
  return {k:v/total for k,v in items}
+# Eyes are placed on a quick probe of the head before the final body mesh,
+# because each eye carves its own socket into the field.
+probe=shell(body,.012)
+bvh=BVHTree.FromPolygons([v.co for v in probe.vertices],[p.vertices for p in probe.polygons])
+def hit(origin,direction):
+ loc,n,i,d=bvh.ray_cast(Vector(origin),Vector(direction).normalized());return loc,n
+# Tall oval eyes set close together on the front of the face. Each eye is a
+# ball on its own bone, so the pupil can slide across it to look around. The
+# ball sits in a socket carved to the oval; the skin wraps its edge, a brow
+# ridge in the head volume rises over it, and the lids sit on the ball.
+EYE_X,EYE_Z=.065,HZ+.05;ERX,ERY,ERZ=.052,.03,.085;ES=.11;BROW_Z=EYE_Z+ERZ;eyes=[]
+for sign in (-1,1):
+ loc,n=hit((sign*EYE_X,1,EYE_Z),(0,-1,0));fwd=(n+Vector((0,2.2,0))).normalized()
+ up=(Vector((0,0,1))-fwd*fwd.z).normalized();right=fwd.cross(up)
+ # The tops of the ovals lean apart a little, as hand-drawn eyes do.
+ tilt=sign*.08;up,right=up*cos(tilt)+right*sin(tilt),right*cos(tilt)-up*sin(tilt)
+ pole=loc-fwd*.006
+ eyes.append({'P':pole-fwd*ES,'o':pole-fwd*ERY,'fwd':fwd,'up':up,'right':right,'sign':sign})
+for e in eyes:
+ F=Matrix((e['right'],e['fwd'],e['up'])).transposed()
+ body.append(('N',e['o']+e['fwd']*(ERY-.045),Vector((ERX*.85,.1,ERZ*1.3)),1/VIS,'head',F))
+ for k in range(7):
+  th=mix(.15,.85,k/6)*pi
+  q=e['o']+e['right']*(cos(th)*ERX*1.2)+e['up']*(sin(th)*ERZ*1.14);loc,n=hit(q+e['fwd']*.5,-e['fwd'])
+  if loc:ball(body,loc-n*.012,.022-.004*abs(k-3)/3,'head')
 bodyMesh=shell(body,.012,VOXEL)
-armMeshes=[(A,shell(A,.007,.0085)) for A in arms]
+bvh=BVHTree.FromPolygons([v.co for v in bodyMesh.vertices],[p.vertices for p in bodyMesh.polygons])
+armMeshes=[(A,shell(A,.007,.0095)) for A in arms]
 
 # Every furred surface ends up in one mesh with one material, so the runtime
 # never merges it (merging drops COLOR_0) and it costs a single draw.
@@ -116,22 +146,9 @@ def addpart(part,vs,fs,cols,ws):
  o=len(part['v']);part['v']+=[Vector(v) for v in vs];part['f']+=[tuple(i+o for i in f) for f in fs];part['c']+=cols;part['w']+=ws
 # Colours are set for the game's ACES exposure: lighter chestnuts hit the
 # shoulder of the curve under the sun, where red compresses and fur turns peach.
-RUST=rgb('#82401c');BACK=rgb('#4e220c');STRIPE=rgb('#24120a');CREAM=rgb('#e6c79a');PAW=rgb('#4e2512');EAR=rgb('#b97a5c');TAILC=rgb('#451905');FROST=rgb('#93552f')
-bvh=BVHTree.FromPolygons([v.co for v in bodyMesh.vertices],[p.vertices for p in bodyMesh.polygons])
+RUST=rgb('#82401c');BACK=rgb('#4e220c');STRIPE=rgb('#24120a');CREAM=rgb('#e6c79a');PAW=rgb('#4e2512');EAR=rgb('#b97a5c')
 torsoMesh=shell([e for e in body if e[4] in ('hips','spine','neck')],.02)
 torsoBvh=BVHTree.FromPolygons([v.co for v in torsoMesh.vertices],[p.vertices for p in torsoMesh.polygons])
-def hit(origin,direction):
- loc,n,i,d=bvh.ray_cast(Vector(origin),Vector(direction).normalized());return loc,n
-# Tall oval eyes set close together on the front of the face. Each is a
-# flattened ellipsoid sunk into the head so only a few millimetres stand
-# proud; the forehead in front of it keeps the eye inside the profile.
-EYE_X,EYE_Z=.065,HZ+.05;ERX,ERY,ERZ=.052,.03,.085;BROW_Z=EYE_Z+ERZ;eyes=[]
-for sign in (-1,1):
- loc,n=hit((sign*EYE_X,1,EYE_Z),(0,-1,0));fwd=(n+Vector((0,2.2,0))).normalized()
- up=(Vector((0,0,1))-fwd*fwd.z).normalized();right=fwd.cross(up)
- # The tops of the ovals lean apart a little, as hand-drawn eyes do.
- tilt=sign*.08;up,right=up*cos(tilt)+right*sin(tilt),right*cos(tilt)-up*sin(tilt)
- eyes.append({'c':loc-fwd*(ERY-.004),'fwd':fwd,'up':up,'right':right,'sign':sign})
 def furColour(p,n,w):
  c=mix(RUST,BACK,min(1,smooth(-.15,-.75,n.y)*.8+smooth(HZ+.10,HZ+.22,p.z)*.55))
  # A narrow stripe over the crown widens into a dark saddle down the back.
@@ -141,7 +158,7 @@ def furColour(p,n,w):
  # Cream covers a mask round each eye, the muzzle, the cheek pouches and the
  # chin, each a soft ellipsoid so the patches merge without hard edges.
  front=smooth(-.2,.15,n.y)
- eye=max(smooth(1.1,.8,((p.x-e['c'].x)/(ERX*1.5))**2+((p.z-e['c'].z+.02)/(ERZ*1.15))**2) for e in eyes)*front
+ eye=max(smooth(1.1,.8,((p.x-e['o'].x)/(ERX*1.5))**2+((p.z-e['o'].z+.02)/(ERZ*1.15))**2) for e in eyes)*front
  mz=smooth(1.15,.85,sum(((p[i]-MUZZLE[0][i])/(MUZZLE[1][i]*1.35))**2 for i in range(3)))
  cheek=max(smooth(cr+.02,cr-.005,(p-cc).length) for cc,cr in CHEEKS)*smooth(-.5,-.15,n.y)
  c=mix(c,CREAM,max(bib,eye,mz,cheek))
@@ -154,42 +171,41 @@ def addShell(me,elems):
 addShell(bodyMesh,body)
 for A,me in armMeshes:addShell(me,A)
 
-# Tail: a lofted volume on a parallel-transport frame. The section stays
-# round. Staggered clumps, a few broad swells and a hemispherical tip read as
-# one plump brush rather than carved grooves.
-rings=len(tailLine)-1;around=56;vs=[];cols=[];ws=[];side=Vector((1,0,0))
-arc=[0]
+# Tail: a fluffy cartoon plume, not sculpted hair. It is its own metaball
+# shell of a dozen big soft puffs strung along an S, growing from a slim root
+# to a fat round puff at the tip and stepping alternately toward the inner
+# and outer edge, so the fused outline carries big soft scallops that are
+# never symmetric and the surface between them stays smooth. Each puff is
+# flattened a little side to side and names the tail bone it follows. Two
+# tones: dark chestnut outside, a cream stripe along the inner side that
+# widens toward the tip.
+rings=len(tailLine)-1;arc=[0]
 for i in range(rings):arc.append(arc[-1]+(tailLine[i+1]-tailLine[i]).length)
-CAP=.095;NTIER,NCLUMP=7,8;OUTER=Vector((-1,-.7,.25)).normalized()
+L=arc[-1];TAILDARK=BACK;TAILCREAM=mix(CREAM,RUST,.12);frames=[];inner=None
 for i,p in enumerate(tailLine):
- t=i/rings;tan=(tailLine[min(i+1,rings)]-tailLine[max(i-1,0)]).normalized()
- side=(side-tan*side.dot(tan)).normalized();up=tan.cross(side)
- r=(.042+.06*smooth(0,.3,t))*(1+.11*sin(2*pi*3.3*t+.5)*smooth(.06,.22,t))
- rem=arc[-1]-arc[i]
- if rem<CAP:r*=max(.1,math.sqrt(max(0,1-((CAP-rem)/CAP)**2)))
- twist=2*pi*.35*t+.5*sin(2*pi*1.3*t);fade=smooth(.03,.14,t)
- for j in range(around):
-  a=j/around*2*pi;d=side*cos(a)+up*sin(a)
-  # Staggered clumps, longer than wide, that taper and lift at their tips:
-  # a brick pattern around the tail so no groove runs the whole length.
-  col0=math.floor(((a+twist)/(2*pi)*NCLUMP)%NCLUMP);ut=t*NTIER+.61*((col0*.618)%1)
-  ti=math.floor(ut);ft=ut-ti;fa=(((a+twist)/(2*pi)*NCLUMP)+.5*(ti%2))%1
-  width=.5*(1-.55*ft);clump=smooth(width,width*.35,abs(fa-.5))*(.35+.65*ft**1.4)
-  lump=.14*clump-.05+.02*sin(5*a-2*pi*5.3*t+1.3)
-  vs.append(p+d*r*(1+lump*fade))
-  frost=.22*smooth(.3,.9,d.dot(OUTER))+.45*smooth(.86,1,t)+.35*clump*ft
-  cols.append(mix(mix(TAILC,BACK,.45*(1-clump)),FROST,min(.7,frost*fade)))
-  s=t*4-.5;k=max(0,min(3,math.floor(s)));f=max(0,min(1,s-k)) if s>0 else 0
-  w={'tail_%d'%(k+1):1-f} if k<3 else {'tail_4':1}
-  if k<3 and f>0:w['tail_%d'%(k+2)]=f
-  if t<.08:w={'hips':1-t/.08,'tail_1':t/.08}
-  ws.append(normalize(w))
-fs=[]
-for i in range(rings):
- for j in range(around):fs.append((i*around+j,i*around+(j+1)%around,(i+1)*around+(j+1)%around,(i+1)*around+j))
-fs.append(tuple(reversed(range(around))));fs.append(tuple(rings*around+j for j in range(around)))
-TAILRANGE=(len(fur['v']),len(fur['v'])+len(vs))
-addpart(fur,vs,fs,cols,ws)
+ tan=(tailLine[min(i+1,rings)]-tailLine[max(i-1,0)]).normalized()
+ side=Vector((1,0,0));side=(side-tan*side.dot(tan)).normalized();inn=tan.cross(side)
+ if inner is None:inner=1 if inn.dot(Vector((0,.3,1)))>0 else -1
+ frames.append((side,tan,inn*inner))
+def tailBone(t):return 'hips' if t<.06 else 'tail_%d'%min(4,int(t*4)+1)
+def puffR(t):return .058+.075*smooth(0,.5,t)+.027*smooth(.65,1,t)
+tailElems=[];d=.04;k=0
+while True:
+ R=puffR(d/L)
+ if d+R*.9>L:d=L-R*.9;R=puffR(1);last=True
+ else:last=False
+ i=min(rings,round(d/L*rings));side,tan,inn=frames[i];t=d/L
+ c=tailLine[i]+(inn*(.28*R*(1 if k%2 else -1))+side*(.16*R*sin(1.9*k+.6)))*smooth(.08,.3,t)
+ ell(tailElems,c,(R*.86,R*1.05,R*1.05),tailBone(t),Matrix((side,tan,inn)).transposed())
+ if last:break
+ d+=R*.92;k+=1
+tailMesh=shell(tailElems,.01,.017)
+def tailColour(v):
+ i=min(range(rings+1),key=lambda i:(tailLine[i]-v).length_squared);side,tan,inn=frames[i]
+ s_=(v-tailLine[i]).normalized().dot(inn);band=mix(.85,.3,smooth(.15,1,i/rings))
+ return mix(TAILDARK,TAILCREAM,smooth(band-.2,band+.2,s_))
+TAILRANGE=(len(fur['v']),len(fur['v'])+len(tailMesh.vertices))
+addpart(fur,[v.co for v in tailMesh.vertices],[tuple(p.vertices) for p in tailMesh.polygons],[tailColour(v.co) for v in tailMesh.vertices],[normalize(field(v.co,tailElems)) for v in tailMesh.vertices])
 
 def cone(base,direction,length,radius,col,tipcol,bone,seg=6,flat=1.0):
  d=Vector(direction).normalized();u=d.cross(Vector((0,0,1)));u=u if u.length>.01 else d.cross(Vector((0,1,0)));u.normalize();v=d.cross(u)
@@ -242,28 +258,50 @@ def tube(dest,points,radius,weight,sides=8):
   nn=t.cross(Vector((0,1,0)));nn=nn if nn.length>.01 else t.cross(Vector((1,0,0)));nn.normalize();b=t.cross(nn)
   for j in range(sides):dest['v'].append(p+radius*(nn*cos(j*2*pi/sides)+b*sin(j*2*pi/sides)));dest['w'].append(weight(p))
  dest['f']+=[(o+k*sides+j,o+k*sides+(j+1)%sides,o+(k+1)*sides+(j+1)%sides,o+(k+1)*sides+j) for k in range(len(points)-1) for j in range(sides)]
-def furTube(points,radius,col,bone='head'):
- t={'v':[],'f':[],'w':[]};tube(t,points,radius,lambda p:{bone:1},6);addpart(fur,t['v'],t['f'],[col]*len(t['v']),t['w'])
-LID=(1.08,1.32,1.06)
-for e in eyes:
- c,fwd,up,right,sign=e['c'],e['fwd'],e['up'],e['right'],e['sign'];F=(right,fwd,up)
- blob('Squirrel_eye_whites',c,F,(ERX,ERY,ERZ))
- pc=c+fwd*(ERY-.013)-up*.004-right*(sign*.008);blob('Squirrel_pupils',pc,F,(.034,.017,.046))
- blob('Squirrel_eye_whites',pc+fwd*.014+up*.018+right*(sign*.010),F,(.008,.006,.008),'head',6,8)
- lid=part('Squirrel_eyelids');o=len(lid['v']);rows=8;cols=18
+def cap(name,P,R,X,Y,Z,aw,ah,lift,bone,rings=6,seg=24):
+ # A dome-shaped patch on the sphere of radius R about P, centred on Y and
+ # spanning aw by ah radians, so it slides over the ball when P turns.
+ pp=part(name);o=len(pp['v'])
+ for i in range(rings+1):
+  rho=i/rings
+  for j in range(seg if i else 1):
+   psi=j/seg*2*pi;d=(Y+X*math.tan(aw*rho*cos(psi))+Z*math.tan(ah*rho*sin(psi))).normalized()
+   pp['v'].append(P+d*(R+lift*(1-.6*rho*rho)));pp['w'].append({bone:1})
+ pp['f']+=[(o,o+1+(j+1)%seg,o+1+j) for j in range(seg)]
+ pp['f']+=[(o+1+(i-1)*seg+j,o+1+(i-1)*seg+(j+1)%seg,o+1+i*seg+(j+1)%seg,o+1+i*seg+j) for i in range(1,rings) for j in range(seg)]
+def lidShell(e,side,edge,closed,rest,shut,rows=6,cols=16):
+ # One eyelid on a shell round the ball, a crescent between the socket rim
+ # (tucked under the skin) and its edge on the oval. Blink moves the edge
+ # to where the two lids meet; the rim stays put.
+ P,fwd,up,right=e['P'],e['fwd'],e['up'],e['right'];pp=part('Squirrel_eyelids');o=len(pp['v'])
+ def onBall(u,v):return (right*u+up*v+fwd*math.sqrt(max(1e-6,ES*ES-u*u-v*v))).normalized()
  for i in range(rows+1):
   for j in range(cols+1):
-   a=(-1+2*j/cols)*1.9
-   for target,store in ((.3,lid['v']),(2.5,lid['blink'])):
-    ph=i/rows*target;store.append(c+up*(cos(ph)*ERZ*LID[2])+(fwd*(cos(a)*ERY*LID[1])+right*(sin(a)*ERX*LID[0]))*sin(ph))
- lid['f']+=[(o+i*(cols+1)+j,o+i*(cols+1)+j+1,o+(i+1)*(cols+1)+j+1,o+(i+1)*(cols+1)+j) for i in range(rows) for j in range(cols)]
- lid['w']+=[{'head':1}]*((rows+1)*(cols+1))
- brow=[]
- for k in range(9):
-  th=mix(.05,.75,k/8)*pi;th=th if sign>0 else pi-th
-  o2=c+right*(cos(th)*ERX*1.03)+up*(sin(th)*ERZ*1.02);loc,n=hit(o2+fwd*.5,-fwd)
-  if loc:brow.append(loc+n*.0015)
- furTube(brow,.0048,STRIPE)
+   th=mix(.04,pi-.04,j/cols);c,s_=cos(th),sin(th)*side
+   rim=onBall(1.1*ERX*c,1.1*ERZ*s_)
+   for target,store,R in ((edge,pp['v'],rest),(closed,pp['blink'],shut)):
+    # The shell eases down onto the ball at the corners so its ends lie flush.
+    d=rim.lerp(onBall(target[0]*ERX*c,(target[1]*sin(th)*side+target[2])*ERZ),i/rows).normalized();store.append(P+d*ES*(1+(R-1)*smooth(0,.45,sin(th))))
+   q=pp['v'][-1];pp['c'].append(mix(furColour(q,(q-P).normalized(),{'head':1}),STRIPE,smooth(.4,.8,i/rows) if side>0 else 0))
+ fs=[(o+i*(cols+1)+j,o+i*(cols+1)+j+1,o+(i+1)*(cols+1)+j+1,o+(i+1)*(cols+1)+j) for i in range(rows) for j in range(cols)]
+ a,b,c=(pp['blink'][k] for k in fs[len(fs)//2][:3])
+ if (b-a).cross(c-a).dot(a-P)<0:fs=[tuple(reversed(f)) for f in fs]
+ pp['f']+=fs
+ pp['w']+=[{'head':1}]*((rows+1)*(cols+1))
+for e in eyes:
+ P,fwd,up,right,sign=e['P'],e['fwd'],e['up'],e['right'],e['sign'];bone='eye_'+('L' if sign<0 else 'R')
+ # Only the front of the ball is built, wide enough for the pupil's travel.
+ cap('Squirrel_eye_whites',P,ES,right,fwd,up,.75,1.1,0,'head',14,32)
+ # The pupil looks straight ahead along the game's forward axis.
+ X,Y,Z=Vector((1,0,0)),Vector((0,1,0)),Vector((0,0,1))
+ cap('Squirrel_pupils',P,ES,X,Y,Z,.3,.43,.0035,bone)
+ hl=(Y+X*math.tan(sign*.13)+Z*math.tan(.2)).normalized();hx=Z.cross(hl).normalized();hz=hl.cross(hx)
+ cap('Squirrel_eye_whites',P,ES,hx,hl,hz,.085,.085,.0055,bone,3,10)
+ # Upper lid: its edge follows the top of the oval, a little inside it, and
+ # carries a dark lash line. Lower lid: hidden under the pouch until a blink.
+ lidShell(e,1,(.9,.72,0),(.92,0,-.06),1.07,1.14)
+ lidShell(e,-1,(1.0,.98,0),(.92,0,-.06),1.07,1.14)
+ bones.append((bone,tuple(P),tuple(P+Vector((0,.06,0))),'head'))
 loc,n=hit((0,1,HZ-.04),(0,-1,0));NOSE=loc+Vector((0,.014,.006));blob('Squirrel_nose',NOSE,AXES,(.05,.042,.042))
 SMILE_Z=HZ-.112
 smile=[]
@@ -349,7 +387,7 @@ def obj(name,vs,fs,mats,ws,cols=None,blink=None):
 # reference puts the head at 38% of standing height, widest at the pouches.
 HK=float(os.environ.get('ALLY_SQUIRREL_HEAD','1.22'));HPIV=Vector((0,.03,.95));HDZ=-.04
 def headScale(v,w):
- h=w.get('head',0);return v.lerp(HPIV+(v-HPIV)*HK+Vector((0,0,HDZ)),h) if h else v
+ h=w.get('head',0)+w.get('eye_L',0)+w.get('eye_R',0);return v.lerp(HPIV+(v-HPIV)*HK+Vector((0,0,HDZ)),h) if h else v
 fur['v']=[headScale(v,w) for v,w in zip(fur['v'],fur['w'])]
 for pp in parts.values():
  pp['v']=[headScale(v,w) for v,w in zip(pp['v'],pp['w'])];pp['blink']=[headScale(v,{'head':1}) for v in pp['blink']]
@@ -362,16 +400,20 @@ b.inputs['Roughness'].default_value=.9
 SHEEN=float(os.environ.get('ALLY_SQUIRREL_SHEEN','.25'))
 b.inputs['Sheen Weight'].default_value=1 if SHEEN>0 else 0;b.inputs['Sheen Roughness'].default_value=.5;b.inputs['Sheen Tint'].default_value=(SHEEN,SHEEN*.62,SHEEN*.4,1)
 obj('Squirrel_fur',fur['v'],fur['f'],[furmat],fur['w'],fur['c'])
-pupil=material('Squirrel glossy pupils','#0d0a09',.08);white=material('Squirrel eye whites and teeth','#f3ebdc',.3);nose=material('Squirrel nose','#1e100b',.3);lid=material('Squirrel eyelid fur','#c39468',.86)
+pupil=material('Squirrel glossy pupils','#0d0a09',.08);white=material('Squirrel eye whites and teeth','#f3ebdc',.3);nose=material('Squirrel nose','#1e100b',.3)
 for name,mat in (('Squirrel_pupils',pupil),('Squirrel_eye_whites',white),('Squirrel_nose',nose)):
  pp=parts[name];obj(name,pp['v'],pp['f'],[mat],pp['w'])
-pp=parts['Squirrel_eyelids'];obj('Squirrel_eyelids',pp['v'],pp['f'],[lid],pp['w'],blink=pp['blink'])
+lidmat=bpy.data.materials.new('Squirrel eyelid fur');lidmat.use_nodes=True;nt=lidmat.node_tree;b=nt.nodes.get('Principled BSDF')
+vc=nt.nodes.new('ShaderNodeVertexColor');vc.layer_name='Col';nt.links.new(vc.outputs['Color'],b.inputs['Base Color']);b.inputs['Roughness'].default_value=.9
+pp=parts['Squirrel_eyelids']
+obj('Squirrel_eyelids',pp['v'],pp['f'],[lidmat],pp['w'],pp['c'],blink=pp['blink'])
 for p,m in zip(vestMesh.polygons,fm):p.material_index=m;p.use_smooth=True
 vest=bpy.data.objects.new('Squirrel_safety_vest',vestMesh);scene.collection.objects.link(vest);weights[vest.name]=[vestWeight(v) for v in vv];exports.append(vest)
 obj('Squirrel_vest_binding',trim['v'],trim['f'],[edge],trim['w'])
 arm=bpy.data.armatures.new('Squirrel game skeleton');rig=bpy.data.objects.new('SquirrelAllyRig',arm);scene.collection.objects.link(rig)
 bpy.context.view_layer.objects.active=rig;rig.select_set(True);bpy.ops.object.mode_set(mode='EDIT')
 for name,h,t,parent in bones:
+ if name.startswith('eye_'):h,t=headScale(Vector(h),{'head':1}),headScale(Vector(t),{'head':1})
  eb=arm.edit_bones.new(name);eb.head=T@Vector(h);eb.tail=T@Vector(t)
  if parent:eb.parent=arm.edit_bones[parent]
 bpy.ops.object.mode_set(mode='OBJECT')
@@ -394,20 +436,30 @@ def lowest(objs,skipTail=False):
  return min(min((o.evaluated_get(dg).matrix_world@v.co).z for i,v in enumerate(o.evaluated_get(dg).data.vertices) if not (skipTail and o==furObj and TAILRANGE[0]<=i<TAILRANGE[1])) for o in objs)
 def tail(bases,amp,lag,sway,phase,yaw=(0,0,0,0)):
  for k in range(4):rot('tail_%d'%(k+1),bases[k]+amp*sin(phase-k*lag),0,yaw[k]+sway*sin(phase*.5-k*lag))
+def idle(phase):
+ # The chipmunk stance: leaning forward from the hips, chest out, head
+ # pushed over the toes, knees soft, paws held up in front of the chest.
+ rot('hips',-.26);rot('spine',-.12+.015*sin(phase));rot('head',.14+.03*sin(phase+.6),0,.05*sin(phase*.5))
+ for sign,side in [(-1,'L'),(1,'R')]:
+  rot('thigh_'+side,.44);rot('shin_'+side,-.32);rot('foot_'+side,.14)
+  rot('upper_arm_'+side,.5+.03*sin(phase),sign*.35,0);rot('forearm_'+side,1.25+.04*sin(phase+.5),sign*.35);rot('hand_'+side,.25)
+ tail((.26,0,0,0),.04,.8,.06,phase,(-.12,0,0,0))
 def makeclip(name,frames):
  rig.animation_data_clear();a=bpy.data.actions.new(name);rig.animation_data_create();rig.animation_data.action=a
  for f in range(frames+1):
   t=f/frames;phase=t*2*pi
   for p in rig.pose.bones:p.rotation_mode='QUATERNION';p.rotation_quaternion=(1,0,0,0);p.location=(0,0,0)
   moving=name in ['Jog','Run'];fast=name=='Run'
-  if name=='Idle':
-   # The chipmunk stance: leaning forward from the hips, chest out, head
-   # pushed over the toes, knees soft, paws held up in front of the chest.
-   rot('hips',-.26);rot('spine',-.12+.015*sin(phase));rot('head',.14+.03*sin(phase+.6),0,.05*sin(phase*.5))
-   for sign,side in [(-1,'L'),(1,'R')]:
-    rot('thigh_'+side,.44);rot('shin_'+side,-.32);rot('foot_'+side,.14)
-    rot('upper_arm_'+side,.5+.03*sin(phase),sign*.35,0);rot('forearm_'+side,1.25+.04*sin(phase+.5),sign*.35);rot('hand_'+side,.25)
-   tail((.26,0,0,0),.04,.8,.06,phase,(-.12,0,0,0))
+  if name=='Idle':idle(phase)
+  elif name=='Wave':
+   # From Idle's first frame the right paw rises beside the head, waves
+   # three times and comes back down, so the clip blends to Idle either end.
+   idle(0);up=smooth(0,.25,t)*smooth(1,.75,t);w=sin(2*pi*3*smooth(.2,.8,t))*up
+   rot('upper_arm_R',mix(.5,.9,up),mix(.35,-1.4,up),0)
+   rot('forearm_R',mix(1.27,1.2,up),mix(.35,-.3,up)+.35*w)
+   rot('hand_R',mix(.25,-.1,up),0,.25*w)
+   rot('head',.157+.04*up,0,0);rot('neck',0,.12*up,0)
+   tail((.26,0,0,0),.04,.8,.06,0,(-.12,0,0,0))
   elif moving:
    lean=-.16 if fast else -.10;rot('hips',lean,0,.03*sin(phase));rot('spine',-.22 if fast else -.14,0,-.04*sin(phase));rot('head',.26 if fast else .16,0,.03*sin(phase))
    for sign,side in [(-1,'L'),(1,'R')]:
@@ -416,7 +468,7 @@ def makeclip(name,frames):
     rot('upper_arm_'+side,.25-sw*(.75 if fast else .45),0,-sign*.12);rot('forearm_'+side,1.15+.2*sw if fast else .9+.1*sw)
    # At speed the S swings out to the left and bobs, so the chase camera
    # sees the vest's back and straps beside the plume.
-   tail((.05,.05,0,0),.06 if fast else .05,.8,.0,phase*2,(-.34,-.06,.04,0))
+   tail((.05,.05,0,0),.06 if fast else .05,.8,.0,phase*2,(-.42,-.06,.04,0))
   elif name=='Jump':
    rot('spine',-.12);rot('head',.12)
    for sign,side in [(-1,'L'),(1,'R')]:
@@ -433,13 +485,13 @@ def makeclip(name,frames):
    rot('upper_arm_R',1.8,0,-.4);rot('forearm_R',.7)
    for k,base in enumerate((-1.15,.85,.8,.6)):rot('tail_%d'%(k+1),base+.03*sin(phase*2-k),0,.04*sin(phase*2-k*.7))
   low=lowest([furObj])
-  if name in ['Idle','Jog','Run']:
+  if name in ['Idle','Wave','Jog','Run']:
    flight=(.05 if fast else .025)*S*max(0,sin(phase*2)) if moving else 0;offset('hips',.012+flight-low)
   elif name=='Slide':offset('hips',.015-lowest([furObj],True))
   for p in rig.pose.bones:
    p.keyframe_insert(data_path='rotation_quaternion',frame=f);p.keyframe_insert(data_path='location',frame=f)
  a.use_fake_user=True;clips.append(a)
-for name,dur in [('Idle',90),('Jog',24),('Run',24),('Jump',24),('Slide',24)]:makeclip(name,dur)
+for name,dur in [('Idle',90),('Wave',60),('Jog',24),('Run',24),('Jump',24),('Slide',24)]:makeclip(name,dur)
 rig.animation_data_clear();rig.animation_data_create()
 for a in clips:
  tr=rig.animation_data.nla_tracks.new();tr.name=a.name;tr.mute=True;tr.strips.new(a.name,0,a)
