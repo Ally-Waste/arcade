@@ -2,10 +2,13 @@ import { SR, rng, stereo, reverb, pingPong, limit, midi, onePoleHP } from "./dsp
 import * as inst from "./instruments.mjs";
 
 // A song is plain data:
-//   { bpm, bars, tail, seed, auto: { name: curve }, master,
+//   { bpm, bars, tail, loop?, limit?, seed, auto: { name: curve }, master,
 //     tracks: [{ name, voice, line?, opts?, gain, pan?, hp?, sidechain?, reverb?, delay?, trigger?,
 //                events: [{ bar, step, len, note | notes, vel, ...voiceParams }] }] }
 // Positions are bars and 16th steps; render() turns them into seconds.
+// A `loop` song renders exactly `bars` long and is periodic: note tails past
+// the end wrap to the start, and filters, effects and the limiter run over
+// two passes with the second kept, so the end feeds the start.
 
 const db = (x) => 20 * Math.log10(Math.max(x, 1e-9));
 
@@ -13,6 +16,8 @@ export const timing = (bpm) => {
   const step = 60 / bpm / 4;
   return { step, bar: step * 16 };
 };
+
+export const loopSamples = (bpm, bars) => Math.round(bars * timing(bpm).bar * SR);
 
 // Piecewise curve over bar positions. Values interpolate geometrically when
 // `log` is set (filter cutoffs) and linearly otherwise.
@@ -37,7 +42,7 @@ function sidechain(times, n, { release = 0.3 } = {}) {
   for (let k = 0; k < sorted.length; k++) {
     const s0 = Math.round(sorted[k] * SR);
     const s1 = k + 1 < sorted.length ? Math.round(sorted[k + 1] * SR) : n;
-    for (let i = s0; i < Math.min(s1, n); i++) {
+    for (let i = Math.max(0, s0); i < Math.min(s1, n); i++) {
       const d = (i - s0) / SR;
       const duck = d < 0.005 ? d / 0.005 : (1 - Math.min(1, (d - 0.005) / release)) ** 2;
       env[i] = 1 - duck;
@@ -46,18 +51,39 @@ function sidechain(times, n, { release = 0.3 } = {}) {
   return env;
 }
 
-export function render(song) {
+// Runs `fn` over two back-to-back copies of a periodic buffer and keeps the
+// second copy, so stateful processing starts in its steady state.
+function steady(buf, fn) {
+  const n = buf[0].length;
+  const twice = buf.map((ch) => {
+    const d = new Float32Array(2 * n);
+    d.set(ch);
+    d.set(ch, n);
+    return d;
+  });
+  const out = fn(twice) ?? twice;
+  return out.map((ch) => ch.slice(n));
+}
+
+// `only` renders a subset of tracks (a stem) while every trigger track still
+// drives the sidechain, so stems pump exactly as the full mix does.
+export function render(song, { only } = {}) {
   const { step, bar } = timing(song.bpm);
-  const n = Math.round((song.bars * bar + (song.tail ?? 0)) * SR);
+  const loop = !!song.loop;
+  const n = loop ? loopSamples(song.bpm, song.bars) : Math.round((song.bars * bar + (song.tail ?? 0)) * SR);
+  const fx = (buf, f) => (loop ? steady(buf, f) : (f(buf) ?? buf));
   const master = stereo(n);
   const sendR = stereo(n);
   const sendD = stereo(n);
   const toSec = (e) => (e.bar * 16 + e.step) * step;
   const triggers = song.tracks.filter((t) => t.trigger).flatMap((t) => t.events.map(toSec));
+  if (loop) triggers.push(...triggers.map((t) => t - n / SR));
   const sc = sidechain(triggers, n, song.sidechain);
   const report = [];
   song.tracks.forEach((track, ti) => {
-    const buf = stereo(n);
+    if (only && !only.includes(track.name)) return;
+    let buf = stereo(n);
+    buf.wrap = loop;
     const ctx = {
       rand: rng((song.seed ?? 1) * 7919 + ti * 104729),
       auto: (name, sec) => song.auto?.[name]?.(sec / bar),
@@ -72,7 +98,7 @@ export function render(song) {
     }));
     if (track.line) inst[track.voice](buf, events, ctx, track.opts);
     else for (const ev of events) inst[track.voice](buf, ev, ctx);
-    if (track.hp) onePoleHP(buf, track.hp);
+    if (track.hp) buf = fx(buf, (b) => onePoleHP(b, track.hp));
     const pan = track.pan ?? 0;
     const gl = track.gain * Math.cos(((pan + 1) * Math.PI) / 4) * Math.SQRT2;
     const gr = track.gain * Math.sin(((pan + 1) * Math.PI) / 4) * Math.SQRT2;
@@ -98,8 +124,8 @@ export function render(song) {
     }
     if (process.env.MUSIC_REPORT) report.push({ track: track.name, rmsDb: db(Math.sqrt(sq / (2 * n))), peakDb: db(pk) });
   });
-  const wetR = reverb(sendR, song.reverb);
-  const wetD = pingPong(sendD, { time: step * 3, ...song.delay });
+  const wetR = fx(sendR, (b) => reverb(b, song.reverb));
+  const wetD = fx(sendD, (b) => pingPong(b, { time: step * 3, ...song.delay }));
   const mg = song.master ?? 1;
   for (let c = 0; c < 2; c++)
     for (let i = 0; i < n; i++) master[c][i] = (master[c][i] + wetR[c][i] + wetD[c][i]) * mg;
@@ -109,8 +135,8 @@ export function render(song) {
     report.push({ track: "MASTER pre-limit", rmsDb: 0, peakDb: db(pk) });
     console.table(report.map((r) => ({ ...r, rmsDb: +r.rmsDb.toFixed(1), peakDb: +r.peakDb.toFixed(1) })));
   }
-  limit(master);
-  return master;
+  if (song.limit === false) return master;
+  return fx(master, (b) => limit(b));
 }
 
 // Pattern helpers used by the arrangements.

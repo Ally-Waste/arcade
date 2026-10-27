@@ -4,7 +4,7 @@
 
 const SECONDS = 30;
 
-export function startMeasurement({ model, world, settings, beginRun, playable, overlay }) {
+export function startMeasurement({ model, world, audio, settings, beginRun, playable, overlay }) {
   const frames = [];
   const draws = [];
   const triangles = [];
@@ -58,6 +58,8 @@ export function startMeasurement({ model, world, settings, beginRun, playable, o
       triangles: Math.round(mean(triangles)),
       distance: Math.floor(model.distance),
       lives: model.lives,
+      audioState: audio.context?.state ?? "none",
+      audioUnlock: audio.unlockedBy ?? "none",
     };
   };
   const show = (result) => {

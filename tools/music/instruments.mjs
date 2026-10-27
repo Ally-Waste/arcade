@@ -2,12 +2,18 @@ import { SR, Osc, SVF, mtof, cents } from "./dsp.mjs";
 
 const TAU = Math.PI * 2;
 
-// Every voice writes into a stereo track buffer: voice(out, ev, ctx).
+// Every voice writes into a stereo track buffer: voice(out, ev, ctx). A
+// buffer marked `wrap` is one loop, and writes past its end wrap around.
 // ev: { t, dur, vel, midi | notes, ...params } with t and dur in seconds.
 // ctx: { rand(), auto(name, seconds) } so filter sweeps follow the song clock.
 
 function write(out, i, l, r = l) {
-  if (i < 0 || i >= out[0].length) return;
+  const n = out[0].length;
+  if (i >= n) {
+    if (!out.wrap) return;
+    i %= n;
+  }
+  if (i < 0) return;
   out[0][i] += l;
   out[1][i] += r;
 }
