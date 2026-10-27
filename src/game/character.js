@@ -75,6 +75,8 @@ export const CHARACTERS = {
     hidden: /^Snow_(teeth|gums|tongue)/,
   },
 };
+export const characterName = (value) =>
+  Object.hasOwn(CHARACTERS, value) ? value : "squirrel";
 export function createCharacter(url = CHARACTERS.squirrel.url) {
   const profile = Object.values(CHARACTERS).find((c) => c.url === url) ?? {
     ...CHARACTERS.squirrel,
@@ -98,7 +100,8 @@ export function createCharacter(url = CHARACTERS.squirrel.url) {
     eyelids = [];
   const geometries = new Set(),
     materials = new Set(),
-    textures = new Set();
+    textures = new Set(),
+    skeletons = new Set();
   const axis = new THREE.Vector3(1, 0, 0),
     q = new THREE.Quaternion();
   const ready = new GLTFLoader()
@@ -114,6 +117,7 @@ export function createCharacter(url = CHARACTERS.squirrel.url) {
         // The limbs leave their rest bounds while running or sliding.
         node.frustumCulled = false;
         if (node.morphTargetDictionary?.Blink !== undefined) eyelids.push(node);
+        if (node.skeleton) skeletons.add(node.skeleton);
         geometries.add(node.geometry);
         for (const material of [].concat(node.material)) {
           materials.add(material);
@@ -234,6 +238,7 @@ export function createCharacter(url = CHARACTERS.squirrel.url) {
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
       for (const t of textures) t.dispose();
+      for (const s of skeletons) s.dispose();
     },
   };
 }

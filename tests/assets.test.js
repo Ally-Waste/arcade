@@ -53,10 +53,14 @@ test("bag asset provides three distinct roots, packed materials, and compression
   assert.ok(d.materials.some((m) => m.normalTexture));
   assert.ok(d.extensionsRequired.includes("EXT_meshopt_compression"));
 });
-test("deformed character clears the floor/barrier and pushes backward during run contact", () => {
-  execFileSync(
-    process.execPath,
-    [fileURLToPath(new URL("../tools/audit-character.mjs", import.meta.url))],
-    { stdio: "pipe" },
-  );
-});
+for (const name of ["squirrel", "valet"])
+  test(`deformed ${name} clears the floor/barrier and pushes backward during run contact`, () => {
+    execFileSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("../tools/audit-character.mjs", import.meta.url)),
+        fileURLToPath(new URL(`../public/assets/models/${name}.glb`, import.meta.url)),
+      ],
+      { stdio: "pipe" },
+    );
+  });
