@@ -4,7 +4,7 @@ Everything drawn over the world while the player steers. Menus, dialogs and the 
 
 ## Philosophy
 
-The lane ahead is the game. On a phone the thumb and the eye must never leave the lane for more than a glance, and on the booth TV a passer-by should read the score from across the aisle without reading anything else. Information that changes a lane decision in the next two seconds is shown. Information that explains the score afterwards belongs on the result card. Information the world can carry (what an obstacle is, which bags are marked, where the next community starts) stays in the world.
+The lane ahead is the game. On a phone the thumb and the eye must never leave the lane for more than a glance, and on the booth TV a passer-by should read the score from across the aisle without reading anything else. Information that changes a lane decision in the next two seconds is shown. Information that explains the score afterwards belongs on the result card. Information the world can carry (what an obstacle is, which cans are marked, where the next community starts) stays in the world.
 
 Visibility default: CONTEXTUAL.
 
@@ -16,12 +16,12 @@ Visibility default: CONTEXTUAL.
 | --- | --- | --- | --- | --- | --- |
 | Score | X | | | | The spectator's number. Six zero-padded pixel digits, stable width. |
 | Lives | X | | | | A collision decision changes on the last life. |
-| Bags collected | X | | | | The game's own currency; cheap to read beside the score. |
-| Multiplier | | X | | | Shown from ×2 up, beside the bag count. At ×1 it is noise. |
+| Cans collected | X | | | | The game's own currency; cheap to read beside the score. Loose bags (about one pickup in eighteen, never on a green-ringed line) count here too; the label and glyph stay about cans. |
+| Multiplier | | X | | | Shown from ×2 up, beside the can count. At ×1 it is noise. |
 | Magnet time left | | X | | | Exists only while the power runs. Bar plus a seconds digit. |
 | Route progress to the next community | | X | | | A 3 px line along the top edge. Read when curious, invisible otherwise. |
 | Current community name | | | | X | Toast on arrival ("Next stop: Foundry Lofts"); the architecture carries it after. |
-| Clean Sweep progress | | | | X | Green rings mark the bags in the world. A toast reports the award. |
+| Clean Sweep progress | | | | X | Green rings mark the cans in the world. A toast reports the award. |
 | Safe Service progress | | | | X | Toast on the award. Counting metres mid-run changes no decision. |
 | Distance | | | X | | Result card. |
 | Upcoming obstacle type | | | | X | Box, cart and bar silhouettes. |
@@ -37,7 +37,7 @@ The middle 40% of width and height is the lane ahead and holds nothing persisten
 | Zone | Position | Elements | Max | Notes |
 | --- | --- | --- | --- | --- |
 | Top edge | Full width, 3 px | Route line | 1 | Under the header on phones. |
-| Top left | 16 px plus safe-area inset | Score, bag count with multiplier, magnet bar | 3 | Stacked, left aligned. |
+| Top left | 16 px plus safe-area inset | Score, can count with multiplier, magnet bar | 3 | Stacked, left aligned. |
 | Top right | 16 px plus safe-area inset | Lives, pause | 2 | Pause is a 44 px target. |
 | Center | Middle 40% | Countdown | 1 | Nothing persistent. |
 | Bottom center | 28 px plus safe-area inset | Toast | 1 | One at a time; a new toast replaces the old. |
@@ -49,7 +49,7 @@ Safe margins: phone portrait 16 px plus `env(safe-area-inset-*)` on every side, 
 | Element | Zone | Always | Trigger | Source | Updates | Min size at 390 px | Non-colour alternative |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Score | Top left | Yes | | `model.totalScore` | Every HUD tick (90 ms) | 28 px pixel digits | Digits |
-| Bag count | Top left | Yes | | `model.bags` | On change | 20 px pixel digits, 18 px icon | Icon plus digits |
+| Can count | Top left | Yes | | `model.bags` | On change | 20 px pixel digits, 18 px trash-can glyph with the leaf on its body, stroked like the other icons | Icon plus digits |
 | Multiplier | Top left | No | `model.multiplier >= 2` | `model.multiplier` | On change | 20 px pixel | "×N" text |
 | Magnet bar | Top left | No | `model.magnet > 0` | `model.magnet` | Every tick | 22 px tall, 120 px wide | Seconds digit on the bar |
 | Lives | Top right | Yes | | `model.lives` | On collision | 18 px icons | Icon count; empty hearts are outlined; last life pulses and turns Grassy Yellow |
@@ -75,7 +75,7 @@ All HUD text sits on the scene with a soft dark text shadow instead of panels, s
 
 | Budget | Limit | Now |
 | --- | --- | --- |
-| Simultaneous HUD elements | 6 | 5 at most (score, bags, multiplier or magnet, lives, pause) |
+| Simultaneous HUD elements | 6 | 5 at most (score, cans, multiplier or magnet, lives, pause) |
 | Screen area covered while running | 12% | Under 6% at 390×844 by inspection of `play.jpg` |
 | Center zone persistent coverage | 0% | 0% |
 | Text contrast | 4.5:1 | White pixel digits with shadow over the brightest community; verify on the booth TV |
@@ -88,9 +88,10 @@ One toast at a time. A new message replaces the current one.
 | Type | Trigger | Duration | Priority | Merge rule |
 | --- | --- | --- | --- | --- |
 | Service award | Clean Sweep or Safe Service | 2.2 s, holds off other toasts 2.4 s | High | Awards in one frame join with a separator |
-| Multiplier step | Every 8 bags, up to ×5 | 2.2 s | Low | Dropped while a service toast holds |
+| Multiplier step | Every 8 cans, up to ×5 | 2.2 s | Low | Dropped while a service toast holds |
 | Magnet | Pickup | 2.2 s | Low | Dropped while a service toast holds |
 | Next stop | Community change | 2.2 s | Low | Dropped while a service toast holds |
+| Loose bag | First loose bag collected in a run: "No can? We take it." | 2.2 s | Low | Once per run. A multiplier step on the same pickup wins; if a service toast drops it, the next loose bag tries again |
 
 A collision is never a toast. It is a red inset flash on the stage, a shake and a sound.
 

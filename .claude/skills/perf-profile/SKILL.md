@@ -69,7 +69,7 @@ Postprocessing passes, built on `EffectComposer` in the same file:
 
 Draw calls:
 
-- Count meshes added per route section and per item. `prototype.clone(true)` per bag or obstacle creates new draw calls per clone. Instancing or merging may fit.
+- Count meshes added per route section and per item. `prototype.clone(true)` per bin or obstacle creates new draw calls per clone. Instancing or merging may fit.
 - Check how `src/game/community-vistas.js` and `src/game/world-kit.js` batch scenery. Batched strips are cheap. Per-leaf or per-prop meshes are not.
 - Count materials per GLB. Each material on a mesh is a separate draw.
 

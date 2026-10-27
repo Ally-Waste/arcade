@@ -21,7 +21,7 @@ const icon = (name, size = 20) => {
     expand: '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>',
     settings: '<path d="M4 7h16M4 17h16M9 4v6m6 4v6"/>',
     close: '<path d="m6 6 12 12M6 18 18 6"/>',
-    bag: '<path d="m9 3 3 2 3-2-1 5c4 3 6 7 5 10-1 4-13 4-14 0-1-3 1-7 5-10L9 3Zm1 5h4"/>',
+    bin: '<path d="M5.5 9 6.7 19.2A2 2 0 0 0 8.7 21h6.6a2 2 0 0 0 2-1.8L18.5 9M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5V9H4V6.5ZM10 5V3.5h4V5m-3.6 11.8c.2-2.4 1.9-3.9 4.4-3.9-.1 2.5-1.9 4-4.4 3.9Z"/>',
     trophy:
       '<path d="M8 3h8v6a4 4 0 0 1-8 0V3Zm0 2H4v3a4 4 0 0 0 4 4m8-7h4v3a4 4 0 0 1-4 4m-4 1v5m-4 3h8m-7-3h6"/>',
     heart:
@@ -95,7 +95,7 @@ document.querySelector("#app").innerHTML = `
       <div class="hud" id="hud" hidden>
         <div class="hud-score">
           <strong id="score">000000</strong>
-          <span class="hud-bags">${icon("bag", 15)}<b id="bags">0</b><i id="multiplier" hidden></i></span>
+          <span class="hud-bags">${icon("bin", 15)}<b id="bags">0</b><i id="multiplier" hidden></i></span>
           <div class="power" id="power" hidden aria-label="Magnet"><i id="power-meter"></i><span id="power-time">9</span></div>
         </div>
         <div class="hud-right"><div class="lives" id="lives" aria-label="3 chances remaining"></div><button class="icon-button" id="pause-button" aria-label="Pause">${icon("pause")}</button></div>
@@ -144,9 +144,10 @@ function announce(message) {
   $("#announcement").textContent = message;
 }
 let serviceToastUntil = 0;
+let looseBagSeen = false;
 function toast(message, service = false) {
   const now = performance.now();
-  if (!service && now < serviceToastUntil) return;
+  if (!service && now < serviceToastUntil) return false;
   if (service) serviceToastUntil = now + 2400;
   $("#game-toast").textContent = message;
   $("#game-toast").classList.add("visible");
@@ -155,15 +156,18 @@ function toast(message, service = false) {
     () => $("#game-toast").classList.remove("visible"),
     2200,
   );
+  return true;
 }
 function onEvent(event) {
   if (event.type !== "pickup") audio.effect(event.type);
+  if (event.type === "start") looseBagSeen = false;
   if (event.type === "pickup") {
-    world?.collect(event);
+    const loose = world?.collect(event);
     pulse($("#score"));
     if (event.magnetic) audio.effect("pull");
     if (event.combo % 8 === 0 && event.combo <= 32)
       toast(`×${Math.min(5, 1 + event.combo / 8)} multiplier`);
+    else if (loose && !looseBagSeen) looseBagSeen = toast("No can? We take it.");
   }
   if (event.type === "service") {
     const message = event.awards
@@ -176,7 +180,7 @@ function onEvent(event) {
   }
   if (event.type === "magnet") {
     world?.collect(event);
-    toast("Bag magnet");
+    toast("Trash can magnet");
   }
   if (event.type === "hit") {
     world?.burst(event.lane, true);
@@ -359,7 +363,7 @@ function beginRun() {
       model.start();
       input.active = true;
       audio.tone(880, 0.15, "sine", 0.07);
-      toast("Grab the bags");
+      toast("Grab the cans");
       if (document.hidden || dialog.open) model.command("pause");
     }
   }, 650);
@@ -438,13 +442,13 @@ function finishRun() {
   updateBest();
   $("#center-overlay").hidden = false;
   $("#center-overlay").innerHTML =
-    `<div class="card"><h2>${reviewRun ? "Practice complete" : "Shift complete"}</h2>${!reviewRun && score > previousBest ? '<p class="new-best">New best</p>' : ""}<div class="card-score" id="card-score">${format(score)}</div><div class="card-stats"><span><b>${model.bags}</b>bags</span><span><b>${format(model.distance)}</b>metres</span></div>${services}<button class="play-button" id="again-button">Play again ${icon("arrow", 20)}</button><div class="card-links"><button class="link-button" id="home-button">Menu</button><a class="link-button" href="${COMPANY}" rel="noopener">About Ally Waste <span aria-hidden="true">↗</span></a></div></div>`;
+    `<div class="card"><h2>${reviewRun ? "Practice complete" : "Shift complete"}</h2>${!reviewRun && score > previousBest ? '<p class="new-best">New best</p>' : ""}<div class="card-score" id="card-score">${format(score)}</div><div class="card-stats"><span><b>${model.bags}</b>cans</span><span><b>${format(model.distance)}</b>metres</span></div>${services}<button class="play-button" id="again-button">Play again ${icon("arrow", 20)}</button><div class="card-links"><button class="link-button" id="home-button">Menu</button><a class="link-button" href="${COMPANY}" rel="noopener">About Ally Waste <span aria-hidden="true">↗</span></a></div></div>`;
   $("#again-button").onclick = beginRun;
   $("#home-button").onclick = goHome;
   countUp($("#card-score"), score);
   $("#again-button").focus({ preventScroll: true });
   announce(
-    `Shift complete. ${format(score)} points. ${model.bags} bags collected.`,
+    `Shift complete. ${format(score)} points. ${model.bags} cans collected.`,
   );
 }
 function goHome() {
@@ -561,13 +565,13 @@ function openDialog(type) {
   if (model.state === "running") model.command("pause");
   if (type === "how")
     $("#dialog-content").innerHTML =
-      `<h2 id="dialog-title">How to play</h2><p class="dialog-intro">Collect bags. Avoid obstacles. Three collisions end your shift.</p><div class="guide-grid"><div><h3>Move</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Change lanes to avoid furniture.</p></div><div><h3>Jump</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Clear cardboard boxes.</p></div><div><h3>Slide</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Pass under striped barriers.</p></div></div><details class="scoring-guide"><summary>Scoring and bonuses</summary><p>Bags earn 25 points. Every 8 consecutive bags increases your multiplier, up to 5×. A collision resets your streak.</p><p><b>Clean Sweep · +250</b><br>Collect every green-ringed bag in a stretch.</p><p><b>Safe Service · +500</b><br>Complete a community without collisions. Missed goals reset at the next stretch or community.</p><p><b>Magnet</b><br>Collect bags from every lane for 9 seconds.</p></details><p class="dialog-note">Pause with <kbd>Esc</kbd>. On a phone, swipe.</p><div class="guide-actions"><button class="play-button" id="guide-done">Done</button><button class="link-button" id="guide-practice">Try the magnet</button></div>`;
+      `<h2 id="dialog-title">How to play</h2><p class="dialog-intro">Collect trash cans. Avoid obstacles. Three collisions end your shift.</p><div class="guide-grid"><div><h3>Move</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Change lanes to avoid furniture.</p></div><div><h3>Jump</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Clear cardboard boxes.</p></div><div><h3>Slide</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Pass under striped barriers.</p></div></div><details class="scoring-guide"><summary>Scoring and bonuses</summary><p>Cans earn 25 points. Every 8 consecutive cans increases your multiplier, up to 5×. A collision resets your streak.</p><p><b>Clean Sweep · +250</b><br>Collect every green-ringed can in a stretch.</p><p><b>Safe Service · +500</b><br>Complete a community without collisions. Missed goals reset at the next stretch or community.</p><p><b>Magnet</b><br>Collect cans from every lane for 9 seconds.</p></details><p class="dialog-note">Pause with <kbd>Esc</kbd>. On a phone, swipe.</p><div class="guide-actions"><button class="play-button" id="guide-done">Done</button><button class="link-button" id="guide-practice">Try the magnet</button></div>`;
   if (type === "credits")
     $("#dialog-content").innerHTML =
-      `<h2 id="dialog-title">Game credits</h2><div class="credits-content"><h3>Our valets</h3><p>The squirrel valet is an original character, modelled, rigged and animated for this game.</p><p>The human valet is based on <a href="https://studio.blender.org/characters/snow/v4/" target="_blank" rel="noopener">Snow v4</a>. Snow Rig (CC) Blender Foundation | <a href="https://studio.blender.org" target="_blank" rel="noopener">studio.blender.org</a>.</p><p>Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>. Adapted for Ally Waste with safety workwear, branding, game animation, materials, and web optimization. Blender Foundation does not endorse this game.</p><h3>World &amp; sound</h3><p>Original community scenery, trash bags, gameplay effects, and synthesized arcade audio. Selected environment textures and daylight lighting from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p><h3>Type &amp; technology</h3><p>Geist and Geist Pixel by Vercel. Built with Three.js and Meshoptimizer. <a href="/SNOW-LICENSE.txt" target="_blank" rel="noopener">Character attribution and license</a>.</p></div>`;
+      `<h2 id="dialog-title">Game credits</h2><div class="credits-content"><h3>Our valets</h3><p>The squirrel valet is an original character, modelled, rigged and animated for this game.</p><p>The human valet is based on <a href="https://studio.blender.org/characters/snow/v4/" target="_blank" rel="noopener">Snow v4</a>. Snow Rig (CC) Blender Foundation | <a href="https://studio.blender.org" target="_blank" rel="noopener">studio.blender.org</a>.</p><p>Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>. Adapted for Ally Waste with safety workwear, branding, game animation, materials, and web optimization. Blender Foundation does not endorse this game.</p><h3>World &amp; sound</h3><p>Original community scenery, Ally Waste trash cans and bags, gameplay effects, and synthesized arcade audio. Selected environment textures and daylight lighting from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p><h3>Type &amp; technology</h3><p>Geist and Geist Pixel by Vercel. Built with Three.js and Meshoptimizer. <a href="/SNOW-LICENSE.txt" target="_blank" rel="noopener">Character attribution and license</a>.</p></div>`;
   if (type === "records")
     $("#dialog-content").innerHTML =
-      `<h2 id="dialog-title">Your best shifts</h2>${records.length ? `<div class="records-list">${records.map((r, i) => `<div><span class="rank">${String(i + 1).padStart(2, "0")}</span><span><b>${format(r.score)} pts</b><small>${format(r.bags)} bags · ${format(r.distance)} m</small></span><time>${new Date(r.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</time>${i === 0 ? icon("trophy", 20) : ""}</div>`).join("")}</div>` : `<div class="empty-records">${icon("trophy", 44)}<p>Finish a run to save your first score.</p></div>`}<p class="dialog-note">Personal records live in this browser on this device.</p>`;
+      `<h2 id="dialog-title">Your best shifts</h2>${records.length ? `<div class="records-list">${records.map((r, i) => `<div><span class="rank">${String(i + 1).padStart(2, "0")}</span><span><b>${format(r.score)} pts</b><small>${format(r.bags)} cans · ${format(r.distance)} m</small></span><time>${new Date(r.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</time>${i === 0 ? icon("trophy", 20) : ""}</div>`).join("")}</div>` : `<div class="empty-records">${icon("trophy", 44)}<p>Finish a run to save your first score.</p></div>`}<p class="dialog-note">Personal records live in this browser on this device.</p>`;
   if (type === "settings")
     $("#dialog-content").innerHTML =
       `<h2 id="dialog-title">Settings</h2><div class="settings-list"><label><span><b>Character</b></span><select id="character-setting"><option value="squirrel">Squirrel</option><option value="valet">Valet</option></select></label><label><span><b>Sound</b></span><input type="checkbox" id="audio-setting" ${!settings.muted ? "checked" : ""}></label><label><span><b>Extra motion</b><small>Camera feedback and particles.</small></span><input type="checkbox" id="motion-setting" ${settings.motion ? "checked" : ""}></label><label><span><b>Graphics quality</b><small>Try Performance for a smoother run.</small></span><select id="quality-setting"><option value="auto">Balanced</option><option value="high">Cinematic</option><option value="low">Performance</option></select></label></div>`;
@@ -694,7 +698,7 @@ function rehearseShift(kind) {
     kind === "magnet"
       ? "PRACTICE SHIFT · FOLLOW THE PULL"
       : kind === "sequence"
-        ? "FOLLOW THE BAGS · READ THE RHYTHM"
+        ? "FOLLOW THE CANS · READ THE RHYTHM"
         : "ANIMATION REHEARSAL",
   );
 }

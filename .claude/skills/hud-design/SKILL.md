@@ -39,7 +39,7 @@ List every piece of information the game produces, whether or not the HUD shows 
 | --- | --- | --- | --- | --- | --- |
 | Lives left | X | | | | A collision decision changes when one life is left |
 | Score | | X | | | Matters at the end and at milestones, not mid-dodge |
-| Bag count and multiplier | | X | | | Show while a streak is live, hide on reset |
+| Can count and multiplier | | X | | | Show while a streak is live, hide on reset |
 | Route progress to next community | | X | | | Useful near a boundary, noise elsewhere |
 | Service objectives | | X | | | Show while a goal is active in this stretch |
 | Magnet time left | | X | | | Exists only while the power is active |

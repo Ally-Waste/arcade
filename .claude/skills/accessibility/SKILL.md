@@ -56,7 +56,7 @@ Fill this table with every place color carries meaning. Each row needs a backup 
 
 | Location | Color signal | What it means | Non-color backup | Status |
 | --- | --- | --- | --- | --- |
-| Clean Sweep bags | Green ring | Counts toward the sweep goal | Ring shape and the sweep counter | |
+| Clean Sweep cans | Green ring | Counts toward the sweep goal | Ring shape and the sweep counter | |
 | Lives | Filled versus empty hearts | Lives left | Icon count and `aria-label` | |
 | Obstacles | Stripes, cardboard tone | Jump versus slide versus change lanes | Silhouette and height | |
 
