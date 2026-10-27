@@ -34,6 +34,7 @@ import {
 } from "./world-kit.js";
 import { LANES, PLAYER_Z } from "./model.js";
 import { routeTheme, COMMUNITY_DISTANCE } from "./route.js";
+import { SUN_RIG, SHADOW_TIERS, fitSunShadow } from "./sun.js";
 
 const CHUNKS = 11,
   LENGTH = 14;
@@ -267,30 +268,19 @@ export class GameWorld {
     this.scene.fog = new THREE.Fog("#edccb0", 43, 112);
     this.farCull = -112;
     this.camera = new THREE.PerspectiveCamera(53, 1, 0.15, 170);
-    this.fill = new THREE.HemisphereLight("#b9d2e5", "#8f7561", 1);
+    this.fill = new THREE.HemisphereLight("#b9d2e5", "#8f7561", SUN_RIG.fill);
     this.scene.add(this.fill);
-    this.sun = new THREE.DirectionalLight("#ffda9f", 3.7);
-    this.sun.position.set(-17, 24, -22);
-    this.sun.target.position.set(0, 0, -14);
+    this.sun = new THREE.DirectionalLight(SUN_RIG.color, SUN_RIG.intensity);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(4096, 4096);
-    Object.assign(this.sun.shadow.camera, {
-      left: -17,
-      right: 17,
-      top: 23,
-      bottom: -23,
-      near: 1,
-      far: 85,
-    });
     this.sun.shadow.bias = -0.00015;
     this.sun.shadow.normalBias = 0.035;
     this.sun.shadow.radius = 3;
     this.scene.add(this.sun, this.sun.target);
-    this.rim = new THREE.DirectionalLight("#d3e6e9", 1.2);
-    this.rim.position.set(8, 10, 7);
+    this.rim = new THREE.DirectionalLight("#d3e6e9", SUN_RIG.rim.intensity);
+    this.rim.position.set(...SUN_RIG.rim.position);
     this.scene.add(this.rim);
     RectAreaLightUniformsLib.init();
-    this.softbox = new THREE.RectAreaLight("#ffe3bc", 3.5, 6, 5);
+    this.softbox = new THREE.RectAreaLight("#ffe3bc", SUN_RIG.softbox, 6, 5);
     this.softbox.position.set(-4, 5, 7);
     this.softbox.lookAt(0, 1.2, 2);
     this.scene.add(this.softbox);
@@ -298,7 +288,7 @@ export class GameWorld {
       room = new RoomEnvironment();
     this.environment = pmrem.fromScene(room, 0.04);
     this.scene.environment = this.environment.texture;
-    this.scene.environmentIntensity = 0.45;
+    this.scene.environmentIntensity = SUN_RIG.environment;
     room.dispose();
     this.ready = new HDRLoader()
       .loadAsync("/assets/hdri/sky.hdr")
@@ -325,15 +315,17 @@ export class GameWorld {
     this.scene.add(
       new THREE.Mesh(new THREE.SphereGeometry(140, 32, 16), this.skyMaterial),
     );
-    this.sunDisc = new THREE.Mesh(
-      new THREE.SphereGeometry(6, 32, 24),
-      new THREE.MeshBasicMaterial({
-        color: new THREE.Color(2.8, 1.8, 0.8),
-        fog: false,
-      }),
-    );
-    this.sunDisc.position.set(-25, 24, -115);
-    this.scene.add(this.sunDisc);
+    if (SUN_RIG.disc) {
+      this.sunDisc = new THREE.Mesh(
+        new THREE.SphereGeometry(6, 32, 24),
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color(2.8, 1.8, 0.8),
+          fog: false,
+        }),
+      );
+      this.sunDisc.position.set(...SUN_RIG.disc);
+      this.scene.add(this.sunDisc);
+    }
     const clouds = new THREE.Group();
     for (let i = 0; i < 12; i++)
       ellipsoid(
@@ -597,20 +589,12 @@ export class GameWorld {
     this.renderer.shadowMap.type = phone
       ? THREE.PCFShadowMap
       : THREE.PCFSoftShadowMap;
-    const size = value === "high" ? 4096 : value === "auto" ? 2048 : 1024;
-    if (this.sun.shadow.mapSize.x !== size) {
-      this.sun.shadow.mapSize.set(size, size);
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
-    }
-    Object.assign(this.sun.shadow.camera, {
-      left: phone ? -12 : -17,
-      right: phone ? 12 : 17,
-      top: phone ? 16 : 23,
-      bottom: phone ? -16 : -23,
-      far: phone ? 60 : 85,
-    });
-    this.sun.shadow.camera.updateProjectionMatrix();
+    fitSunShadow(
+      this.sun,
+      SUN_RIG,
+      SHADOW_TIERS[value],
+      this.renderer.capabilities.maxTextureSize,
+    );
     this.scene.fog.near = phone ? 34 : 43;
     this.scene.fog.far = phone ? 88 : 112;
     this.farCull = phone ? -90 : -112;
@@ -701,8 +685,8 @@ export class GameWorld {
     try {
       for (let i = 0; i < COMMUNITIES.length; i++) {
         this.selectCommunity(i);
-        this.sun.intensity = i === 3 ? 0.6 : 3.7;
-        this.fill.intensity = i === 3 ? 1.5 : 1;
+        this.sun.intensity = i === 3 ? 0.6 : SUN_RIG.intensity;
+        this.fill.intensity = i === 3 ? 1.5 : SUN_RIG.fill;
         this.scene.fog.color.set(COMMUNITIES[i].sky);
         this.render();
         images.push(this.renderer.domElement.toDataURL("image/webp", 0.82));
@@ -849,23 +833,24 @@ export class GameWorld {
     const interior = (ready ? this.startTheme : theme) === 3;
     this.sun.intensity = THREE.MathUtils.damp(
       this.sun.intensity,
-      interior ? 0.6 : 3.7 - this.night * 2.3,
+      interior ? 0.6 : SUN_RIG.intensity * (1 - this.night * 0.62),
       2,
       dt,
     );
     this.fill.intensity = THREE.MathUtils.damp(
       this.fill.intensity,
-      interior ? 1.5 : 1 - this.night * 0.3,
+      interior ? 1.5 : SUN_RIG.fill * (1 - this.night * 0.3),
       2,
       dt,
     );
     this.scene.environmentIntensity = THREE.MathUtils.damp(
       this.scene.environmentIntensity,
-      interior ? 0.68 : 0.45,
+      interior ? 0.68 : SUN_RIG.environment,
       2,
       dt,
     );
-    this.sunDisc.position.y = 24 - this.night * 18;
+    if (this.sunDisc)
+      this.sunDisc.position.y = SUN_RIG.disc[1] - this.night * 18;
     for (const uniform of animatedMaterials) uniform.value = t;
     this.motes.visible = !interior && !this.lowMotion;
     this.motes.position.z = (t * 0.6) % 14;
