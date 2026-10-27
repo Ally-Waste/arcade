@@ -2,6 +2,7 @@ import "./style.css";
 import { RunnerModel, STEP } from "./game/model.js";
 import { InputController } from "./game/input.js";
 import { GameWorld } from "./game/cinematic-world.js";
+import { cursorGaze } from "./game/gaze-target.js";
 import { COMMUNITIES, COMMUNITY_DISTANCE } from "./game/route.js";
 import { mountReviewControls } from "./game/review-controls.js";
 import { GameAudio } from "./game/audio.js";
@@ -208,6 +209,7 @@ try {
     character: settings.character,
   });
   world.setQuality(settings.quality);
+  world.gaze = cursorGaze(stage);
   world.onCollectionArrival = (event) => {
     if (event.type === "pickup") {
       audio.effect("pickup");
