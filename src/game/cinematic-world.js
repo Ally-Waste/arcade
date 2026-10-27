@@ -562,7 +562,16 @@ export class GameWorld {
       return mesh;
     });
     await this.effects.warm(this.renderer, this.scene, this.camera);
+    // Play hides the title props, which changes the shadow pass's draw
+    // sequence so the shared depth material links a new variant on the
+    // second countdown frame (about 25 ms). Two frames without the props
+    // link it here; the last render, in the same task, is the frame shown.
+    this.previewProps.visible = false;
+    this.render();
+    this.render();
     for (const mesh of samples) this.scene.remove(mesh);
+    this.previewProps.visible = true;
+    this.render();
   }
   // Loads and compiles the requested model while the current one stays on
   // screen; update() swaps them on the first frame a swap is allowed.
