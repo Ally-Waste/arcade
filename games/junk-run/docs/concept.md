@@ -8,9 +8,9 @@ You drive an Ally bulk-removal box truck through real San Francisco against a cl
 
 ## Core loop
 
-1. **Dispatch.** An arrow with metres and a beacon over the rooftops mark the next stop. One stop at a time.
+1. **Dispatch.** An arrow with feet and a beacon over the rooftops mark the next stop. One stop at a time.
 2. **Drive.** Tricks on the way raise a multiplier from ×1 to ×4: a near miss, airtime off a crest, a drift held for a second, the gap between two cars. It decays after 4 s without a trick and resets on a collision.
-3. **Stop.** A green ring on a curb or an apartment loading zone. Stop fully inside and the crew loads in a second. Stop half inside and they walk, which takes three. Par is the straight-line distance at 50 km/h. Under par is Fast for +8 s, under 1.5× par is OK for +4 s, slower is Slow for +1 s. The item's weight times the multiplier goes to the score.
+3. **Stop.** A green ring on a curb or an apartment loading zone. Stop fully inside and the crew loads in a second. Stop half inside and they walk, which takes three. Par is the straight-line distance at 30 mph. Under par is Fast for +8 s, under 1.5× par is OK for +4 s, slower is Slow for +1 s. The item's weight times the multiplier goes to the score.
 4. **Fill.** The box holds 8 units. Items stack visibly in the open back and sway on turns. At 8 the arrow turns to the transfer station.
 5. **Dump.** Drive into the station bay. Items fly out, +2 s per unit, and the empty truck gets its next stop.
 
@@ -31,11 +31,11 @@ After one run a player knows that Ally sends a truck to apartment communities, h
 
 ## Controls, camera, feel
 
-Up or W is gas, Down or S is brake then reverse, Left and Right or A and D steer, Space is the handbrake, R resets to the nearest road, Esc pauses, Enter starts. The HUD is the clock, the score, the multiplier, the arrow with metres, and an 8-cell box meter. Nothing else.
+Up or W is gas, Down or S is brake then reverse, Left and Right or A and D steer, Space is the handbrake, R resets to the nearest road, Esc pauses, Enter starts. The HUD is the clock, the score, the multiplier, the arrow with feet, and an 8-cell box meter. Nothing else.
 
-The chase camera sits higher and farther back than a car's because the truck is 3.5 m tall, and it looks at the road 25 m ahead rather than at the truck, so a crest shows the street beyond instead of sky. Field of view widens with speed, the camera lags on turns and dips on landing, starting from the Breezeway Rush feel-pass numbers.
+The chase camera sits higher and farther back than a car's because the truck is 11.5 ft tall, and it looks at the road 80 ft ahead rather than at the truck, so a crest shows the street beyond instead of sky. Field of view widens with speed, the camera lags on turns and dips on landing, starting from the Breezeway Rush feel-pass numbers.
 
-The first ten seconds: the truck lurches and squats on the first press of gas, the box sways, the first near miss thumps and chimes the multiplier, and the first stop is 250 m straight down Market, so the player is inside a ring within 15 s and sees "Fast". The handbrake slide into that ring is the move everyone should discover.
+The first ten seconds: the truck lurches and squats on the first press of gas, the box sways, the first near miss thumps and chimes the multiplier, and the first stop is 800 ft straight down Market, so the player is inside a ring within 15 s and sees "Fast". The handbrake slide into that ring is the move everyone should discover.
 
 ## San Francisco
 
@@ -73,7 +73,7 @@ Phones get a "desktop only for now" card. The game lives in `games/junk-run/`, i
 
 | Risk | How we test it |
 | --- | --- |
-| A 3.5 m truck on 20% grades feels like a boat, or flips | Greybox the district with the truck and no art in week one. Cold testers reach the first stop in under 20 s and ask to go again unprompted, or physics is the next task, not art. |
+| An 11.5 ft truck on 20% grades feels like a boat, or flips | Greybox the district with the truck and no art in week one. Cold testers reach the first stop in under 20 s and ask to go again unprompted, or physics is the next task, not art. |
 | Arrow-only guidance frustrates | Five cold testers. Count stops per minute and "where is it" remarks. Under two stops in the first minute means a taller beacon or a minimap. A route line is the last resort. |
 | Real city data at 60 fps on an ordinary laptop | slop-sanfrancisco needs WebGPU. The spike measures draws, triangles and frame time, like `npm run measure` does today, in Chrome and Safari on a 2022 laptop, and decides WebGL2 or WebGPU. The fallback is a smaller detailed core with simpler facades. |
 
@@ -81,8 +81,12 @@ Phones get a "desktop only for now" card. The game lives in `games/junk-run/`, i
 
 Junk Run is the working title. Proposed: Big Haul, Bulk Rush, Hill Haul, Fog City Haul, Curb Call. Big Haul is the recommendation. Two short words, it says the job, and it reads well in Geist Pixel. Bulk Rush is the series rhyme with Breezeway Rush. Run a trademark search before any name goes on a title card.
 
-## Open questions for Nick
+## Decisions
 
-1. Pedestrians? Recommended: none in v1. Cars, buses, cable cars and street furniture are enough traffic, and an Ally truck scattering pedestrians is a brand question we do not need to answer this year.
-2. Assigned stops or a choice of fares? Recommended: assigned in v1, so the ramp can be authored and the booth stays readable. The choice between a near, light pickup and a far, heavy one is the first v2 feature.
-3. Does careless driving cost anything beyond speed and the multiplier? Recommended: no. Lost speed already costs the rank, and a penalty would add a scold. The game never scolds.
+Nick approved the concept on 2026-10-27 and took the recommended answers:
+
+1. No pedestrians in v1. Cars, buses, cable cars and street furniture are the traffic.
+2. Stops are assigned in v1. Choosing between a near, light pickup and a far, heavy one is the first v2 feature.
+3. Careless driving costs speed and the multiplier, nothing more. The game never scolds.
+
+Distances in the HUD are in feet and miles. The name stays Junk Run until one of the names above clears a trademark search.
