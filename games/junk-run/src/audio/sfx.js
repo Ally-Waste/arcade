@@ -392,61 +392,6 @@ export const SOUNDS = {
       return out;
     },
   },
-  tick: {
-    variants: 1,
-    peak: 0.35,
-    duck: true,
-    render: (sr, rand) => {
-      const out = samples(sr, 0.15);
-      noise(out, sr, rand, { fc: 2300, q: 7, decay: 0.012, gain: 1.4 });
-      modal(out, sr, rand, { partials: [[1760, 0.02, 0.3]] });
-      return out;
-    },
-  },
-  "tick-urgent": {
-    variants: 1,
-    peak: 0.5,
-    duck: true,
-    render: (sr, rand) => {
-      const out = samples(sr, 0.4);
-      noise(out, sr, rand, { fc: 2900, q: 7, decay: 0.012, gain: 1.4 });
-      modal(out, sr, rand, { partials: [[2093, 0.025, 0.3]] });
-      thud(out, sr, { from: 90, to: 55, decay: 0.06, gain: 0.6 });
-      noise(out, sr, rand, { at: 0.16, fc: 2100, q: 7, decay: 0.01, gain: 0.7 });
-      return out;
-    },
-  },
-  "combo-up": {
-    variants: 1,
-    peak: 0.45,
-    duck: true,
-    render: (sr) => {
-      const out = samples(sr, 0.6);
-      bell(out, sr, { f: 659.25, decay: 0.09, gain: 0.6, index: 1.4 });
-      bell(out, sr, { at: 0.06, f: 1318.51, decay: 0.16, gain: 1, index: 1.8 });
-      return out;
-    },
-  },
-  "combo-down": {
-    variants: 1,
-    peak: 0.25,
-    render: (sr) => {
-      const out = samples(sr, 0.4);
-      bell(out, sr, { f: 987.77, decay: 0.06, gain: 1, index: 1 });
-      bell(out, sr, { at: 0.07, f: 659.25, decay: 0.1, gain: 0.7, index: 1 });
-      return out;
-    },
-  },
-  "combo-lost": {
-    variants: 1,
-    peak: 0.35,
-    duck: true,
-    render: (sr) => {
-      const out = samples(sr, 0.7);
-      [987.77, 783.99, 659.25].forEach((f, k) => bell(out, sr, { at: k * 0.07, f, decay: 0.09, gain: 1 - k * 0.2, index: 1.2 }));
-      return out;
-    },
-  },
 
   // The city.
   "cable-bell": {

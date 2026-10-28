@@ -4,7 +4,8 @@ import { createChaseCamera } from "./chase-camera.js";
 import { buildCity } from "./city.js";
 import { createCurbside } from "./curbside.js";
 import { createAudio } from "./audio/index.js";
-import { createDispatch } from "./dispatch.js";
+import { createCourse } from "./course.js";
+import { createCourseView } from "./course-view.js";
 import { buildPiles } from "./piles.js";
 import { JUNK_KINDS } from "./junk-models.js";
 import { buildStation } from "./station.js";
@@ -18,17 +19,16 @@ import { createMarkers } from "./markers.js";
 import { createMeasure } from "./measure.js";
 import { RENDERERS, createRenderer } from "./renderer.js";
 import { loading, title } from "./shell.js";
-import { RULES, crash, createRun, distanceToTarget, press, rating, stepRun } from "./run.js";
+import { RULES, createRun, press, stepRun } from "./run.js";
+import { isBest, loadRecord, saveRecord, splitDelta } from "./records.js";
 import { createCableCars } from "./cable-cars.js";
 import { createCableCarView } from "./cable-car-view.js";
 import { STEP, createTruck, forwardSpeed, speedOf, stepTruck } from "./truck.js";
 import { buildTruck } from "./truck-model.js";
-import { createWorld, nearestRoad } from "./world.js";
+import { createWorld } from "./world.js";
 
 const params = new URLSearchParams(location.search);
 const kind = RENDERERS.includes(params.get("renderer")) ? params.get("renderer") : "webgl";
-// ?clock=600 gives scripted drives a longer shift.
-const rules = { ...RULES, clock: Number(params.get("clock")) || RULES.clock };
 
 loading.source("code")(1);
 
@@ -64,9 +64,9 @@ const [district, gfx] = await Promise.all([
   createRenderer(kind),
   import("./junk-models.js").then(loadArt),
 ]);
-const dispatch = createDispatch(district);
-const site = dispatch.transfer.station;
-const world = createWorld(district, { station: site });
+const course = createCourse(district);
+const site = course.transfer.station;
+const world = createWorld(district, course);
 const { renderer } = gfx;
 const app = document.querySelector("#app");
 app.append(renderer.domElement);
@@ -74,9 +74,10 @@ app.append(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 6000);
 
-const city = buildCity(district, scene, { station: site });
+const city = buildCity(district, scene, { station: site, keepOut: course.inside });
 buildStation(scene, site, world.heightAt, district.buildings.filter((b) => site.covers(b.ring)).map((b) => b.ring));
-const piles = buildPiles(dispatch, { heightAt: world.heightAt });
+const piles = buildPiles(course, { heightAt: world.heightAt });
+const courseView = createCourseView(scene, course, world.heightAt);
 loading.source("scene")(1);
 const model = buildTruck();
 scene.add(model.root);
@@ -90,18 +91,16 @@ const calloutView = createCalloutView(app);
 const burst = {};
 const burstAnchor = new THREE.Vector3();
 const burstTarget = new THREE.Vector3();
-const cableCars = createCableCars(district, { heightAt: world.heightAt });
+const cableCars = createCableCars(district, { heightAt: world.heightAt, blocked: course.inside });
 const cableCarView = createCableCarView(scene, cableCars);
 // The cable cars ring their bells as they go.
 const audio = createAudio({ bells: cableCars.cars });
 const measure = params.has("measure") ? createMeasure(gfx, { draw: () => gfx.render(scene, camera), frame }) : null;
 
-const BEST_KEY = "junk-run-best";
-let best = 0;
-try {
-  best = Number(localStorage.getItem(BEST_KEY)) || 0;
-} catch {}
-title.best(best);
+// The personal best, and the one this run is compared against (it only changes when a run beats it).
+let record = loadRecord();
+let beaten = null; // the record a new best replaced, for the result card's deltas
+title.best(record?.time ?? null);
 
 let truck;
 let run;
@@ -110,36 +109,39 @@ let events = [];
 let newBest = false;
 // The finale: a wide shot of the shed, the load cascading at half speed, the pounds counting up.
 let finale = null; // { lb }
-let resultAt = null; // when the result card comes up, after the shift ends
-function startShift(phase) {
+let resultAt = null; // when the result card comes up, after the run ends
+function startRun(phase) {
   finale = null;
+  resultAt = null;
   hud.tally(null);
-  truck = createTruck(district.start, world);
-  run = createRun(dispatch, district.start, rules, phase);
+  truck = createTruck(course.start, world);
+  run = createRun(course, RULES, phase);
   prev = { ...truck };
   events = [];
   chase.snap();
   hud.hideResult();
 }
 
-startShift("title");
+startRun("title");
 
+// Time trials live on quick retries: Backspace, or R held for a moment, starts the run again from the countdown.
+const RESTART_HOLD = 400; // ms
+let restartFrom = null; // when R went down
+const restart = () => {
+  if (run.phase !== "title") startRun("countdown");
+};
 const act = (action) => events.push(...press(run, action));
 const input = createInput((code) => {
   audio.unlock(`key ${code}`);
   if (code === "KeyM") audio.toggleMute();
   if (code === "Enter") {
     if (run.phase === "title") act("start");
-    else if (run.phase === "over" && resultAt === null) startShift("countdown");
+    else if (run.phase === "over" && resultAt === null) startRun("countdown");
     else if (run.phase === "paused") act("resume");
   }
   if (code === "Escape") act(run.phase === "paused" ? "resume" : "pause");
-  if (code === "KeyR" && run.phase === "driving") {
-    const p = nearestRoad(district, truck.x, truck.z, truck.heading);
-    Object.assign(truck, createTruck(p, world));
-    prev = { ...truck };
-    events.push(...crash(run));
-  }
+  if (code === "Backspace") restart();
+  if (code === "KeyR") restartFrom = performance.now();
 });
 title.onStart(() => {
   audio.unlock("click");
@@ -152,13 +154,6 @@ document.addEventListener("visibilitychange", () => {
   audio.setHidden(document.hidden);
 });
 const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: true };
-// A stop's payout as pops: the weight, each bonus, then the banked multiplier slamming into the total.
-const n = (v) => v.toLocaleString("en-US");
-const payoutLines = (e) => [
-  ...(e.lb ? [{ text: `${n(e.lb)} lb` }] : []),
-  ...e.awards.map((a) => ({ kind: a.kind, text: a.kind === "clean" ? `Clean${a.streak > 1 ? ` ×${a.streak}` : ""} +${n(a.points)}` : `Smooth +${n(a.points)}` })),
-  { kind: "bank", text: e.multiplier > 1 ? `×${e.multiplier} = +${n(e.payout)}` : `+${n(e.payout)}` },
-];
 
 addEventListener("resize", resize);
 function resize() {
@@ -253,57 +248,46 @@ function frame(now) {
     cableCars.step(STEP, truck);
     if (truck.hit) {
       impacts.hit(truck.hit, truck.y);
-      callouts.offer("hit", 0, truck.hit.speed);
+      callouts.offer("hit", truck.hit.speed);
     }
     if (run.phase !== "paused") audio.step(truck, drive, world, STEP);
     events.push(...stepRun(run, truck, STEP, world));
     acc -= STEP;
   }
+  if (restartFrom !== null && !input.down("KeyR")) restartFrom = null;
+  if (restartFrom !== null && performance.now() - restartFrom > RESTART_HOLD) {
+    restartFrom = null;
+    restart();
+  }
   for (const e of events) {
-    if (e.type === "go") hud.say("Go", now, 0.8);
+    if (e.type === "go") hud.say("GO", now, 0.8);
     if (e.type === "trick") callouts.offer(e.kind);
-    if (e.type === "turn") callouts.offer("turn");
     if (e.type === "loaded" || e.type === "dumped") {
-      if (e.awards.some((a) => a.kind === "clean")) callouts.offer("clean");
-      if (e.rank === "Fast") callouts.offer("speedy");
-      if (e.awards.some((a) => a.kind === "smooth")) callouts.offer("nailed");
-      if (e.multiplier > 1) callouts.offer("bank", e.multiplier);
-      if (e.type === "dumped") callouts.offer("finale");
-    }
-    if (e.type === "loaded") {
-      hud.say(`${e.rank} +${e.bonus}`, now);
-      hud.award(payoutLines(e));
+      e.delta = splitDelta(record, e.index, e.split);
+      hud.split(e.type === "dumped" ? null : e.split, e.delta, now);
+      if (e.nailed) callouts.offer("nailed");
     }
     if (e.type === "dumped") {
+      callouts.offer("finale");
       finale = { lb: 0 };
-      hud.award([...payoutLines(e), { text: `Time +${e.finish.toLocaleString("en-US")}` }]);
-    }
-    if (e.type === "combo" && e.change === "up") hud.bump("combo");
-    if (e.type === "turn") hud.award([{ kind: "turn", text: `Nice turn +${e.points}` }]);
-    if (e.type === "grit") {
-      callouts.offer("grit");
-      hud.award([{ kind: "turn", text: `Grit +${e.points}` }]);
     }
     if (e.type === "over") {
-      newBest = run.score > best;
+      newBest = isBest(record, e.time);
+      beaten = record;
       if (newBest) {
-        best = run.score;
-        try {
-          localStorage.setItem(BEST_KEY, String(best));
-        } catch {}
+        record = { time: e.time, splits: [...run.splits] };
+        saveRecord(record);
       }
-      // A finished shift lets the dump play out before the card.
-      resultAt = now + (e.finished ? 4000 : 600);
-      title.best(best);
+      // The dump plays out before the card.
+      resultAt = now + 4000;
+      title.best(record.time);
     }
   }
   if (callouts.take(now / 1000, finale !== null && slowMotion, burst)) calloutView.show(burst, now / 1000);
   if (resultAt !== null && now >= resultAt) {
     resultAt = null;
-    const stars = rating(run);
-    hud.showResult(run, { best: newBest, aside: run.finished, stars });
-    // A new best or a five-star shift gets its own moment.
-    if (newBest || stars === 5) events.push({ type: "best" });
+    hud.showResult(run, { record: beaten, best: newBest, aside: true });
+    if (newBest) events.push({ type: "best" });
   }
   impacts.update(run.phase === "paused" ? 0 : dt, world.heightAt);
   // While the crew loads, the camera swings round to the curb side so the pile is in view beside the box.
@@ -315,7 +299,8 @@ function frame(now) {
   title.show(run.phase === "title");
   city.update(camera);
   cableCarView.update(world.heightAt);
-  markers.update(run, truck, clock, camera);
+  courseView.update(run, clock);
+  markers.update(run, truck, clock);
   calloutView.update(now / 1000, camera, burstAnchor.set(truck.x, truck.y + 4.2, truck.z), burstTarget.set(run.target.x, truck.y, run.target.z));
   const landings = curbside.update(run, truck, events, clock);
   for (const land of landings) {
@@ -325,7 +310,7 @@ function frame(now) {
   }
   audio.frame({ run, events, landings, controls, dt, camera, truck });
   events = [];
-  hud.update(run, distanceToTarget(run, truck.x, truck.z), speedOf(truck), now);
+  hud.update(run, speedOf(truck), now);
   gfx.render(scene, camera);
   measure?.frame(now, performance.now() - t0);
 }
@@ -342,11 +327,11 @@ window.__junk = {
   get run() {
     return run;
   },
-  dispatch,
+  course,
   audio,
   cableCars,
   // For scripted screenshots: offer a call-out as if its moment happened.
-  callout: (kind, n = 2, speed = 8) => callouts.offer(kind, n, speed),
+  callout: (kind, speed = 8) => callouts.offer(kind, speed),
   renderer: { kind, backend: gfx.backend, device: gfx.device() },
   city: { buildMs: city.buildMs, tiles: city.tiles, tileTriangles: city.tileTriangles },
   ready: true,

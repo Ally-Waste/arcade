@@ -1,24 +1,9 @@
-// The shift's five stops, in order, then the transfer station, where the dump ends the shift. The order shows off
-// the district: a flat stop down Market first, then up Mason St to the top of Nob Hill (the crests on the way are
-// where the air is), down California St, and back across Market into SoMa, where Minna St, an alley a truck barely
-// fits, is the shortcut and the last stop. The station is at SoMa's south edge under the freeway.
-//
-// A place is written as a block of a real street: [street, from cross street, toward cross street, metres along,
-// curb side seen driving that way]. It resolves against the district's street centrelines and curb outlines to a
-// ring in the curb lane, the curb point behind it and the street's direction there.
+// Stops and the station on real streets. A place is written as a block of a real street: [street, from cross street,
+// toward cross street, metres along, curb side seen driving that way]. It resolves against the district's street
+// centrelines and curb outlines to a ring in the curb lane, the curb point behind it and the street's direction
+// there. The course (course.js) names its stops and its station this way.
 
 import { JUNK_KINDS } from "./junk-models.js";
-
-// [name, place, headline pieces]. pileLook tops each up to a full pile; its weight and box units are all its
-// pieces' added up.
-export const STOPS = [
-  ["Market St", ["MARKET ST", "MONTGOMERY ST", "04TH ST", 244, "right"], ["couch", "mattress", "boxspring", "tv"]],
-  ["Powell & Post", ["POWELL ST", "POST ST", "SUTTER ST", 40, "right"], ["fridge", "dresser", "mattress", "boxspring"]],
-  ["4th & Jessie", ["04TH ST", "JESSIE ST", "MISSION ST", 30, "left"], ["washer", "dryer", "armchair"]],
-  ["Minna St", ["MINNA ST", "03RD ST", "04TH ST", 50, "right"], ["desk", "bookshelf", "recliner", "tv"]],
-  ["3rd & Folsom", ["03RD ST", "FOLSOM ST", "HOWARD ST", 60, "left"], ["couch", "dresser", "mattress", "boxspring"]],
-];
-export const TRANSFER = ["Transfer station", ["HARRISON ST", "04TH ST", "03RD ST", 60, "right"]];
 
 export const pileOf = (items) => ({
   items,
@@ -28,7 +13,7 @@ export const pileOf = (items) => ({
 
 const CURB_LANE = 3; // m from the curb to the ring's centre: a parked truck's half width and a little room
 const SIDEWALK = 2.5; // m between a building front and the curb where a block has no curb outline
-const MIN_BLOCK_AREA = 1500; // m²: smaller curb outlines are medians and islands, not the sidewalk of a block
+export const MIN_BLOCK_AREA = 1500; // m²: smaller curb outlines are medians and islands, not the sidewalk of a block
 
 export function intersection(district, a, b) {
   const ia = district.names.indexOf(a);
@@ -45,7 +30,7 @@ export function intersection(district, a, b) {
   return null;
 }
 
-function ringArea(r) {
+export function ringArea(r) {
   let a = 0;
   for (let i = 0; i < r.length; i += 2) {
     const j = (i + 2) % r.length;
@@ -121,6 +106,8 @@ export function resolvePlace(district, [street, from, toward, metres, side]) {
     // m of sidewalk between the curb and the building fronts behind it
     sidewalk: Math.min(6, rayToRings(district.buildings.map((b) => b.ring), cx, cz, nx, nz)),
     heading: Math.atan2(ux, uz),
+    centre: { x: centre.x, z: centre.z }, // on the street's centreline beside the ring
+    across: Math.min(centre.width / 2, rayToRings(sidewalks, centre.x, centre.z, -nx, -nz)), // m from the centreline to the far curb
   };
 }
 
@@ -206,14 +193,4 @@ function insideFlat(r, x, z) {
     if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c;
   }
   return c;
-}
-
-// The whole dispatch for a district: the jobs in order and the transfer station.
-export function createDispatch(district) {
-  const jobs = STOPS.map(([name, place, items], i) => {
-    return { name, pile: pileOf(pileLook(items, i + 1)), ...resolvePlace(district, place) };
-  });
-  const place = resolvePlace(district, TRANSFER[1]);
-  const station = stationSite(place);
-  return { jobs, transfer: { name: TRANSFER[0], ...place, x: station.target.x, z: station.target.z, station } };
 }

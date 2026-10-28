@@ -23,7 +23,7 @@ for (const dir of [wavDir, assetDir, outDir]) mkdirSync(dir, { recursive: true }
 if (SR !== RATE) throw new Error(`renderer runs at ${SR} Hz but the game expects ${RATE} Hz`);
 
 // Opus for Chrome and Firefox; HE-AAC in MP4 for Safari. aac_at takes the profile by number, and 4 is HE-AAC.
-const BITRATE = { title: 48, base: 40, lift: 40, full: 40, tension: 32, fast: 48, ok: 48, slow: 48, result: 48 };
+const BITRATE = { title: 48, base: 40, lift: 40, full: 40, tension: 32, checkpoint: 48, ahead: 48, finish: 48, result: 48 };
 const CEILING = 0.89;
 
 const peak = (bufs) => {
@@ -82,7 +82,7 @@ const mp3 = (buf, name) => {
 const started = performance.now();
 const title = mover.title();
 const stems = mover.stems();
-const stings = { fast: mover.fast(), ok: mover.ok(), slow: mover.slow(), result: mover.result() };
+const stings = { checkpoint: mover.checkpoint(), ahead: mover.ahead(), finish: mover.finish(), result: mover.result() };
 for (const [name, buf] of [["title", title], ...STEMS.map((s) => [s, stems[s]])])
   if (buf[0].length !== loopSamples(TRACKS[name].bars)) throw new Error(`${name} is ${buf[0].length} samples, expected ${loopSamples(TRACKS[name].bars)}`);
 
@@ -114,8 +114,8 @@ const twice = stereo(2 * loopSamples(TRACKS.title.bars));
 for (let i = 0; i < twice[0].length; i++) [twice[0][i], twice[1][i]] = loopRead("title", i);
 mp3(twice, "title-loop");
 
-// A shift in music only: intensity climbs to 0.8 over 50 s, a rank sting every 15 s, the tension layer from 62 s,
-// the power-down at 72 s and the result sting.
+// A run in music only: intensity climbs to 0.8 over 50 s, a stop's sting every 12 s, the tension layer for the last
+// leg from 62 s, the finish sting and the power-down at 72 s, and the result sting.
 const length = Math.round(80 * SR);
 const run = stereo(length);
 const over = 72;
@@ -139,7 +139,7 @@ const place = (name, at, gain = 1) => {
     run[1][s0 + i] += files[name][1][i] * gain;
   }
 };
-[["fast", 15], ["ok", 30], ["slow", 45], ["fast", 60]].forEach(([name, at]) => place(name, at));
+[["checkpoint", 12], ["ahead", 24], ["checkpoint", 36], ["ahead", 48], ["ahead", 60], ["finish", over - 0.4]].forEach(([name, at]) => place(name, at));
 place("result", over + 1.2);
 limit(run);
 mp3(run, "music-run");

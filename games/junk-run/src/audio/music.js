@@ -4,10 +4,10 @@
 //
 //   title      the title loop
 //   countdown  the title, closing down behind a low-pass over the three seconds
-//   run        the four stems from the go, their gains following intensity and the clock
+//   run        the four stems from the go, their gains following intensity and the last leg
 //   paused     the same stems, ducked behind a low-pass (the scene stays what the pause interrupted)
 //   over       the stems slow to a stop like a turntable losing power, then the result sting
-// Rank stings play over whatever is running.
+// Stings play over whatever is running.
 import { PAD, STEMS, TRACKS, loopSeconds, stemGains } from "./music-tracks.js";
 
 const urls = import.meta.glob("./music/*.{ogg,m4a}", { query: "?url", import: "default", eager: true });
@@ -40,7 +40,7 @@ function trimLead(context, buffer) {
 }
 
 export class Music {
-  // destination: where the music goes. stings: where the rank stings go, beside the music rather than under its duck.
+  // destination: where the music goes. stings: where the stings go, beside the music rather than under its duck.
   constructor(context, destination, stings = destination) {
     this.context = context;
     this.bus = context.createGain();

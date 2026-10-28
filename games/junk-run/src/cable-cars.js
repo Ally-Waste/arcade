@@ -1,6 +1,7 @@
 // The city's only traffic: cable cars on the real California St and Powell St lines, up and down the painted tracks
 // at the cable's 9.5 mph, dwelling at crossings and turning round at the ends of the line. There are no cars or buses
-// (Nick: no car crashes in an Ally game). A cable car never takes part in a crash: it brakes to a stop well short of
+// (Nick: no car crashes in an Ally game), and none on the course: where a line crosses the closed streets, its cars
+// run only on the longest stretch clear of them and turn round short of the barricades. A cable car never takes part in a crash: it brakes to a stop well short of
 // the truck when the truck is on or near the rails ahead, and waits; and if the truck drives into one anyway, the
 // car is a soft barrier that halts the truck gently, with no hit, no effect and no cost. A pure step over plain state.
 //
@@ -51,8 +52,10 @@ function reversed(pts) {
   return r;
 }
 
-// A line: the street's links chained end to end, and a track either side of the centreline, each running its way.
-function cableLines(district) {
+// A line: the street's links chained end to end, cut to its longest stretch clear of the course, and a track either
+// side of the centreline, each running its way.
+const CLEAR = 25; // m a line stops short of the course
+function cableLines(district, blocked) {
   const lines = [];
   for (const name of LINES) {
     const id = district.names.indexOf(name);
@@ -71,7 +74,8 @@ function cableLines(district) {
       for (let k = pts.length ? 2 : 0; k < p.length; k++) pts.push(p[k]);
       at = l.a === at ? l.b : l.a;
     }
-    const centre = Float32Array.from(pts);
+    const centre = clearStretch(pts, blocked);
+    if (!centre) continue;
     const track = (dir) => {
       const q = path(dir === 1 ? centre : reversed(centre));
       const o = { x: 0, z: 0 };
@@ -85,11 +89,38 @@ function cableLines(district) {
   return lines;
 }
 
-// heightAt(x, z) for the cars' height; seed for their dwell times.
-export function createCableCars(district, { heightAt = () => 0, seed = 7 } = {}) {
+// The longest stretch of a line, sampled every 4 m, that stays clear of blocked ground, less CLEAR at each end where
+// it was cut; null when nothing useful is left.
+function clearStretch(pts, blocked) {
+  const p = path(Float32Array.from(pts));
+  const at = { x: 0, z: 0 };
+  let best = null;
+  let run = null;
+  for (let s = 0; s <= p.len; s += 4) {
+    pointOn(p, s, 0, at);
+    if (blocked(at.x, at.z)) {
+      run = null;
+      continue;
+    }
+    if (!run) run = { from: s, to: s, cutFrom: s > 0 };
+    run.to = s;
+    run.cutTo = s + 4 <= p.len;
+    if (!best || run.to - run.from > best.to - best.from) best = run;
+  }
+  if (!best) return null;
+  const from = best.from + (best.cutFrom ? CLEAR : 0), to = best.to - (best.cutTo ? CLEAR : 0);
+  if (to - from < 80) return null;
+  const out = [];
+  for (let s = from; s < to; s += 4) out.push(pointOn(p, s, 0, at).x, at.z);
+  out.push(pointOn(p, to, 0, at).x, at.z);
+  return Float32Array.from(out);
+}
+
+// heightAt(x, z) for the cars' height; seed for their dwell times; blocked(x, z): ground the cars keep off.
+export function createCableCars(district, { heightAt = () => 0, seed = 7, blocked = () => false } = {}) {
   let r = seed;
   const rand = () => ((r = (r * 16807) % 2147483647) / 2147483647);
-  const lines = cableLines(district);
+  const lines = cableLines(district, blocked);
   const cars = [];
   const at = { x: 0, z: 0, heading: 0 };
   const place = (c) => {

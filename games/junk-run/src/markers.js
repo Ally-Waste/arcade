@@ -1,46 +1,13 @@
-// The assigned stop and the way to it: a ring on the street that fills while the crew loads and pulses to be seen,
-// a thin beacon above the rooftops that fades as the truck arrives, and an arrow over the cab that points at the
-// stop. No route line.
-//
-// The arrow is a thick extruded shape with a dark rim. It turns its face to the camera whatever the bearing (its
-// tip along the bearing to the stop, its face as square to the camera as that allows), so a stop to the side shows
-// a whole arrow pointing sideways, not an edge. It is the HUD's yellow-green, the brightest thing on screen, and
-// shrinks a little as the stop nears.
+// The next stop: a ring on the street that fills while the crew loads and pulses to be seen, and a thin beacon above
+// the rooftops that fades as the truck arrives. The course's barriers and chevrons show the way there; nothing
+// floats over the cab.
 import * as THREE from "three/webgpu";
 import { float, positionLocal, smoothstep, uniform } from "three/tsl";
 import { RULES } from "./run.js";
 
 const COLOURS = { pickup: "#8ed53f", transfer: "#f2a23a" };
-const ARROW = "#d6e21e";
 const SEGMENTS = 72;
 const BEACON_H = 150; // m
-
-// The arrow's outline in its own plane: the tip at +y. Centred so it turns about its middle.
-function arrowShape() {
-  const s = new THREE.Shape();
-  s.moveTo(0, 1.45);
-  s.lineTo(1.3, -0.15);
-  s.lineTo(0.48, -0.15);
-  s.lineTo(0.48, -1.45);
-  s.lineTo(-0.48, -1.45);
-  s.lineTo(-0.48, -0.15);
-  s.lineTo(-1.3, -0.15);
-  s.closePath();
-  return s;
-}
-
-// The basis that points the arrow's tip along the bearing (a horizontal unit vector) with its face to the camera:
-// x across, y along the tip, z out of the face. With the stop dead ahead or behind, a flat arrow would lie edge-on
-// to a chase camera, so the tip tilts: up for ahead, down for behind, which on screen reads as go on or turn round.
-export function arrowBasis(bearing, toCamera, out = new THREE.Matrix4()) {
-  const tip = bearing.clone();
-  const along = -(toCamera.x * bearing.x + toCamera.z * bearing.z) / (Math.hypot(toCamera.x, toCamera.z) || 1); // 1 ahead, -1 behind
-  tip.y += 1.1 * along * Math.abs(along);
-  tip.normalize();
-  const face = toCamera.clone().addScaledVector(tip, -toCamera.dot(tip)).normalize();
-  const across = new THREE.Vector3().crossVectors(tip, face);
-  return out.makeBasis(across, tip, face);
-}
 
 export function createMarkers(scene, world) {
   const ringGeometry = new THREE.BufferGeometry();
@@ -73,16 +40,7 @@ export function createMarkers(scene, world) {
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, BEACON_H, 16, 1, true).translate(0, BEACON_H / 2, 0), beaconMaterial);
   beacon.frustumCulled = false;
 
-  const arrowGeometry = new THREE.ExtrudeGeometry(arrowShape(), { depth: 0.5, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.06, bevelSegments: 2 }).translate(0, 0, -0.25);
-  const arrowMaterial = new THREE.MeshStandardMaterial({ color: ARROW, emissive: ARROW, emissiveIntensity: 0.55, roughness: 0.4 });
-  const arrow = new THREE.Mesh(arrowGeometry, arrowMaterial);
-  arrow.matrixAutoUpdate = false;
-  // A charcoal rim: the same shape a little larger, drawn from the inside.
-  const rim = new THREE.Mesh(arrowGeometry, new THREE.MeshBasicMaterial({ color: "#1d201f", side: THREE.BackSide }));
-  rim.scale.setScalar(1.08);
-  arrow.add(rim);
-
-  scene.add(ring, pulse, disc, beacon, arrow);
+  scene.add(ring, pulse, disc, beacon);
   let placed = null;
 
   function place(stop) {
@@ -118,16 +76,8 @@ export function createMarkers(scene, world) {
     placed = stop;
   }
 
-  const bearing = new THREE.Vector3();
-  const toCamera = new THREE.Vector3();
-  const basis = new THREE.Matrix4();
-  const at = new THREE.Vector3();
-  const scale = new THREE.Vector3();
-  const quat = new THREE.Quaternion();
   return {
-    arrow,
-    // camera: where the arrow turns its face to.
-    update(run, truck, time, camera) {
+    update(run, truck, time) {
       if (placed !== run.target) place(run.target);
       const d = Math.hypot(run.target.x - truck.x, run.target.z - truck.z);
       discMaterial.opacity = 0.26 + 0.55 * run.progress + (run.inRing === "out" ? 0 : 0.08);
@@ -137,17 +87,6 @@ export function createMarkers(scene, world) {
       pulse.position.set(run.target.x * -0.15 * p, 0.02, run.target.z * -0.15 * p);
       pulseMaterial.opacity = 0.6 * (1 - p);
       pulse.visible = run.progress === 0;
-
-      // Over the cab, a little ahead of it.
-      at.set(truck.x + Math.sin(truck.heading) * 1.6, truck.y + 3.9 + Math.sin(time * 3) * 0.08, truck.z + Math.cos(truck.heading) * 1.6);
-      bearing.set(run.target.x - truck.x, 0, run.target.z - truck.z).normalize();
-      toCamera.copy(camera.position).sub(at).normalize();
-      arrowBasis(bearing, toCamera, basis);
-      quat.setFromRotationMatrix(basis);
-      scale.setScalar(0.7 + 0.3 * Math.min(1, Math.max(0, (d - 60) / 140)));
-      arrow.matrix.compose(at, quat, scale);
-      arrow.matrixWorldNeedsUpdate = true;
-      arrow.visible = run.phase === "driving" || run.phase === "countdown" || run.phase === "paused";
     },
   };
 }

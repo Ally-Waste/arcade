@@ -90,34 +90,35 @@ test("lifting off after building boost blows off once", () => {
   assert.equal(happened.filter((h) => h === "blowoff").length, 1);
 });
 
-test("intensity: a fresh run is quiet, cruising brings the lead in, tricks bring the full layer in", () => {
-  assert.deepEqual(stemGains(drive({ speed: 0, multiplier: 1, clock: 60 })), [1, 0, 0, 0]);
-  const cruise = stemGains(drive({ speed: 25, multiplier: 1, clock: 60 }));
+test("intensity: a fresh run is quiet, cruising brings the lead in, the course builds the full layer, a lead brings it sooner", () => {
+  assert.deepEqual(stemGains(drive({ speed: 0, progress: 0, lead: 0 })), [1, 0, 0, 0]);
+  const cruise = stemGains(drive({ speed: 25, progress: 0, lead: 0 }));
   assert.equal(cruise[1], 1);
-  assert.equal(cruise[2], 0);
-  assert.ok(stemGains(drive({ speed: 25, multiplier: 3, clock: 60 }))[2] > 0.8);
-  assert.equal(stemGains(drive({ speed: 25, multiplier: 4, clock: 8 }))[2], 1);
+  assert.equal(cruise[2], 0, "no full layer at the start");
+  assert.ok(stemGains(drive({ speed: 25, progress: 0.5, lead: 0 }))[2] > 0.4, "half way round");
+  assert.equal(stemGains(drive({ speed: 25, progress: 5 / 6, lead: 0 }))[2], 1, "the last leg");
+  assert.ok(stemGains(drive({ speed: 25, progress: 0.2, lead: 3 }))[2] > stemGains(drive({ speed: 25, progress: 0.2, lead: -3 }))[2], "ahead of the best");
+  assert.equal(drive({ speed: 25, progress: 0.2, lead: -3 }), drive({ speed: 25, progress: 0.2, lead: 0 }), "being behind never takes the music away");
 });
 
 test("intensity rides through a stop in a ring and falls away on a long one", () => {
   const level = createIntensity();
-  for (let i = 0; i < 600; i++) level.step(1 / 60, { speed: 24, multiplier: 1, clock: 60 });
-  for (let i = 0; i < 180; i++) level.step(1 / 60, { speed: 0, multiplier: 1, clock: 60 });
+  for (let i = 0; i < 600; i++) level.step(1 / 60, { speed: 24, progress: 0, lead: 0 });
+  for (let i = 0; i < 180; i++) level.step(1 / 60, { speed: 0, progress: 0, lead: 0 });
   assert.equal(stemGains(level.level)[1], 1, "lead still in after a 3 s stop");
-  for (let i = 0; i < 900; i++) level.step(1 / 60, { speed: 0, multiplier: 1, clock: 60 });
+  for (let i = 0; i < 900; i++) level.step(1 / 60, { speed: 0, progress: 0, lead: 0 });
   assert.equal(stemGains(level.level)[1], 0, "gone after 18 s parked");
 });
 
-test("the tension layer is silent above 10 s left, full by 8.5 s, and leaves when time comes back", () => {
-  assert.equal(tensionOf(30), 0);
-  assert.equal(tensionOf(10), 0);
-  assert.ok(tensionOf(9.2) > 0.4 && tensionOf(9.2) < 0.6);
-  assert.equal(tensionOf(8.5), 1);
-  assert.equal(tensionOf(3), 1);
+test("the tension layer plays the last leg, the run to the station", () => {
+  const legs = { phase: "driving", target: { kind: "pickup" } };
+  assert.equal(tensionOf(legs), 0);
+  assert.equal(tensionOf({ ...legs, target: { kind: "transfer" } }), 1);
+  assert.equal(tensionOf({ phase: "over", target: { kind: "transfer" } }), 0);
 });
 
 // A run on one straight road with one stop ahead and the station behind, for event mapping.
-const dispatch = {
+const course = {
   jobs: [{ name: "A", x: 0, z: -100, pile: { items: ["couch", "fridge", "washer", "boxspring"], units: 10, lb: 615 } }],
   transfer: { name: "T", x: 0, z: 0 },
 };
@@ -125,7 +126,7 @@ const idle = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 function shift() {
   const world = road();
   const truck = createTruck({ x: 0, z: 0, heading: Math.PI }, world);
-  const run = createRun(dispatch, { x: 0, z: 0 }, RULES, "title");
+  const run = createRun(course, RULES, "title");
   const l = createListener();
   let events = [];
   const heard = [];
@@ -151,7 +152,7 @@ test("the countdown beeps three times, then go", () => {
   assert.deepEqual(names(s.heard), ["count", "count", "count", "go"]);
 });
 
-test("a stop: the air brake hisses once, each piece thunks as its own kind, the rank stings, the full box chimes", () => {
+test("a stop: the air brake hisses once, each piece thunks as its own kind, the checkpoint stings, the full box chimes", () => {
   const s = shift();
   s.act("start");
   while (s.run.phase !== "driving") s.frame();
@@ -162,7 +163,7 @@ test("a stop: the air brake hisses once, each piece thunks as its own kind, the 
   const heard = names(s.heard);
   assert.equal(heard.filter((n) => n === "airbrake").length, 1);
   assert.ok(heard.includes("load-fridge") && heard.includes("load-mattress"), "a box spring borrows the mattress's thud");
-  assert.ok(heard.includes("sting:fast"), heard.join(" "));
+  assert.ok(heard.includes("sting:checkpoint"), heard.join(" "));
   assert.equal(heard.at(-1), "full");
 });
 
@@ -207,30 +208,24 @@ test("backing up beeps once a second", () => {
   assert.ok(beeps >= 3 && beeps <= 4, `${beeps} beeps in 3.5 s`);
 });
 
-test("the clock ticks once a second under ten left, harder under five, and never above ten", () => {
+test("a split ahead of the best gets the bright sting; behind it, or with no best, the checkpoint's", () => {
   const s = shift();
-  s.act("start");
-  while (s.run.phase !== "driving") s.frame();
-  s.run.clock = 12;
-  s.heard.length = 0;
-  while (s.run.phase === "driving") s.frame();
-  const ticks = names(s.heard).filter((n) => n.startsWith("tick"));
-  assert.deepEqual(ticks, [...Array(5).fill("tick"), ...Array(5).fill("tick-urgent")]);
+  const sting = (delta) => names(listen(s.l, { run: s.run, events: [{ type: "loaded", index: 0, split: 12, delta, stop: course.jobs[0], pile: course.jobs[0].pile }], controls: idle, dt: 0 }).cues);
+  assert.deepEqual(sting(-0.4), ["sting:ahead"]);
+  assert.deepEqual(sting(0.4), ["sting:checkpoint"]);
+  assert.deepEqual(sting(null), ["sting:checkpoint"]);
 });
 
-test("the multiplier climbs E, G, B and a crash plays its own sound", () => {
-  const l = createListener();
-  const s = shift();
-  const rates = [2, 3, 4].map((level) => listen(l, { run: s.run, events: [{ type: "combo", change: "up", level }], controls: idle, dt: 0 }).cues[0].rate);
-  assert.ok(rates[0] < rates[1] && rates[1] < rates[2]);
-  assert.equal(listen(l, { run: s.run, events: [{ type: "combo", change: "lost", level: 1 }], controls: idle, dt: 0 }).cues[0].sound, "combo-lost");
+test("nothing ticks or chimes for a clock or a multiplier: there are none", () => {
+  for (const gone of ["tick", "tick-urgent", "combo-up", "combo-down", "combo-lost"]) assert.equal(SOUNDS[gone], undefined, gone);
+  for (const gone of ["fast", "ok", "slow"]) assert.equal(TRACKS[gone], undefined, gone);
 });
 
 test("the dump stings, and crashes each flying piece with its own thud", () => {
   const s = shift();
   const piles = [{ items: ["couch", "fridge"], units: 6 }, { items: ["desk"], units: 2 }];
-  const cues = names(listen(s.l, { run: s.run, events: [{ type: "dumped", units: 8, piles, finish: 100, awards: [] }], controls: idle, dt: 0 }).cues);
-  assert.deepEqual(cues, ["sting:fast", "dump"]);
+  const cues = names(listen(s.l, { run: s.run, events: [{ type: "dumped", units: 8, piles, index: 1, split: 90, delta: null }], controls: idle, dt: 0 }).cues);
+  assert.deepEqual(cues, ["sting:finish", "dump"]);
   const flown = names(listen(s.l, { run: s.run, events: [], landings: [{ station: 4, kind: "washer" }], controls: idle, dt: 0 }).cues);
   assert.deepEqual(flown, ["crash", "load-washer"]);
 });

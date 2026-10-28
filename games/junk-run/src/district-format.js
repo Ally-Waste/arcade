@@ -173,6 +173,7 @@ export function decodeDistrict(bytes) {
     pts,
   }));
   const rings = unpackRings(s.footprintCounts, s.footprintPts);
+  rejoinKearny(h.names, links, s.nodes);
   return {
     bounds: h.bounds,
     frame: h.frame,
@@ -195,4 +196,29 @@ export function decodeDistrict(bytes) {
       type: s.buildingType[k],
     })),
   };
+}
+
+// The source joins Kearny St between Sutter and Bush to the far, east end of Hardie Pl, so Kearny jogs 18 m into the
+// alley there. Kearny is straight: its two links are rejoined at Hardie Pl's west end, which lies on it.
+function rejoinKearny(names, links, nodes) {
+  const kearny = names.indexOf("KEARNY ST");
+  const hardie = links.find((l) => names[l.name] === "HARDIE PL");
+  if (kearny < 0 || !hardie) return;
+  const touches = (n) => links.some((l) => l.name === kearny && (l.a === n || l.b === n));
+  const [wrong, right] = touches(hardie.b) && !touches(hardie.a) ? [hardie.b, hardie.a] : touches(hardie.a) && !touches(hardie.b) ? [hardie.a, hardie.b] : [null, null];
+  if (wrong === null) return;
+  const x = nodes[2 * right] / 10, z = nodes[2 * right + 1] / 10;
+  for (const l of links) {
+    if (l.name !== kearny) continue;
+    if (l.a === wrong) {
+      l.a = right;
+      l.pts[0] = x;
+      l.pts[1] = z;
+    }
+    if (l.b === wrong) {
+      l.b = right;
+      l.pts[l.pts.length - 2] = x;
+      l.pts[l.pts.length - 1] = z;
+    }
+  }
 }

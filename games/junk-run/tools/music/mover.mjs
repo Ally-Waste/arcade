@@ -249,8 +249,18 @@ export function stems() {
 const once = (bars, tail, tracks, auto = {}) =>
   render({ bpm: BPM, bars, tail, seed: 19, master: 0.9, limit: false, auto: { pad: () => 2600, stab: () => 3600, stabQ: () => 1.4, arp: () => 2600, ...auto }, tracks });
 
-// Fast: a pentatonic run up the bell and arp into an Em9 brass hit with a crash.
-export function fast() {
+// Checkpoint: the gate. Two bright bell pings a fifth apart over a brass B to E, short enough to sit under the
+// split on screen. It plays at every stop that is not ahead of the personal best, so it never sounds like a loss.
+export function checkpoint() {
+  return once(0.5, 0.9, [
+    { name: "bell", voice: "bell", gain: 0.3, reverb: 0.25, delay: 0.15, events: phrase(0, "0:1:B5 2:3:E6", 1) },
+    { name: "brass", voice: "brass", gain: 0.38, reverb: 0.18, events: [ev(0, 0, 1.5, ["F#4", "A4", "B4"], 0.8, { bright: 2600 }), ev(0, 2, 4, ["G4", "B4", "E5"], 1, { bright: 3000, release: 0.25 })] },
+    { name: "kick", voice: "kick", gain: 0.4, events: [ev(0, 2, 1, "C1", 1)] },
+  ]);
+}
+
+// Ahead: a split ahead of the personal best. A pentatonic run up the bell and arp into an Em9 brass hit with a crash.
+export function ahead() {
   const run = "0:1:E5 1:1:G5 2:1:A5 3:1:B5 4:1:D6 5:3:E6";
   return once(0.5, 1.4, [
     { name: "bell", voice: "bell", gain: 0.3, reverb: 0.25, delay: 0.2, events: phrase(0, run, 1) },
@@ -261,19 +271,16 @@ export function fast() {
   ]);
 }
 
-// OK: two brass hits, B to E, a nod rather than a cheer.
-export function ok() {
-  return once(0.5, 0.9, [
-    { name: "brass", voice: "brass", gain: 0.4, reverb: 0.18, events: [ev(0, 0, 1.5, ["F#4", "A4", "B4"], 0.85, { bright: 2600 }), ev(0, 2, 4, ["G4", "B4", "E5"], 1, { bright: 3000, release: 0.25 })] },
-    { name: "bell", voice: "bell", gain: 0.18, reverb: 0.25, events: phrase(0, "2:2:E6", 0.8) },
-  ]);
-}
-
-// Slow: a friendly talkbox "wah-wah" down the scale. The game never scolds.
-export function slow() {
-  return once(0.75, 0.8, [
-    { name: "talk", voice: "talkLine", line: true, opts: { shadow: 0.2, glide: 0.05 }, gain: 0.62, reverb: 0.2, events: phrase(0, "0:3:B4:u>a 4:3:A4:u>a 8:6:G4:u>o") },
-    { name: "pad", voice: "pad", gain: 0.25, reverb: 0.3, events: [ev(0, 0, 10, CHORDS.Em7.pad, 0.8, { attack: 0.05, release: 0.5 })] },
+// Finish: the watch stops at the dump. The run climbs an octave further, the brass lands Em9 then Eadd9 with the
+// crash, and the bell rings it out.
+export function finish() {
+  const run = "0:1:E5 1:1:G5 2:1:A5 3:1:B5 4:1:D6 5:1:E6 6:1:G6 7:1:A6 8:6:B6";
+  return once(1, 1.8, [
+    { name: "bell", voice: "bell", gain: 0.28, reverb: 0.3, delay: 0.25, events: phrase(0, run, 1) },
+    { name: "arp", voice: "arp", gain: 0.22, reverb: 0.15, events: phrase(0, run, 1).map((n) => ({ ...n, accent: true })) },
+    { name: "brass", voice: "brass", gain: 0.44, reverb: 0.22, events: [ev(0, 8, 3, ["E4", "G4", "B4", "D5", "F#5"], 1, { bright: 3600 }), ev(0, 11, 8, CHORDS.Eadd9.stab, 1, { bright: 3800, release: 0.45 })] },
+    { name: "crash", voice: "crash", gain: 0.14, reverb: 0.25, events: [ev(0, 8, 1, "C1", 1)] },
+    { name: "kick", voice: "kick", gain: 0.55, events: [ev(0, 8, 1, "C1", 1), ev(0, 11, 1, "C1", 0.8)] },
   ]);
 }
 

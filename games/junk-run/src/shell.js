@@ -1,7 +1,8 @@
 // The page shell: the title, the pixel font and a loading bar, up before anything heavy. The game itself (three.js,
-// the district, the art) arrives by dynamic import after it, and Enter starts a shift once every part is in.
+// the district, the art) arrives by dynamic import after it, and Enter starts a run once every part is in.
 import "./style.css";
 import { createProgress } from "./progress.js";
+import { formatTime } from "./records.js";
 
 const app = document.querySelector("#app");
 app.insertAdjacentHTML(
@@ -11,7 +12,7 @@ app.insertAdjacentHTML(
       <h1 class="lockup pixel">Junk<span>Run</span></h1>
       <div class="loading" data-loading><i></i><span class="pixel">0</span></div>
       <button class="key pixel" data-start hidden>Enter</button>
-      <div class="keys"><kbd>W A S D</kbd> drive <kbd>Space</kbd> slide <kbd>R</kbd> reset <kbd>H</kbd> horn <kbd>M</kbd> sound <kbd>Esc</kbd> pause</div>
+      <div class="keys"><kbd>W A S D</kbd> drive <kbd>Space</kbd> slide <kbd>Hold R</kbd> restart <kbd>H</kbd> horn <kbd>M</kbd> sound <kbd>Esc</kbd> pause</div>
       <div class="best pixel" data-best></div>
     </div>
   </div>`,
@@ -33,8 +34,9 @@ export const title = {
   show(on) {
     $("title").classList.toggle("away", !on);
   },
-  best(score) {
-    $("best").textContent = score ? `Best ${score.toLocaleString("en-US")}` : "";
+  // The personal best's time in seconds, or null.
+  best(time) {
+    $("best").textContent = time ? `Best ${formatTime(time)}` : "";
   },
   onStart(fn) {
     start.addEventListener("click", fn);

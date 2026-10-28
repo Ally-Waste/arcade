@@ -7,6 +7,7 @@ const KEYS = {
   right: ["KeyD", "ArrowRight"],
   handbrake: ["Space"],
   horn: ["KeyH"],
+  restart: ["Backspace"],
 };
 const CAPTURED = new Set(Object.values(KEYS).flat());
 
@@ -23,6 +24,8 @@ export function createInput(onPress) {
   addEventListener("blur", () => held.clear());
   return {
     controls,
+    // True while the key is held.
+    down: (code) => held.has(code),
     update(dt) {
       const target = (any("right") ? 1 : 0) - (any("left") ? 1 : 0);
       const rate = target === 0 || Math.sign(target) !== Math.sign(controls.steer) ? 10 : 5;

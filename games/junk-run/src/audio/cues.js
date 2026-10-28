@@ -7,7 +7,7 @@
 //
 // A cue is { sound, gain, rate } for the effects bank (sfx.js) or { sting } for a music sting.
 
-import { RANK_STINGS, createIntensity, tensionOf } from "./music-tracks.js";
+import { createIntensity, stingFor, tensionOf } from "./music-tracks.js";
 import { createEngine, stepEngine } from "./engine-model.js";
 
 export const SCENES = { title: "title", countdown: "countdown", driving: "run", over: "over" };
@@ -17,35 +17,26 @@ export const HEARING = {
   bigAir: 0.9, // s of air for the heaviest thump
   jolt: 1.2, // m/s of vertical impact, with no air, for a jolt
   bump: 0.6, // m/s into a wall for a bump
-  crunch: 3, // m/s into a wall for a crunch, a harder hit than the 2 m/s that loses the multiplier
+  crunch: 3, // m/s into a wall for the harder knock
   hitGap: 0.15, // s between wall sounds
   beep: 1, // s between reverse beeps
   rattleGap: [0.4, 1.4], // s between loose-load rattles at speed
   squeal: [2, 6], // m/s of sideways slip where tyre squeal starts and where it is full
-  clockLow: 10, // s left when the clock starts ticking
-  clockUrgent: 5,
 };
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
-// The multiplier's notes, E, G and B: ×2, ×3 and ×4 step up the chord.
-const COMBO_RATE = [1, 1, 2 ** (3 / 12), 2 ** (7 / 12)];
 
-// What each run event sounds like. Events come from run.js (stepRun and press).
+// What each run event sounds like. Events come from run.js (stepRun and press); main.js adds a stop's split delta
+// against the personal best (null with no best).
 // The load sound for each kind that borrows another's.
 const THUNK = { dryer: "washer", boxspring: "mattress", bookshelf: "desk", recliner: "armchair" };
 const thunk = (kind) => `load-${THUNK[kind] ?? kind}`;
 
 const ON_EVENT = {
   go: () => [{ sound: "go", gain: 1 }],
-  loaded: (e) => [{ sting: RANK_STINGS[e.rank] }],
-  dumped: () => [{ sting: RANK_STINGS.Fast }, { sound: "dump", gain: 1 }],
+  loaded: (e) => [{ sting: stingFor(e.type, e.delta ?? null) }],
+  dumped: (e) => [{ sting: stingFor(e.type, e.delta ?? null) }, { sound: "dump", gain: 1 }],
   best: () => [{ sound: "full", gain: 1, rate: 1.12 }],
-  combo: (e) =>
-    e.change === "up"
-      ? [{ sound: "combo-up", gain: 1, rate: COMBO_RATE[e.level - 1] }]
-      : e.change === "down"
-        ? [{ sound: "combo-down", gain: 0.8, rate: COMBO_RATE[e.level] }]
-        : [{ sound: "combo-lost", gain: 1 }],
 };
 
 export function createListener(seed = 1) {
@@ -64,7 +55,7 @@ export function createListener(seed = 1) {
     braked: null, // the target whose air brake has hissed
     target: null,
     count: 0,
-    second: Infinity,
+    lead: 0, // s ahead of the personal best at the last split
     beepIn: 0,
     rattleIn: 0,
     dumped: [], // item kinds of the last dump, in the order they fly out
@@ -125,7 +116,7 @@ export function sense(l, truck, controls, world, dt, k = HEARING) {
 export function listen(l, { run, events, landings = [], controls, dt }, k = HEARING) {
   const cues = [];
   if (run !== l.run) {
-    Object.assign(l, { run, braked: null, target: run.target, count: 0, second: Infinity, engine: createEngine(), pending: [] });
+    Object.assign(l, { run, braked: null, target: run.target, count: 0, lead: 0, engine: createEngine(), pending: [] });
     l.intensity.level = 0;
   }
   const units = run.box.reduce((n, p) => n + p.units, 0);
@@ -135,6 +126,7 @@ export function listen(l, { run, events, landings = [], controls, dt }, k = HEAR
   for (const e of events) {
     cues.push(...(ON_EVENT[e.type]?.(e) ?? []));
     if (e.type === "dumped") l.dumped = e.piles.flatMap((p) => p.items);
+    if ((e.type === "loaded" || e.type === "dumped") && e.delta != null) l.lead = -e.delta;
   }
   for (const p of driving ? l.pending : []) {
     if (p.rattle) cues.push({ sound: "rattle", gain: p.rattle * (0.25 + 0.75 * full), rate: 0.9 + 0.2 * l.rand() });
@@ -160,12 +152,6 @@ export function listen(l, { run, events, landings = [], controls, dt }, k = HEAR
     l.count = n;
   } else l.count = 0;
 
-  // The clock ticks each second under ten left, harder under five.
-  const second = Math.ceil(run.clock);
-  if (driving && second < l.second && second <= k.clockLow && second > 0)
-    cues.push({ sound: second <= k.clockUrgent ? "tick-urgent" : "tick", gain: 1 });
-  l.second = driving ? second : Infinity;
-
   if (run.target !== l.target) {
     if (run.target.kind === "transfer" && l.target?.kind !== "transfer") cues.push({ sound: "full", gain: 1 });
     l.target = run.target;
@@ -190,7 +176,8 @@ export function listen(l, { run, events, landings = [], controls, dt }, k = HEAR
     cues.push({ sound: "rattle", gain: 0.12 * full * clamp01(l.speed / 25), rate: 0.9 + 0.3 * l.rand() });
   }
 
-  const level = l.intensity.step(dt, { speed: driving ? l.speed : 0, multiplier: run.combo.level, clock: driving ? run.clock : 60 });
+  const legs = run.course.jobs.length + 1;
+  const level = l.intensity.step(dt, { speed: driving ? l.speed : 0, progress: run.next / legs, lead: l.lead });
   const engine = l.engine;
   return {
     cues,
@@ -199,7 +186,7 @@ export function listen(l, { run, events, landings = [], controls, dt }, k = HEAR
       scene: SCENES[run.phase === "paused" ? run.resume : run.phase],
       paused: run.phase === "paused",
       level,
-      tension: driving ? tensionOf(run.clock) : 0,
+      tension: tensionOf(run),
       rpm: engine.rpm,
       load: engine.load,
       boost: engine.boost,

@@ -28,7 +28,8 @@ const TERRAIN_TILES = 4;
 const REFLECT = { glass: 1, ribbon: 0.55, salesforce: 1, pyramid: 0.3 };
 
 // station: the transfer station's site (dispatch.js stationSite); the buildings and street furniture there give way.
-export function buildCity(district, scene, { station = null } = {}) {
+// keepOut(x, z): where no street furniture may stand (the course).
+export function buildCity(district, scene, { station = null, keepOut = () => false } = {}) {
   const t0 = performance.now();
   const art = artData();
   const lighting = createLighting(scene);
@@ -93,7 +94,7 @@ export function buildCity(district, scene, { station = null } = {}) {
   if (!sfGround.drawn) createScenery(district, scene);
   const sfTrees = art ? buildTrees(art, scene, { groundAt: placeAt, district }) : { drawn: false };
   parts.push(sfTrees);
-  const streets = art ? buildStreets(art, scene, { groundAt: placeAt, district, keepOut: station?.inside }) : { drawn: false };
+  const streets = art ? buildStreets(art, scene, { groundAt: placeAt, district, keepOut: (x, z) => keepOut(x, z) || Boolean(station?.inside(x, z)) }) : { drawn: false };
   const furniture = createFurniture(district, scene, ground, { trees: !sfTrees.drawn, lights: !streets.drawn });
 
   // A tile shows while the fog at its highest point has not yet hidden it.

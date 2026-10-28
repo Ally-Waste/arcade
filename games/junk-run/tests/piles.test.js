@@ -4,14 +4,14 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import * as THREE from "three";
 import { createCurbside } from "../src/curbside.js";
-import { createDispatch } from "../src/dispatch.js";
+import { createCourse } from "../src/course.js";
 import { decodeDistrict } from "../src/district-format.js";
 import { buildPiles } from "../src/piles.js";
 import { createWorld } from "../src/world.js";
 
 const district = decodeDistrict(gunzipSync(readFileSync(new URL("../src/data/district.bin.gz", import.meta.url))));
-const dispatch = createDispatch(district);
-const world = createWorld(district, { station: dispatch.transfer.station });
+const dispatch = createCourse(district);
+const world = createWorld(district, dispatch);
 const piles = buildPiles(dispatch, { heightAt: world.heightAt });
 const at = new THREE.Vector3();
 

@@ -219,8 +219,8 @@ export function buildTruck() {
 
 // The Ally lockup, leaf mark in Ally Green and wordmark in white, on a charcoal band edged in yellow-green down
 // each side of the box, and the same lockup small on the door header at the back, where the chase camera sees it.
-// ground: the band's colour, or null for the lockup alone on a transparent ground.
-function lockup(width, height, band, ground = "#2b2f2c") {
+// ground: the band's colour, or null for the lockup alone on a transparent ground. The course's banners use it too.
+export function lockupTexture(width, height, band, ground = "#2b2f2c") {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -244,13 +244,15 @@ function lockup(width, height, band, ground = "#2b2f2c") {
     return img.decode().then(() => img);
   };
   Promise.all([image([mark], "#7eb141"), image(word, ground ? "#ffffff" : COLOURS.charcoal)]).then((imgs) => {
-    const h = height * 0.56;
+    // As tall as a band allows, but never wider than the canvas.
+    const h = Math.min(height * 0.56, (width * 0.86 * 178) / 955);
     const w = (h * 955) / 178;
     for (const img of imgs) ctx.drawImage(img, (width - w) / 2, (height - h) / 2, w, h);
     texture.needsUpdate = true;
   });
-  return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.45 });
+  return texture;
 }
+const lockup = (width, height, band, ground) => new THREE.MeshStandardMaterial({ map: lockupTexture(width, height, band, ground), roughness: 0.45 });
 
 function logoPanels(len, zc) {
   const material = lockup(2048, 512, 26);

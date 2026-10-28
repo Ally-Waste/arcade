@@ -1,8 +1,5 @@
-// Tricks and the multiplier. Tricks are skills that involve nobody else: airtime off a crest or a drift held for a
-// second, found here, and a perfect line through a corner or a shortcut down an alley, found by run.js. Each raises
-// the multiplier one step, up to ×4, and it holds until the next stop banks it (run.js) or a hit drops it to ×1.
-// Passing close to traffic is deliberately not a trick: an Ally truck is never rewarded for crowding people.
-// Both are pure steps over plain state.
+// Moves worth a comic call-out, found as the truck does them: airtime off a crest and a drift held for a second.
+// They score nothing; a good line pays in time. Passing close to anything is deliberately not one. A pure step.
 
 export const TRICKS = {
   air: 0.3, // s off the ground, counted on landing
@@ -10,11 +7,8 @@ export const TRICKS = {
   driftSpeed: 7, // m/s
   driftHold: 1, // s
   driftGrace: 0.25, // s the slide may straighten, as it does when it swings the other way
-  max: 4,
-  crash: 2, // m/s into a wall or a vehicle is a hit: it resets the multiplier and the clean streak; a scrape does not
 };
 
-export const createCombo = () => ({ level: 1, best: 1 });
 export const createSense = () => ({ air: 0, drift: 0, lapse: 0, drifted: false });
 
 export const slipAngle = (t) => {
@@ -23,7 +17,7 @@ export const slipAngle = (t) => {
   return Math.atan2(Math.abs(t.vz * fx - t.vx * fz), Math.abs(t.vx * fx + t.vz * fz));
 };
 
-// The air and drift tricks finished during this step.
+// The air and drift moves finished during this step.
 export function detectTricks(sense, truck, dt, k = TRICKS) {
   const found = [];
   if (!truck.grounded) sense.air = truck.airTime;
@@ -44,17 +38,4 @@ export function detectTricks(sense, truck, dt, k = TRICKS) {
     sense.drifted = false;
   }
   return found;
-}
-
-// Returns "up", "lost" or null for what happened to the multiplier this step.
-export function stepCombo(combo, dt, tricks, bump, k = TRICKS) {
-  if (bump >= k.crash) {
-    if (combo.level === 1) return null;
-    combo.level = 1;
-    return "lost";
-  }
-  if (!tricks.length) return null;
-  combo.level = Math.min(k.max, combo.level + tricks.length);
-  combo.best = Math.max(combo.best, combo.level);
-  return "up";
 }
