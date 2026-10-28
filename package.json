@@ -12,7 +12,8 @@
     "measure": "node tools/measure.mjs",
     "music": "FFMPEG=${FFMPEG:-ffmpeg} node tools/music/render.mjs",
     "music:verify": "node tools/music/verify-music.mjs",
-    "junk-run:extract": "node games/junk-run/tools/extract-district.mjs"
+    "junk-run:extract": "node games/junk-run/tools/extract-district.mjs",
+    "junk-run:music": "FFMPEG=${FFMPEG:-ffmpeg} node games/junk-run/tools/music/render.mjs"
   },
   "dependencies": {
     "geist": "^1.5.1",
