@@ -6,7 +6,7 @@ import * as THREE from "three";
 
 const ARC = 2.4; // m a piece rises on its way into the box
 const STAGGER = 0.6; // share of the load over which the pieces set off, one after another
-const DUMP_GAP = 0.025; // s between pieces leaving the box at the station: the whole shift's load in about 2 s
+const DUMP_GAP = 0.025; // s between pieces leaving the box at the station: the whole run's load in about 2 s
 const DUMP_FLIGHT = 0.8; // s each is in the air
 const HEAP_CELL = 0.3; // m: the grid the station heap settles on
 

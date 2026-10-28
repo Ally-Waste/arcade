@@ -1,4 +1,4 @@
-// The transfer station, where the shift ends: an open tipping-floor shed on the lot behind Harrison St's curb. A
+// The transfer station, where the run ends: an open tipping-floor shed on the lot behind Harrison St's curb. A
 // concrete floor with a driveway across the sidewalk, concrete push walls with ribbed metal cladding above on three
 // sides, steel columns and a roof on long trusses so the open side is wide enough to drive in, strip lights under
 // the roof, the Ally lockup on the fascia over the opening, yellow bollards, and two old heaps on the floor so it

@@ -1,4 +1,4 @@
-// Plays the music for the scene the shift is in. update() runs every frame with the mix from cues.js and acts only
+// Plays the music for the scene the run is in. update() runs every frame with the mix from cues.js and acts only
 // when the wanted scene differs from the one playing, so repeating a call changes nothing. Tracks load after the
 // first unmuted update with a running context, which needs a key press, so nothing downloads before one.
 //
