@@ -1,8 +1,16 @@
-// One shift, per the approved concept (docs/concept.md on the concept branch): a countdown, then a 60 s clock.
-// One assigned stop at a time. Stop with the truck fully inside the ring and the crew loads in a second; partly
-// inside, they walk and it takes three. Beating par (the straight line at 30 mph) buys the most time back. When
-// the next item will not fit in the 8-unit box, the stop is the transfer station, which empties it.
-// Phases: "countdown" -> "driving" -> "over". stepRun returns the events of that step.
+// One shift, per the approved concept (docs/concept.md). Title, a countdown, then a 60 s clock. One assigned stop
+// at a time from the dispatch list. Stop with the truck fully inside the ring and the crew loads in a second;
+// partly inside, they walk and it takes three. Par is the straight line at 30 mph. Under par is Fast, under 1.5×
+// par is OK, slower is Slow, and each rank buys back a share of par: a far stop pays more time than a near one.
+// The item's weight times the multiplier goes to the score. When the next item will not fit in the 8-unit box,
+// the stop is the transfer station, which empties it for time.
+//
+// Phases, and what moves between them:
+//   title --start--> countdown --(3 s)--> driving --(clock 0)--> over --start--> countdown (a fresh run)
+//   countdown, driving --pause--> paused --resume--> back where it was
+// stepRun and press return the events they caused, for the HUD, the markers and the sound.
+
+import { TRICKS, createCombo, createSense, detectTricks, stepCombo } from "./tricks.js";
 
 export const RULES = {
   countdown: 3,
@@ -13,44 +21,45 @@ export const RULES = {
   loadFull: 1, // s to load with the truck fully inside the ring
   loadPartial: 3, // s with part of it inside
   parSpeed: 13.41, // m/s, 30 mph
+  // Shares of par, tuned with tools/simulate.mjs so a steady driver's shift runs two to four minutes.
   ranks: [
-    { name: "Fast", within: 1, bonus: 8 },
-    { name: "OK", within: 1.5, bonus: 4 },
-    { name: "Slow", within: Infinity, bonus: 1 },
+    { name: "Fast", within: 1, refund: 1 },
+    { name: "OK", within: 1.5, refund: 0.7 },
+    { name: "Slow", within: Infinity, refund: 0.3 },
   ],
   dumpBonus: 2, // s per unit emptied
   truckHalf: [1.2, 3.6], // m half width and half length of the truck's footprint
+  tricks: TRICKS,
 };
 
-export const ITEMS = [
-  { name: "pile", units: 1, lb: 40 },
-  { name: "couch", units: 3, lb: 150 },
-  { name: "mattress", units: 2, lb: 60 },
-  { name: "fridge", units: 3, lb: 250 },
-];
-
-export function createRun(stops, start, rules = RULES) {
-  const pickups = stops.filter((s) => s.kind === "pickup").map((s, k) => ({ ...s, item: ITEMS[k % ITEMS.length] }));
+// dispatch: { jobs: [{name, x, z, item, ...}], loopFrom, transfer: {name, x, z} } from dispatch.js.
+export function createRun(dispatch, start, rules = RULES, phase = "title") {
   const run = {
     rules,
-    pickups,
-    dropoff: stops.find((s) => s.kind === "dropoff"),
-    phase: "countdown",
+    dispatch,
+    phase,
+    resume: null, // the phase a pause returns to
     countdown: rules.countdown,
     clock: rules.clock,
-    next: 0, // index into pickups
-    load: 0, // units in the box
-    stops: 0, // pickups loaded this shift
+    next: 0, // index into dispatch.jobs
+    box: [], // items loaded since the last dump
+    score: 0,
     hauled: 0, // lb loaded this shift
+    stops: 0, // pickups loaded this shift: communities served
+    combo: createCombo(),
+    sense: createSense(),
     progress: 0, // 0..1 while stopped in the ring
     inRing: "out", // "out" | "partly" | "fully"
     target: null,
     par: 0,
     elapsed: 0,
   };
-  assign(run, pickups[0], start);
+  assign(run, { kind: "pickup", ...dispatch.jobs[0] }, start);
   return run;
 }
+
+export const boxUnits = (run) => run.box.reduce((n, item) => n + item.units, 0);
+export const distanceToTarget = (run, x, z) => Math.hypot(run.target.x - x, run.target.z - z);
 
 function assign(run, target, from) {
   run.target = target;
@@ -58,7 +67,29 @@ function assign(run, target, from) {
   run.elapsed = 0;
 }
 
-export const distanceToTarget = (run, x, z) => Math.hypot(run.target.x - x, run.target.z - z);
+// "start" begins a shift from the title or the result card; "pause" and "resume" toggle the pause.
+export function press(run, action) {
+  if (action === "start" && run.phase === "title") {
+    run.phase = "countdown";
+    return [{ type: "countdown" }];
+  }
+  if (action === "pause" && (run.phase === "countdown" || run.phase === "driving")) {
+    run.resume = run.phase;
+    run.phase = "paused";
+    return [{ type: "paused" }];
+  }
+  if (action === "resume" && run.phase === "paused") {
+    run.phase = run.resume;
+    run.resume = null;
+    return [{ type: "resumed" }];
+  }
+  return [];
+}
+
+// A reset to the road counts as a crash for the multiplier.
+export function crash(run) {
+  return stepCombo(run.combo, 0, [], Infinity, run.rules.tricks) === "lost" ? [{ type: "combo", change: "lost", level: 1 }] : [];
+}
 
 // How much of the truck's footprint sits inside the ring.
 export function ringCover(run, truck) {
@@ -74,7 +105,7 @@ export function ringCover(run, truck) {
   return inside === 5 ? "fully" : inside > 0 ? "partly" : "out";
 }
 
-export function stepRun(run, truck, dt) {
+export function stepRun(run, truck, dt, obstacles = []) {
   const events = [];
   const r = run.rules;
   if (run.phase === "countdown") {
@@ -95,6 +126,12 @@ export function stepRun(run, truck, dt) {
     events.push({ type: "over" });
     return events;
   }
+
+  const tricks = detectTricks(run.sense, truck, dt, obstacles, r.tricks);
+  for (const kind of tricks) events.push({ type: "trick", kind });
+  const change = stepCombo(run.combo, dt, tricks, truck.bump ?? 0, r.tricks);
+  if (change) events.push({ type: "combo", change, level: run.combo.level });
+
   run.inRing = ringCover(run, truck);
   const stopped = Math.hypot(truck.vx, truck.vz) < r.stopSpeed;
   const rate = run.inRing === "fully" ? 1 / r.loadFull : run.inRing === "partly" ? 1 / r.loadPartial : 0;
@@ -103,21 +140,27 @@ export function stepRun(run, truck, dt) {
 
   run.progress = 0;
   const here = run.target;
-  if (here.kind === "dropoff") {
-    const bonus = run.load * r.dumpBonus;
+  if (here.kind === "transfer") {
+    const units = boxUnits(run);
+    const bonus = units * r.dumpBonus;
     run.clock += bonus;
-    events.push({ type: "dumped", units: run.load, bonus });
-    run.load = 0;
+    events.push({ type: "dumped", units, items: run.box, bonus });
+    run.box = [];
   } else {
     const rank = r.ranks.find((k) => run.elapsed <= run.par * k.within);
-    run.clock += rank.bonus;
-    run.load += here.item.units;
+    const points = here.item.lb * run.combo.level;
+    const bonus = Math.round(rank.refund * run.par);
+    run.clock += bonus;
+    run.box.push(here.item);
     run.stops++;
     run.hauled += here.item.lb;
-    run.next = (run.next + 1) % run.pickups.length;
-    events.push({ type: "loaded", item: here.item, rank: rank.name, bonus: rank.bonus });
+    run.score += points;
+    const jobs = run.dispatch.jobs;
+    run.next = run.next + 1 < jobs.length ? run.next + 1 : run.dispatch.loopFrom;
+    events.push({ type: "loaded", stop: here, item: here.item, rank: rank.name, bonus, points, multiplier: run.combo.level });
   }
-  const upcoming = run.pickups[run.next];
-  assign(run, run.load + upcoming.item.units > r.capacity ? run.dropoff : upcoming, here);
+  const upcoming = run.dispatch.jobs[run.next];
+  const full = boxUnits(run) + upcoming.item.units > r.capacity;
+  assign(run, full ? { kind: "transfer", ...run.dispatch.transfer } : { kind: "pickup", ...upcoming }, here);
   return events;
 }

@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { RULES } from "./run.js";
 
-const COLOURS = { pickup: "#8ed53f", dropoff: "#f2a23a" };
+const COLOURS = { pickup: "#8ed53f", transfer: "#f2a23a" };
 const SEGMENTS = 72;
 
 export function createMarkers(scene, world) {
@@ -89,7 +89,7 @@ export function createMarkers(scene, world) {
       // Above the cab, tipped toward the camera behind so it reads as a shape, not an edge.
       arrow.position.set(truck.x + Math.sin(truck.heading) * 2, truck.y + 4.7 + Math.sin(time * 3) * 0.1, truck.z + Math.cos(truck.heading) * 2);
       arrow.rotation.set(0.35, yaw, 0, "YXZ");
-      arrow.visible = run.phase !== "over";
+      arrow.visible = run.phase === "driving" || run.phase === "countdown" || run.phase === "paused";
     },
   };
 }
