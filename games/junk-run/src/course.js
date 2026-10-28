@@ -12,7 +12,7 @@
 // lookups, inside(x, z) for anything that must not stand on the course and onShortcut(x, z) for the call-out.
 // A pure function of the district, so node tests read the same course the browser drives.
 
-import { createWalls } from "./collision.js";
+import { createWalls, signedArea } from "./collision.js";
 import { STATION, pileLook, pileOf, resolvePlace, ringArea, stationSite } from "./dispatch.js";
 import { createBlockLookup } from "./streets.js";
 
@@ -297,7 +297,7 @@ export function createCourse(district, spec = COURSE) {
     for (let k = 0; k < r.length; k += 2) (cx += r[k]), (cz += r[k + 1]);
     const centre = nearestLink(corridorSegs, (2 * cx) / r.length, (2 * cz) / r.length);
     const inRoad = island && centre.d <= centre.link.width / 2 + 1;
-    const sign = Math.sign(signedRingArea(r));
+    const sign = Math.sign(signedArea(r));
     const pieces = [];
     const kerbs = [];
     for (let i = 0; i < r.length; i += 2) {
@@ -436,15 +436,6 @@ export function createCourse(district, spec = COURSE) {
       return { nodes: Array.from(district.roads.nodes), links: ids.map((i) => ({ a: allLinks[i].a, b: allLinks[i].b, pts: Array.from(allLinks[i].pts) })) };
     },
   };
-}
-
-function signedRingArea(r) {
-  let a = 0;
-  for (let i = 0; i < r.length; i += 2) {
-    const j = (i + 2) % r.length;
-    a += r[i] * r[j + 1] - r[j] * r[i + 1];
-  }
-  return a / 2;
 }
 
 // Consecutive pieces ([ax, az, bx, bz] or null) joined into polylines; a closed ring's first and last runs join.
