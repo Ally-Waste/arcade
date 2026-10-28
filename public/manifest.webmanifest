@@ -1,7 +1,7 @@
 {
-  "name": "Breezeway Rush",
-  "short_name": "Breezeway Rush",
-  "description": "Good, clean fun. Ally Waste's valet trash runner.",
+  "name": "Ally Arcade",
+  "short_name": "Ally Arcade",
+  "description": "Good, clean fun. Games from Ally Waste.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "any",

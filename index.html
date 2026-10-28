@@ -4,23 +4,34 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#262626" />
-  <meta name="description" content="Good, clean fun. Play Breezeway Rush, Ally Waste’s 3D arcade runner." />
+  <meta name="description" content="Good, clean fun. Games from Ally Waste." />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="preload" href="/geist-pixel-square.woff2" as="font" type="font/woff2" crossorigin />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Breezeway Rush" />
-  <meta property="og:description" content="Good, clean fun. Ally Waste’s valet trash runner." />
+  <meta property="og:title" content="Ally Arcade" />
+  <meta property="og:description" content="Good, clean fun. Games from Ally Waste." />
   <meta property="og:image" content="https://arcade.allywaste.com/og.jpg" />
   <meta property="og:url" content="https://arcade.allywaste.com/" />
   <meta name="twitter:card" content="summary_large_image" />
-  <title>Ally Arcade · Breezeway Rush</title>
+  <title>Ally Arcade</title>
 </head>
 <body>
-  <div id="app"></div>
-  <script type="module" src="/src/main.js"></script>
+  <header class="site-header">
+    <a class="brand" href="/" aria-current="page" aria-label="Ally Arcade home"><span class="brand-art" aria-hidden="true"><span class="brand-leaf"></span><span class="brand-wordmark"></span></span><span class="arcade-word">ARCADE</span></a>
+    <a class="site-link" href="https://allywaste.com" rel="noopener">allywaste.com <span aria-hidden="true">↗</span></a>
+  </header>
+  <div class="room">
+    <main class="shelf">
+      <h1 class="sr-only">Ally Arcade</h1>
+      <ul class="games" role="list">
+        <!-- games -->
+      </ul>
+      <div class="floor" aria-hidden="true"></div>
+    </main>
+    <footer><span>© <span id="year">2026</span> Ally Waste Services, LLC</span></footer>
+  </div>
+  <script type="module" src="/src/home.js"></script>
 </body>
 </html>
