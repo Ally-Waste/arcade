@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Junk review</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #b9cde0; overflow: hidden; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <!-- Every junk item in a row and three piles on a kerb under late-afternoon light, for junk-review.mjs to
+       screenshot. ?sun=back puts the sun behind the junk. window.view(name) frames a view. -->
+  <script type="module">
+    import * as THREE from "three";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    import { JUNK_KINDS, createJunkItem, createJunkPile } from "../src/junk-models.js";
+
+    const params = new URLSearchParams(location.search);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(1);
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    document.body.append(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#b9cde0");
+    scene.fog = new THREE.Fog("#e7cdb6", 60, 260);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.35;
+    scene.add(new THREE.HemisphereLight("#c9d2ea", "#b8937a", 0.6));
+    const sun = new THREE.DirectionalLight("#ffcb8e", 3.0);
+    const toward = params.get("sun") === "back" ? new THREE.Vector3(-0.8, 0.5, -0.34) : new THREE.Vector3(-0.62, 0.55, 0.56);
+    sun.position.copy(toward.normalize().multiplyScalar(40));
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(4096, 4096);
+    Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 120 });
+    sun.shadow.bias = -0.0003;
+    sun.shadow.normalBias = 0.03;
+    scene.add(sun);
+
+    // Sidewalk behind the kerb line at z = 1.6, asphalt in front, a stop ring for the saturation check.
+    const flat = (w, d, colour, x, z, y = 0) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: colour, roughness: 0.95 }));
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      scene.add(m);
+    };
+    flat(120, 40, "#d9cdb9", 0, -18.4);
+    flat(120, 0.2, "#efe7d8", 0, 1.6, 0.005);
+    flat(120, 60, "#5d5957", 0, 31.7, -0.01);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.0, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#8ed53f" }));
+    ring.position.set(0, 0.02, 4);
+    scene.add(ring);
+
+    // Row A at z = 0: every kind, seed 1. Row B at z = -4: seeds 2 and 3 behind it. Piles at z = -16.
+    const kinds = Object.keys(JUNK_KINDS);
+    const spacing = 2.5;
+    const rowX = (i) => (i - (kinds.length - 1) / 2) * spacing;
+    const stats = { items: {}, piles: [] };
+    for (const [i, kind] of kinds.entries()) {
+      for (const [row, seed] of [[0, 1], [1, 2], [2, 3]]) {
+        const item = createJunkItem(kind, seed);
+        item.position.set(rowX(i), 0, -row * 3.2);
+        scene.add(item);
+        if (seed === 1) stats.items[kind] = { triangles: item.geometry.index ? item.geometry.index.count / 3 : item.geometry.attributes.position.count / 3, size: item.userData.size.map((v) => +v.toFixed(2)) };
+      }
+    }
+    const PILES = [
+      [["couch", "mattress", "boxes", "bags", "tv", "boxes", "bags"], 1],
+      [["fridge", "dresser", "mattress", "bags", "boxes", "bags", "tv", "boxes"], 2],
+      [["armchair", "couch", "mattress", "fridge", "bags", "boxes", "bags", "boxes", "tv", "bags"], 3],
+    ];
+    const piles = PILES.map(([list, seed], i) => {
+      const t0 = performance.now();
+      const pile = createJunkPile(list, seed);
+      const ms = performance.now() - t0;
+      pile.position.set((i - 1) * 7, 0, -16);
+      scene.add(pile);
+      let meshes = 0;
+      pile.traverse((o) => o.isMesh && meshes++);
+      const f = pile.userData.footprint;
+      stats.piles.push({ kinds: list.join(","), seed, meshes, triangles: pile.geometry.attributes.position.count / 3, ms: +ms.toFixed(1), footprint: [f.width, f.depth, f.height].map((v) => +v.toFixed(2)) });
+      return pile;
+    });
+    for (const p of piles) {
+      const r = ring.clone();
+      r.position.set(p.position.x, 0.02, -16 + 2.6);
+      scene.add(r);
+    }
+
+    const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 600);
+    const frame = (target, distance, down = 25, side = 0) => {
+      const a = THREE.MathUtils.degToRad(down), s = THREE.MathUtils.degToRad(side);
+      camera.position.set(target[0] + distance * Math.cos(a) * Math.sin(s), target[1] + distance * Math.sin(a), target[2] + distance * Math.cos(a) * Math.cos(s));
+      camera.lookAt(...target);
+    };
+    const VIEWS = {
+      "items-chase": () => frame([0, 0.5, -1], 15),
+      "items-far": () => frame([0, 0.5, -1], 30),
+      "items-close-a": () => frame([rowX(1.5), 0.6, 0], 5.2, 20, -8),
+      "items-close-b": () => frame([rowX(5.5), 0.5, 0], 5.2, 20, 8),
+      "variants": () => frame([0, 0.5, -3.2], 11, 35),
+      "piles-chase": () => frame([0, 0.6, -16], 15),
+      "piles-far": () => frame([0, 0.6, -16], 30),
+      "pile-1": () => frame([-7, 0.7, -16], 7, 22, -12),
+      "pile-2": () => frame([0, 0.7, -16], 7, 22, 10),
+      "pile-3": () => frame([7, 0.7, -16], 7, 22, -6),
+      "hero-a": () => frame([rowX(1), 0.6, 0], 3.2, 18, -12),
+      "hero-b": () => frame([rowX(5), 0.45, 0], 2.6, 18, 10),
+      "hero-c": () => frame([rowX(6.5), 0.4, 0], 2.8, 22, -10),
+    };
+    window.view = (name) => {
+      VIEWS[name]();
+      renderer.render(scene, camera);
+    };
+    // Draws for one pile alone, the cost the game pays per stop.
+    const solo = new THREE.Scene();
+    solo.add(piles[2].clone());
+    renderer.info.autoReset = true;
+    renderer.render(solo, camera);
+    stats.pileDraws = renderer.info.render.calls;
+    window.view("items-chase");
+    window.stats = stats;
+    window.__ready = true;
+  </script>
+</body>
+</html>

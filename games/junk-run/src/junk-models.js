@@ -1,6 +1,16 @@
-// Placeholder junk models: plain coloured boxes with the art pass's API, which replaces this file at merge.
-// createJunkItem(kind) returns a model standing on y = 0, centred on x and z, its long side along x.
+// Curbside junk at real-world scale: couches, mattresses, fridges, armchairs, dressers, CRT TVs, stacked boxes and
+// tied trash bags, plus createJunkPile to heap a handful of them on a kerb.
+//
+// Every item and every pile is one draw. Parts carry the item's colour in vertex colours and map into one shared
+// detail atlas (fabric, quilting, wood, cardboard, enamel, chrome, glass and so on). A second atlas carries roughness
+// and metalness, so a single MeshStandardMaterial covers all junk. What the geometry cannot carry is baked into the
+// vertex colours: occlusion from the item's own parts and the ground, sun fade on upward faces, grime near the
+// ground.
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+export { loadArt } from "./art.js";
 
 export const JUNK_KINDS = {
   couch: { lb: 150, units: 3 },
@@ -13,57 +23,1330 @@ export const JUNK_KINDS = {
   bags: { lb: 20, units: 1 },
 };
 
-// [width x, height y, depth z, centre x, centre y, centre z, colour]
-const SHAPES = {
-  couch: [
-    [2.0, 0.45, 0.9, 0, 0.32, 0, "#5f7a86"],
-    [2.0, 0.55, 0.22, 0, 0.75, -0.34, "#5f7a86"],
-    [0.22, 0.35, 0.9, -0.92, 0.6, 0, "#516a75"],
-    [0.22, 0.35, 0.9, 0.92, 0.6, 0, "#516a75"],
-  ],
-  fridge: [
-    [0.8, 1.75, 0.72, 0, 0.88, 0, "#eceae2"],
-    [0.06, 0.6, 0.05, 0.3, 1.25, 0.38, "#3a3a3a"],
-  ],
-  mattress: [[1.95, 0.26, 1.4, 0, 0.13, 0, "#e7dfc9"]],
-  armchair: [
-    [0.9, 0.45, 0.85, 0, 0.3, 0, "#8a5a44"],
-    [0.9, 0.5, 0.2, 0, 0.75, -0.32, "#8a5a44"],
-  ],
-  dresser: [
-    [1.2, 0.95, 0.5, 0, 0.48, 0, "#7b5a3c"],
-    [1.1, 0.04, 0.02, 0, 0.62, 0.26, "#4a3524"],
-    [1.1, 0.04, 0.02, 0, 0.32, 0.26, "#4a3524"],
-  ],
-  tv: [
-    [1.0, 0.6, 0.12, 0, 0.42, 0, "#222428"],
-    [0.3, 0.12, 0.25, 0, 0.06, 0, "#222428"],
-  ],
-  boxes: [
-    [0.6, 0.5, 0.5, -0.2, 0.25, 0, "#b88a55"],
-    [0.5, 0.4, 0.45, 0.35, 0.2, 0.1, "#a67b48"],
-    [0.45, 0.4, 0.4, 0, 0.7, 0, "#c29660"],
-  ],
-  bags: [
-    [0.6, 0.55, 0.55, -0.3, 0.28, 0, "#2f3133"],
-    [0.55, 0.5, 0.5, 0.3, 0.25, 0.1, "#2f3133"],
-    [0.5, 0.45, 0.45, 0, 0.7, 0, "#3a3d40"],
-  ],
+// The largest bounding box [w, h, d] in metres any seed builds for each kind, for stacking in the truck. Every item's
+// long side runs along x; each also carries its own exact size in userData.size.
+export const JUNK_SIZES = {
+  couch: [2.07, 0.89, 0.92],
+  fridge: [0.78, 1.77, 0.75],
+  mattress: [2.01, 0.33, 1.53],
+  armchair: [0.99, 0.99, 0.88],
+  dresser: [1.25, 1.03, 0.77],
+  tv: [0.65, 0.89, 0.51],
+  boxes: [1.24, 1.07, 0.81],
+  bags: [1.46, 1.11, 1.31],
 };
 
-const materials = new Map();
-const material = (colour) => {
-  if (!materials.has(colour)) materials.set(colour, new THREE.MeshLambertMaterial({ color: colour }));
-  return materials.get(colour);
+// ---------------------------------------------------------------------------------------------------------------
+// Surfaces. Each is one cell of the atlas: how it is painted, its roughness and metalness, and how strongly the sun
+// fades it and the street dirties it. Paint functions take x, y in 0..1 across the cell (y = 0 is the top of a face)
+// and fill o: albedo r, g, b (multiplied by the vertex colour), height h for the bump map, rough and metal.
+
+const COLS = 4;
+const CELL_PX = 256;
+const MARGIN = 5 / CELL_PX;
+
+const SURFACES = {
+  fabric: { rough: 0.95, metal: 0, fade: 1, grime: 1, paint: (x, y, o) => fabric(x, y, o, 1) },
+  stained: { rough: 0.95, metal: 0, fade: 1, grime: 1, paint: (x, y, o) => fabric(x, y, o, 2) },
+  quilt: { rough: 0.92, metal: 0, fade: 0.7, grime: 1, paint: quilt },
+  ticking: { rough: 0.9, metal: 0, fade: 0.7, grime: 1, paint: ticking },
+  wood: { rough: 0.62, metal: 0, fade: 0.6, grime: 0.7, paint: wood },
+  cardboard: { rough: 0.95, metal: 0, fade: 0.5, grime: 0.8, paint: cardboard },
+  tape: { rough: 0.38, metal: 0, fade: 0.3, grime: 0.3, paint: tape },
+  enamel: { rough: 0.3, metal: 0, fade: 0.25, grime: 0.8, paint: enamel },
+  plastic: { rough: 0.5, metal: 0, fade: 0.4, grime: 0.6, paint: plastic },
+  glass: { rough: 0.06, metal: 0, fade: 0, grime: 0, paint: glass },
+  chrome: { rough: 0.24, metal: 1, fade: 0, grime: 0.2, paint: chrome },
+  bag: { rough: 0.42, metal: 0, fade: 0, grime: 0.4, paint: bag },
+  grille: { rough: 0.6, metal: 0, fade: 0.2, grime: 0.5, paint: grille },
+  rubber: { rough: 0.85, metal: 0, fade: 0, grime: 0.3, paint: (x, y, o) => grey(o, 0.55 + 0.08 * fbm(x * 9, y * 9, 2, 51)) },
+  foam: { rough: 1, metal: 0, fade: 0.3, grime: 0.3, paint: foam },
+  plain: { rough: 0.65, metal: 0, fade: 0.5, grime: 0.6, paint: (x, y, o) => grey(o, 0.9 + 0.04 * fbm(x * 6, y * 6, 2, 53)) },
+};
+const SURFACE_LIST = Object.values(SURFACES);
+for (const [i, s] of SURFACE_LIST.entries()) s.cell = i;
+
+const grey = (o, l) => {
+  o.r = o.g = o.b = l;
 };
 
-export function createJunkItem(kind) {
-  const group = new THREE.Group();
-  for (const [w, h, d, x, y, z, colour] of SHAPES[kind]) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material(colour));
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    group.add(mesh);
+// Hash noise. hash3 gives a repeatable 0..1 per lattice point; noise is smooth value noise; fbm sums octaves.
+function hash3(x, y, z) {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(z | 0, 1274126177)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+const fade5 = (t) => t * t * (3 - 2 * t);
+function noise(x, y, z = 0) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  const fx = fade5(x - ix), fy = fade5(y - iy), fz = fade5(z - iz);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const plane = (k) =>
+    lerp(lerp(hash3(ix, iy, k), hash3(ix + 1, iy, k), fx), lerp(hash3(ix, iy + 1, k), hash3(ix + 1, iy + 1, k), fx), fy);
+  return lerp(plane(iz), plane(iz + 1), fz);
+}
+function fbm(x, y, octaves = 4, z = 0) {
+  let sum = 0, amp = 0.5, norm = 0;
+  for (let i = 0; i < octaves; i++) {
+    sum += amp * noise(x, y, z + i * 17);
+    norm += amp;
+    x *= 2.03;
+    y *= 2.03;
+    amp *= 0.5;
   }
-  return group;
+  return sum / norm;
+}
+const smooth = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+// Stains: noisy-edged blobs with a darker dried rim. Returns [inside 0..1, rim 0..1].
+function spots(count, seed, rMin, rMax) {
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    list.push({ x: hash3(i, seed, 1), y: hash3(i, seed, 2), r: rMin + (rMax - rMin) * hash3(i, seed, 3), k: seed * 10 + i });
+  }
+  return list;
+}
+function stain(x, y, list) {
+  let a = 0, rim = 0;
+  for (const s of list) {
+    const d = Math.hypot(x - s.x, y - s.y);
+    if (d > s.r * 1.6) continue;
+    const r = s.r * (0.7 + 0.6 * fbm(x * 9, y * 9, 3, s.k));
+    const q = d / r;
+    a = Math.max(a, 1 - smooth(0.8, 1, q));
+    rim = Math.max(rim, Math.exp(-(((q - 0.93) / 0.07) ** 2)));
+  }
+  return [a, rim];
+}
+const tint = (o, a, [r, g, b]) => {
+  o.r *= 1 - a * (1 - r);
+  o.g *= 1 - a * (1 - g);
+  o.b *= 1 - a * (1 - b);
+};
+const BROWN = [0.78, 0.66, 0.5];
+const YELLOWED = [0.93, 0.82, 0.58];
+
+const FABRIC_STAINS = [null, spots(2, 4, 0.04, 0.07), spots(4, 5, 0.05, 0.11)];
+function fabric(x, y, o, wear) {
+  const px = x * CELL_PX, py = y * CELL_PX;
+  const weave = Math.sin(px * 2.2) * Math.sin(py * 2.2);
+  const slub = noise(px * 0.7, py * 0.09, 3) - 0.5;
+  const mottle = fbm(x * 4, y * 4, 3, 7 + wear) - 0.5;
+  grey(o, 0.84 + 0.035 * weave + 0.07 * slub + 0.16 * mottle);
+  o.h = 0.5 + 0.25 * weave + 0.2 * slub;
+  // Worn nap: patches of lighter, flattened, slightly shinier fabric.
+  const worn = smooth(0.58, 0.7, fbm(x * 3 + 4, y * 3, 3, 30 + wear)) * (wear === 2 ? 1 : 0.5);
+  o.r += 0.08 * worn;
+  o.g += 0.08 * worn;
+  o.b += 0.07 * worn;
+  o.h -= 0.15 * worn;
+  o.rough = 1 - 0.12 * worn;
+  const [a, rim] = stain(x, y, FABRIC_STAINS[wear]);
+  tint(o, 0.5 * a + 0.3 * rim, BROWN);
+}
+
+const QUILT_STAINS = spots(5, 9, 0.05, 0.14);
+function quilt(x, y, o) {
+  const px = x * CELL_PX, py = y * CELL_PX;
+  // Diamond quilting: stitched grooves on a 45 degree lattice, puffed between.
+  const p = 44;
+  const du = Math.abs((((px + py) % p) + p) % p - p / 2) / (p / 2);
+  const dv = Math.abs((((px - py) % p) + p) % p - p / 2) / (p / 2);
+  const groove = Math.max(1 - smooth(0.82, 1, du), 1 - smooth(0.82, 1, dv));
+  const puff = Math.min(du, dv);
+  const damask = 0.5 + 0.5 * Math.sin(px * 0.21 + 3 * Math.sin(py * 0.11)) * Math.sin(py * 0.19);
+  grey(o, 0.93 - 0.03 * damask + 0.04 * (fbm(x * 8, y * 8, 2, 11) - 0.5));
+  const stitch = (1 - groove) * (Math.sin((px + py) * 1.4) > 0.3 ? 1 : 0.6);
+  const tuft = Math.exp(-(((1 - du) / 0.12) ** 2) - ((1 - dv) / 0.12) ** 2);
+  const shade = 0.22 * groove * (1 - 0.3 * stitch) + 0.08 * (1 - puff) + 0.3 * tuft;
+  o.r -= shade;
+  o.g -= shade;
+  o.b -= shade * 0.95;
+  o.h = 0.25 + 0.75 * Math.sqrt(puff) * (1 - groove);
+  o.rough = 1;
+  const [a, rim] = stain(x, y, QUILT_STAINS);
+  tint(o, 0.55 * a + 0.45 * rim, YELLOWED);
+  tint(o, 0.25 * smooth(0.5, 0.8, fbm(x * 2, y * 2, 3, 12)), [0.92, 0.9, 0.84]);
+}
+
+function ticking(x, y, o) {
+  const py = y * CELL_PX, px = x * CELL_PX;
+  const stripe = Math.sin(py * 0.9) > 0.55 ? 1 : 0;
+  grey(o, 0.88 - 0.05 * stripe + 0.05 * (fbm(x * 6, y * 6, 2, 13) - 0.5));
+  // Piping cord along the top and bottom edges.
+  const pipe = Math.max(Math.exp(-(((y - 0.08) / 0.035) ** 2)), Math.exp(-(((y - 0.92) / 0.035) ** 2)));
+  o.r -= 0.32 * pipe;
+  o.g -= 0.32 * pipe;
+  o.b -= 0.3 * pipe;
+  o.h = 0.4 + 0.1 * stripe + 0.5 * pipe;
+  o.rough = 1;
+  // Kerb grime climbing the lower edge and a few scuffs.
+  tint(o, 0.45 * smooth(0.55, 1, y) * fbm(px * 0.05, py * 0.05, 3, 14), BROWN);
+}
+
+const KNOTS = [{ x: 0.3, y: 0.62, r: 0.05 }, { x: 0.78, y: 0.25, r: 0.035 }];
+function wood(x, y, o) {
+  const px = x * CELL_PX, py = y * CELL_PX;
+  let warp = 2.2 * fbm(x * 1.5, y * 6, 3, 21);
+  for (const k of KNOTS) warp += 0.6 * Math.exp(-(((x - k.x) / (k.r * 3)) ** 2 + ((y - k.y) / k.r) ** 2));
+  const ring = 0.5 + 0.5 * Math.sin((y * 5 + warp) * Math.PI * 2);
+  const pores = noise(px * 0.08, py * 1.6, 22);
+  grey(o, 0.82 + 0.07 * ring - 0.05 * pores + 0.06 * (fbm(x * 3, y * 3, 2, 23) - 0.5));
+  tint(o, 0.08 * ring, [0.92, 0.86, 0.78]);
+  o.h = 0.5 + 0.2 * ring - 0.2 * pores;
+  // Scratches: thin light lines in a few directions; dings: small dark dents.
+  let scratch = 0;
+  for (let i = 0; i < 9; i++) {
+    const a = hash3(i, 3, 24) * Math.PI;
+    const cx = hash3(i, 4, 24), cy = hash3(i, 5, 24);
+    const along = (x - cx) * Math.cos(a) + (y - cy) * Math.sin(a);
+    const across = -(x - cx) * Math.sin(a) + (y - cy) * Math.cos(a);
+    if (Math.abs(along) < 0.12 + 0.1 * hash3(i, 6, 24)) scratch = Math.max(scratch, Math.exp(-(((across * CELL_PX) / 0.8) ** 2)));
+  }
+  o.r += 0.12 * scratch;
+  o.g += 0.11 * scratch;
+  o.b += 0.1 * scratch;
+  o.rough = 1 + 0.25 * scratch;
+  const ding = smooth(0.82, 0.9, noise(px * 0.12, py * 0.12, 25));
+  tint(o, 0.3 * ding, [0.6, 0.55, 0.5]);
+  o.h -= 0.3 * ding;
+  // A water ring on top surfaces.
+  const ring2 = Math.exp(-(((Math.hypot(x - 0.62, y - 0.55) - 0.11) / 0.008) ** 2));
+  tint(o, 0.35 * ring2, [0.7, 0.68, 0.66]);
+}
+
+const BOX_STAINS = spots(3, 31, 0.08, 0.16);
+function cardboard(x, y, o) {
+  const px = x * CELL_PX, py = y * CELL_PX;
+  const fibre = noise(px * 0.6, py * 0.6, 32) - 0.5;
+  grey(o, 0.86 + 0.07 * fibre + 0.1 * (fbm(x * 3, y * 3, 3, 33) - 0.5));
+  o.h = 0.5 + 0.12 * Math.sin(py * 0.9) + 0.1 * fibre;
+  o.rough = 1;
+  const [a, rim] = stain(x, y, BOX_STAINS);
+  tint(o, 0.35 * a + 0.5 * rim, [0.7, 0.6, 0.48]);
+  // A crease across one corner.
+  const crease = Math.exp(-((((x + y - 0.42) * CELL_PX) / 1.4) ** 2)) * (x < 0.4 ? 1 : 0);
+  o.r -= 0.15 * crease;
+  o.g -= 0.15 * crease;
+  o.b -= 0.15 * crease;
+  o.h -= 0.3 * crease;
+}
+
+function tape(x, y, o) {
+  const streak = noise(x * 3, y * 40, 41) - 0.5;
+  grey(o, 0.9 + 0.1 * streak);
+  o.h = 0.5 + 0.2 * streak;
+  o.rough = 1 + 0.6 * smooth(0.6, 0.8, noise(x * 8, y * 8, 42));
+}
+
+function enamel(x, y, o) {
+  const px = x * CELL_PX, py = y * CELL_PX;
+  grey(o, 0.95 + 0.03 * (fbm(x * 5, y * 5, 2, 61) - 0.5));
+  // Drips running down from the top, kerb grime and rust at the bottom.
+  const drip = smooth(0.66, 0.78, noise(px * 0.15, py * 0.012, 62)) * (1 - y * 0.6);
+  tint(o, 0.08 * drip, BROWN);
+  const low = smooth(0.7, 1, y);
+  tint(o, 0.5 * low * fbm(px * 0.04, py * 0.04, 3, 63), BROWN);
+  const rust = smooth(0.7, 0.8, fbm(px * 0.06, py * 0.06, 3, 64)) * smooth(0.75, 0.95, y);
+  tint(o, 0.65 * rust, [0.72, 0.5, 0.38]);
+  let scratch = 0;
+  for (let i = 0; i < 6; i++) {
+    const cx = hash3(i, 1, 65), cy = hash3(i, 2, 65), a = hash3(i, 3, 65) * Math.PI;
+    const along = (x - cx) * Math.cos(a) + (y - cy) * Math.sin(a);
+    const across = -(x - cx) * Math.sin(a) + (y - cy) * Math.cos(a);
+    if (Math.abs(along) < 0.08) scratch = Math.max(scratch, Math.exp(-(((across * CELL_PX) / 0.7) ** 2)));
+  }
+  tint(o, 0.35 * scratch, [0.55, 0.53, 0.5]);
+  o.h = 0.5 - 0.4 * scratch - 0.2 * rust;
+  o.rough = 1 + 1.5 * rust + 0.8 * low + 0.6 * scratch;
+}
+
+function plastic(x, y, o) {
+  const px = x * CELL_PX, py = y * CELL_PX;
+  const grain = hash3(px, py, 71) - 0.5;
+  grey(o, 0.88 + 0.04 * grain + 0.06 * (fbm(x * 4, y * 4, 3, 72) - 0.5));
+  o.h = 0.5 + 0.3 * grain;
+  const scuff = smooth(0.66, 0.78, fbm(x * 5, y * 5, 3, 73));
+  o.r += 0.06 * scuff;
+  o.g += 0.06 * scuff;
+  o.b += 0.06 * scuff;
+  o.rough = 1 + 0.4 * scuff;
+}
+
+function glass(x, y, o) {
+  const dust = smooth(0.4, 1, fbm(x * 3, y * 3, 4, 81)) * 0.6 + 0.4 * smooth(0.6, 1, y);
+  grey(o, 0.55 + 0.25 * dust);
+  o.h = 0.5;
+  o.rough = 1 + 5 * dust;
+}
+
+function chrome(x, y, o) {
+  const brushed = noise(x * 2, y * 120, 91) - 0.5;
+  grey(o, 0.9 + 0.08 * brushed);
+  o.h = 0.5 + 0.2 * brushed;
+  const pit = smooth(0.65, 0.8, fbm(x * 6, y * 6, 3, 92));
+  tint(o, 0.3 * pit, [0.8, 0.72, 0.62]);
+  o.rough = 1 + 1.4 * pit;
+}
+
+function bag(x, y, o) {
+  const px = x * CELL_PX, py = y * CELL_PX;
+  // Long creases running up the sack, a few crossing folds; stretched ridges catch the light.
+  const fold = 1 - Math.abs(2 * noise(px * 0.06, py * 0.012, 101) - 1);
+  const cross = 1 - Math.abs(2 * noise(px * 0.02, py * 0.05, 102) - 1);
+  const ridge = Math.max(fold ** 6, 0.7 * cross ** 8);
+  grey(o, 0.86 + 0.25 * ridge);
+  o.h = 0.35 + 0.65 * ridge;
+  o.rough = 1 - 0.3 * ridge;
+}
+
+function grille(x, y, o) {
+  const py = y * CELL_PX;
+  const slot = Math.sin(py * 0.75) > 0.2 ? 1 : 0;
+  grey(o, 0.9 - 0.55 * slot);
+  o.h = 1 - slot;
+  o.rough = 1;
+}
+
+function foam(x, y, o) {
+  const px = x * CELL_PX, py = y * CELL_PX;
+  const pore = smooth(0.7, 0.9, hash3(px, py, 111)) + 0.5 * smooth(0.6, 0.8, noise(px * 0.5, py * 0.5, 112));
+  grey(o, 0.92 - 0.25 * pore);
+  o.h = 1 - pore;
+  o.rough = 1;
+}
+
+// Printed marks and marker scrawl on the cardboard cell, drawn over the noise.
+function cardboardInk(ctx, ox, oy) {
+  const s = CELL_PX;
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.strokeStyle = "rgba(48,40,32,0.75)";
+  ctx.fillStyle = "rgba(48,40,32,0.7)";
+  ctx.lineWidth = 3;
+  // "This side up" arrows.
+  for (const ax of [0.72, 0.82]) {
+    ctx.beginPath();
+    ctx.moveTo(ax * s, 0.3 * s);
+    ctx.lineTo(ax * s, 0.16 * s);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ax * s - 8, 0.19 * s);
+    ctx.lineTo(ax * s, 0.13 * s);
+    ctx.lineTo(ax * s + 8, 0.19 * s);
+    ctx.fill();
+  }
+  ctx.strokeRect(0.66 * s, 0.1 * s, 0.24 * s, 0.24 * s);
+  // A shipping label.
+  ctx.fillStyle = "rgba(250,247,238,0.92)";
+  ctx.fillRect(0.12 * s, 0.62 * s, 0.26 * s, 0.17 * s);
+  ctx.fillStyle = "rgba(40,40,40,0.75)";
+  for (let i = 0; i < 4; i++) ctx.fillRect(0.14 * s, (0.645 + i * 0.035) * s, (0.22 - 0.05 * (i % 2)) * s, 0.012 * s);
+  // Marker scrawl: a few short cursive words, the room the box came from.
+  ctx.strokeStyle = "rgba(24,24,28,0.8)";
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = ctx.lineJoin = "round";
+  let x = 0.12 * s;
+  for (let w = 0; w < 3; w++) {
+    const letters = 3 + Math.floor(hash3(w, 7, 120) * 4);
+    const base = (0.42 + 0.012 * w) * s;
+    ctx.beginPath();
+    ctx.moveTo(x, base);
+    for (let i = 0; i < letters * 6; i++) {
+      const t = i / 6;
+      const tall = hash3(Math.floor(t), w, 121) < 0.25 ? 2 : 1;
+      x += 1.6;
+      ctx.lineTo(x, base - Math.abs(Math.sin(t * Math.PI)) * 7 * tall + 2 * hash3(i, w, 122));
+    }
+    ctx.stroke();
+    x += 9;
+  }
+  ctx.restore();
+}
+
+// The atlas canvases, painted once on first use: albedo (sRGB), bump height, and roughness in green with
+// metalness in blue. Null without a DOM, so the geometry can be built and tested in node.
+let atlas = null;
+function paintAtlas() {
+  if (typeof document === "undefined") return null;
+  const size = COLS * CELL_PX;
+  const canvases = [0, 1, 2].map(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    return c;
+  });
+  const [albedo, bump, orm] = canvases.map((c) => c.getContext("2d"));
+  const images = [albedo, bump, orm].map((ctx) => ctx.createImageData(size, size));
+  const o = { r: 0, g: 0, b: 0, h: 0, rough: 1 };
+  const byte = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+  for (const s of SURFACE_LIST) {
+    const cx = (s.cell % COLS) * CELL_PX, cy = Math.floor(s.cell / COLS) * CELL_PX;
+    for (let py = 0; py < CELL_PX; py++) {
+      for (let px = 0; px < CELL_PX; px++) {
+        o.h = 0.5;
+        o.rough = 1;
+        s.paint((px + 0.5) / CELL_PX, (py + 0.5) / CELL_PX, o);
+        const k = ((cy + py) * size + cx + px) * 4;
+        const [a, h, m] = images;
+        a.data[k] = byte(o.r);
+        a.data[k + 1] = byte(o.g);
+        a.data[k + 2] = byte(o.b);
+        h.data[k] = h.data[k + 1] = h.data[k + 2] = byte(o.h);
+        m.data[k] = 255;
+        m.data[k + 1] = byte(Math.min(1, s.rough * o.rough));
+        m.data[k + 2] = byte(s.metal);
+        a.data[k + 3] = h.data[k + 3] = m.data[k + 3] = 255;
+      }
+    }
+  }
+  [albedo, bump, orm].forEach((ctx, i) => ctx.putImageData(images[i], 0, 0));
+  const c = SURFACES.cardboard.cell;
+  cardboardInk(albedo, (c % COLS) * CELL_PX, Math.floor(c / COLS) * CELL_PX);
+  const texture = (canvas, colorSpace) => {
+    const t = new THREE.CanvasTexture(canvas);
+    t.colorSpace = colorSpace;
+    t.anisotropy = 8;
+    return t;
+  };
+  return { map: texture(canvases[0], THREE.SRGBColorSpace), bump: texture(canvases[1], THREE.NoColorSpace), orm: texture(canvases[2], THREE.NoColorSpace) };
+}
+
+let material = null;
+function junkMaterial() {
+  if (material) return material;
+  atlas ??= paintAtlas();
+  material = atlas
+    ? new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: atlas.map,
+        bumpMap: atlas.bump,
+        bumpScale: 0.03,
+        roughnessMap: atlas.orm,
+        metalnessMap: atlas.orm,
+        roughness: 1,
+        metalness: 1,
+      })
+    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 });
+  material.name = "junk";
+  return material;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Primitives. Each returns a non-indexed geometry with position, normal and uv, centred on its origin.
+
+const flat = (g) => {
+  const geo = g.index ? g.toNonIndexed() : g;
+  for (const name of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(name)) geo.deleteAttribute(name);
+  return geo;
+};
+const rbox = (w, h, d, r = 0.02, seg = 2) => flat(new RoundedBoxGeometry(w, h, d, seg, r));
+const cube = (w, h, d) => flat(new THREE.BoxGeometry(w, h, d));
+const cylinder = (rt, rb, h, seg = 10) => flat(new THREE.CylinderGeometry(rt, rb, h, seg));
+const ball = (r, w = 10, h = 7) => flat(new THREE.SphereGeometry(r, w, h));
+
+// A soft box: a superellipsoid fitted to w x h x d. `round` shapes the edges around the `axis`, `puff` how much the
+// two faces across it bulge (lower is puffier), like a cushion. Normals are exact from the implicit surface.
+function pillow(w, h, d, { n = 6, round = 6, puff = 3, axis = "y" } = {}) {
+  const g = flat(new THREE.BoxGeometry(2, 2, 2, n, n, n));
+  const half = [w / 2, h / 2, d / 2];
+  const a = "xyz".indexOf(axis), b = (a + 1) % 3, c = (a + 2) % 3;
+  const pos = g.attributes.position.array, nor = g.attributes.normal.array;
+  const p = [0, 0, 0], q = [0, 0, 0], grad = [0, 0, 0];
+  for (let i = 0; i < pos.length; i += 3) {
+    p[0] = pos[i];
+    p[1] = pos[i + 1];
+    p[2] = pos[i + 2];
+    const A = Math.abs(p[b]) ** round + Math.abs(p[c]) ** round;
+    const s = (A ** (puff / round) + Math.abs(p[a]) ** puff) ** (1 / puff);
+    for (let k = 0; k < 3; k++) q[k] = p[k] / s;
+    const Aq = Math.abs(q[b]) ** round + Math.abs(q[c]) ** round;
+    const f = Aq > 1e-12 ? puff * Aq ** (puff / round - 1) : 0;
+    grad[b] = f * Math.abs(q[b]) ** (round - 1) * Math.sign(q[b]);
+    grad[c] = f * Math.abs(q[c]) ** (round - 1) * Math.sign(q[c]);
+    grad[a] = puff * Math.abs(q[a]) ** (puff - 1) * Math.sign(q[a]);
+    let len = 0;
+    for (let k = 0; k < 3; k++) {
+      pos[i + k] = q[k] * half[k];
+      grad[k] /= half[k];
+      len += grad[k] * grad[k];
+    }
+    len = Math.sqrt(len) || 1;
+    for (let k = 0; k < 3; k++) nor[i + k] = grad[k] / len;
+  }
+  return g;
+}
+
+// A tied trash bag: a lathed sack, full and lumpy, gathered into pleats at the neck. Bottom on y = 0.
+function sack(radius, height, rng) {
+  const profile = [
+    [0.001, 0], [0.5, 0.004], [0.82, 0.03], [0.98, 0.15], [1.02, 0.4], [0.92, 0.64], [0.62, 0.8], [0.3, 0.9], [0.12, 0.965], [0.07, 1],
+  ].map(([r, y]) => new THREE.Vector2(r * radius, y * height));
+  const curve = new THREE.SplineCurve(profile);
+  const segments = 20;
+  const g = new THREE.LatheGeometry(curve.getPoints(15), segments);
+  const pos = g.attributes.position;
+  const k = rng() * 100;
+  const squash = 0.85 + rng() * 0.3;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const t = y / height;
+    const theta = Math.atan2(z, x);
+    const body = Math.sin(Math.PI * Math.min(1, t / 0.85));
+    const lump = (fbm(x * 3.2 + k, y * 3.2, 3, z * 3.2 + k) - 0.5) * 0.5 * body;
+    const pleat = smooth(0.62, 0.95, t) * 0.32 * Math.sin(9 * theta + 3 * noise(theta * 2 + k, t * 4));
+    const wrinkle = ((1 - Math.abs(2 * noise(x * 9 + k, y * 9, z * 9) - 1)) ** 3 * 0.07 + (1 - Math.abs(2 * noise(x * 4 + k, y * 14, z * 4) - 1)) ** 4 * 0.05) * body;
+    const s = 1 + lump + pleat + wrinkle;
+    pos.setXYZ(i, x * s * squash, y * (1 + 0.04 * lump), (z * s) / squash);
+  }
+  g.computeVertexNormals();
+  // The lathe's first and last columns meet; share their normals so the seam does not show.
+  const nor = g.attributes.normal;
+  const rows = pos.count / (segments + 1);
+  for (let j = 0; j < rows; j++) {
+    const a = j, b = segments * rows + j;
+    const v = new THREE.Vector3().fromBufferAttribute(nor, a).add(new THREE.Vector3().fromBufferAttribute(nor, b)).normalize();
+    nor.setXYZ(a, v.x, v.y, v.z);
+    nor.setXYZ(b, v.x, v.y, v.z);
+  }
+  return flat(g);
+}
+
+// A CRT face: a grid squeezed into a rounded rectangle and bulged forward. Faces +z, centred on its rim.
+function screen(w, h, bulge) {
+  const g = flat(new THREE.PlaneGeometry(2, 2, 10, 8));
+  const pos = g.attributes.position.array, nor = g.attributes.normal.array;
+  for (let i = 0; i < pos.length; i += 3) {
+    let a = pos[i], b = pos[i + 1];
+    const m = Math.max(Math.abs(a), Math.abs(b));
+    if (m > 0) {
+      const k = m / (Math.abs(a) ** 5 + Math.abs(b) ** 5) ** 0.2;
+      a *= k;
+      b *= k;
+    }
+    pos[i] = (a * w) / 2;
+    pos[i + 1] = (b * h) / 2;
+    pos[i + 2] = bulge * (1 - 0.5 * (a * a + b * b));
+    const n = new THREE.Vector3((bulge * a) / (w / 2), (bulge * b) / (h / 2), 1).normalize();
+    nor[i] = n.x;
+    nor[i + 1] = n.y;
+    nor[i + 2] = n.z;
+  }
+  return g;
+}
+
+// A ragged tear in a cushion: a jagged flat patch, facing +y.
+function tear(w, d, rng) {
+  const shape = new THREE.Shape();
+  const n = 14;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const r = 0.6 + 0.4 * rng();
+    const x = Math.cos(a) * r * (w / 2), y = Math.sin(a) * r * (d / 2);
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  const g = flat(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2));
+  const uv = g.attributes.uv.array;
+  for (let i = 0; i < uv.length; i += 2) {
+    uv[i] = uv[i] / w + 0.5;
+    uv[i + 1] = uv[i + 1] / d + 0.5;
+  }
+  return g;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The item builder: parts are placed, coloured and mapped into the atlas, then shaded and merged into one geometry
+// whose footprint centre sits on the origin with its bottom on y = 0.
+
+const AO_RAYS = (() => {
+  const dirs = [];
+  const n = 12;
+  for (let i = 0; i < n; i++) {
+    const r = Math.sqrt((i + 0.5) / n);
+    const a = i * 2.399963;
+    dirs.push([r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)]);
+  }
+  return dirs;
+})();
+const AO_REACH = 0.32;
+const AO_STRENGTH = 1.05;
+
+function random(seed) {
+  let s = (Math.imul(seed | 0, 2654435761) ^ 0x5bd1e995) >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const pick = (rng, list) => list[Math.floor(rng() * list.length) % list.length];
+const linear = (hex) => new THREE.Color(hex);
+
+function createBuilder(seed) {
+  const rng = random(seed);
+  const parts = [];
+  const dents = [];
+  const info = { tops: [], lean: 0, yaw: 0.2, small: false };
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
+
+  return {
+    rng,
+    info,
+    // surface and colour are one value or six, one per box face (+x, -x, +y, -y, +z, -z). `win` < 1 maps the face
+    // to a random sub-window of the cell, so repeated parts show different stains and grain.
+    add(geo, surface, colour, at = [0, 0, 0], rot = [0, 0, 0], { win = 1, occlude = true } = {}) {
+      geo.computeBoundingBox();
+      const local = geo.boundingBox.clone();
+      m.compose(new THREE.Vector3(...at), q.setFromEuler(e.set(...rot)), one);
+      geo.applyMatrix4(m);
+      const count = geo.attributes.position.count;
+      const perFace = count / 6;
+      const surfaces = new Uint8Array(count);
+      const colours = new Float32Array(count * 3);
+      const uv = geo.attributes.uv.array;
+      const su = win, ou = (1 - win) * rng(), ov = (1 - win) * rng();
+      const faceOf = (i) => Math.min(5, Math.floor(i / perFace));
+      const faceSurfaces = [0, 1, 2, 3, 4, 5].map((f) => SURFACES[Array.isArray(surface) ? surface[f] : surface]);
+      const faceColours = [0, 1, 2, 3, 4, 5].map((f) => linear(Array.isArray(colour) ? colour[f] : colour));
+      for (let i = 0; i < count; i++) {
+        const s = faceSurfaces[faceOf(i)];
+        const c = faceColours[faceOf(i)];
+        surfaces[i] = s.cell;
+        c.toArray(colours, i * 3);
+        const col = s.cell % COLS, row = Math.floor(s.cell / COLS);
+        const u = ou + uv[i * 2] * su, v = ov + uv[i * 2 + 1] * su;
+        uv[i * 2] = (col + MARGIN + u * (1 - 2 * MARGIN)) / COLS;
+        uv[i * 2 + 1] = 1 - (row + MARGIN + (1 - v) * (1 - 2 * MARGIN)) / COLS;
+      }
+      const occluder = occlude ? boxOccluder(local, m) : null;
+      parts.push({ geo, surfaces, colours, occluder });
+    },
+    // Push the surface in around a point: a crushed corner.
+    dent(at, radius, depth) {
+      dents.push({ at: new THREE.Vector3(...at), radius, depth });
+    },
+    build() {
+      for (const d of dents) for (const p of parts) applyDent(p.geo, d);
+      shade(parts);
+      const geometry = mergeGeometries(parts.map(({ geo, colours }) => {
+        geo.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+        return geo;
+      }));
+      geometry.computeBoundingBox();
+      const b = geometry.boundingBox;
+      const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, y0 = b.min.y;
+      geometry.translate(-cx, -y0, -cz);
+      geometry.computeBoundingBox();
+      geometry.computeBoundingSphere();
+      let size = geometry.boundingBox.getSize(new THREE.Vector3()).toArray();
+      let tops = info.tops.map((t) => ({ ...t, x: t.x - cx, y: t.y - y0, z: t.z - cz }));
+      // Every item's long side runs along x, the way the curb lays them; one with no front just turns to match.
+      const turned = info.frontless && size[2] > size[0];
+      if (turned) {
+        geometry.rotateY(Math.PI / 2);
+        geometry.computeBoundingBox();
+        geometry.computeBoundingSphere();
+        size = [size[2], size[1], size[0]];
+        tops = tops.map((t) => ({ ...t, x: t.z, z: -t.x, w: t.d, d: t.w }));
+      }
+      return { geometry, size, tops, turned, lean: info.lean ? info.lean - y0 : 0, yaw: info.yaw, small: info.small, softTop: !!info.softTop, slab: info.slab ?? null };
+    },
+  };
+}
+
+function boxOccluder(local, matrix) {
+  const centre = local.getCenter(new THREE.Vector3());
+  const half = local.getSize(new THREE.Vector3()).multiplyScalar(0.46);
+  const world = matrix.clone().multiply(new THREE.Matrix4().makeTranslation(centre.x, centre.y, centre.z));
+  const inv = world.clone().invert().elements;
+  const bounds = new THREE.Box3(local.min.clone(), local.max.clone()).applyMatrix4(matrix);
+  return { inv, half: [Math.max(half.x, 0.004), Math.max(half.y, 0.004), Math.max(half.z, 0.004)], bounds };
+}
+
+// Distance along the ray to the occluder box, or tmax on a miss.
+function hit(o, px, py, pz, dx, dy, dz, tmax) {
+  const e = o.inv, h = o.half;
+  let t0 = 0, t1 = tmax;
+  for (let k = 0; k < 3; k++) {
+    const l = e[k] * px + e[4 + k] * py + e[8 + k] * pz + e[12 + k];
+    const d = e[k] * dx + e[4 + k] * dy + e[8 + k] * dz;
+    if (Math.abs(d) < 1e-9) {
+      if (Math.abs(l) > h[k]) return tmax;
+      continue;
+    }
+    const a = (-h[k] - l) / d, b = (h[k] - l) / d;
+    if (a < b) {
+      if (a > t0) t0 = a;
+      if (b < t1) t1 = b;
+    } else {
+      if (b > t0) t0 = b;
+      if (a < t1) t1 = a;
+    }
+    if (t0 > t1) return tmax;
+  }
+  return t0;
+}
+
+// Vertex shading: occlusion from the other parts and the ground, sun fade on upward faces, grime near the ground.
+function shade(parts) {
+  const reach = new THREE.Vector3(AO_REACH, AO_REACH, AO_REACH);
+  const t = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
+  for (const part of parts) {
+    part.geo.computeBoundingBox();
+    const near = part.geo.boundingBox.clone().expandByVector(reach);
+    const others = parts.filter((p) => p !== part && p.occluder && p.occluder.bounds.intersectsBox(near)).map((p) => p.occluder);
+    const pos = part.geo.attributes.position.array, nor = part.geo.attributes.normal.array;
+    const cache = new Map();
+    for (let i = 0; i < pos.length / 3; i++) {
+      const px = pos[i * 3], py = pos[i * 3 + 1], pz = pos[i * 3 + 2];
+      n.set(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]).normalize();
+      const key = ((Math.round(px * 500) * 73856093) ^ (Math.round(py * 500) * 19349663) ^ (Math.round(pz * 500) * 83492791)) * 64 + Math.round(n.x * 2 + 2) * 16 + Math.round(n.y * 2 + 2) * 4 + Math.round(n.z * 1.5 + 1.5);
+      let ao = cache.get(key);
+      if (ao === undefined) {
+        t.set(Math.abs(n.y) < 0.9 ? 0 : 1, Math.abs(n.y) < 0.9 ? 1 : 0, 0).cross(n).normalize();
+        b.crossVectors(n, t);
+        const ox = px + n.x * 0.004, oy = py + n.y * 0.004, oz = pz + n.z * 0.004;
+        let occ = 0;
+        for (const [lx, ly, lz] of AO_RAYS) {
+          const dx = t.x * lx + b.x * ly + n.x * lz, dy = t.y * lx + b.y * ly + n.y * lz, dz = t.z * lx + b.z * ly + n.z * lz;
+          let tmin = AO_REACH;
+          if (dy < -1e-4 && oy > -0.01) tmin = Math.min(tmin, Math.max(0, oy) / -dy);
+          for (const o of others) tmin = hit(o, ox, oy, oz, dx, dy, dz, tmin);
+          occ += 1 - tmin / AO_REACH;
+        }
+        ao = Math.max(0.18, 1 - (AO_STRENGTH * occ) / AO_RAYS.length);
+        cache.set(key, ao);
+      }
+      const s = SURFACE_LIST[part.surfaces[i]];
+      const c = part.colours;
+      let r = c[i * 3], g = c[i * 3 + 1], bl = c[i * 3 + 2];
+      const sun = s.fade * Math.max(0, n.y) ** 1.5 * 0.4;
+      if (sun > 0) {
+        const lum = 0.3 * r + 0.55 * g + 0.15 * bl;
+        r += (lum * 1.25 + 0.03 - r) * sun;
+        g += (lum * 1.22 + 0.03 - g) * sun;
+        bl += (lum * 1.15 + 0.03 - bl) * sun;
+      }
+      const dirt = s.grime * (1 - smooth(0, 0.14, py)) * 0.3;
+      c[i * 3] = r * (1 - dirt * 0.9) * ao;
+      c[i * 3 + 1] = g * (1 - dirt) * ao;
+      c[i * 3 + 2] = bl * (1 - dirt * 1.15) * ao;
+    }
+  }
+}
+
+function applyDent(geo, { at, radius, depth }) {
+  const pos = geo.attributes.position, nor = geo.attributes.normal;
+  const p = new THREE.Vector3(), inward = new THREE.Vector3();
+  const moved = new Uint8Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    const d = p.distanceTo(at);
+    if (d >= radius) continue;
+    const f = (1 - d / radius) ** 2;
+    inward.fromBufferAttribute(nor, i).multiplyScalar(-depth * f * (0.75 + 0.5 * noise(p.x * 40, p.y * 40, p.z * 40)));
+    p.add(inward);
+    pos.setXYZ(i, p.x, p.y, p.z);
+    moved[i] = 1;
+  }
+  // Dented triangles take flat normals, so the crumple catches the light.
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i += 3) {
+    if (!moved[i] && !moved[i + 1] && !moved[i + 2]) continue;
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1).sub(a);
+    c.fromBufferAttribute(pos, i + 2).sub(a);
+    b.cross(c).normalize();
+    for (let k = 0; k < 3; k++) nor.setXYZ(i + k, b.x, b.y, b.z);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The items. Colours are sun-faded and stay well under the stop ring's saturation.
+
+const UPHOLSTERY = ["#b39a5c", "#7f7d5a", "#a88a80", "#7a6150", "#62807c", "#6f7e92", "#9a6a52", "#b6a68c", "#8a8f86", "#7d6a7e"];
+const LEATHER = ["#6e4a36", "#463c36", "#86684e"];
+const ACCENT = ["#cdbd94", "#a5645a", "#5f7d8c", "#d6cab2", "#8c8a5a"];
+const LEGS = ["#4a3a2c", "#2c2a28", "#6b5440"];
+const WOODS = ["#b48e62", "#76553d", "#c4a57a", "#8a604c"];
+const PAINTED = ["#ddd6c6", "#9fae9a", "#5f6a75", "#c9b58f"];
+const FRIDGES = ["#e9e5dc", "#ded3ba", "#c7b07e", "#8e936c", "#c4c7c5"];
+const TV_CASES = ["#2f3031", "#8b8c88", "#cbbfa6"];
+const KRAFT = ["#b88f5f", "#a98258", "#c7a57a", "#d8cfbf"];
+const BAGS = ["#262827", "#2b3a30", "#262827", "#3a3c3b", "#2e2f2c"];
+const TIES = ["#b9a35e", "#9d5b50", "#d9d4c8"];
+const MATTRESSES = ["#ece6d8", "#dfe3e6", "#e8dcc6", "#d9dccd"];
+const BORDERS = ["#c9cdd3", "#d8cbb4", "#bfc6c4", "#cfc2b4"];
+
+// The sofa family: couch and armchair share one build, a frame with arms, a back, and seat and back cushions.
+function upholstered(b, { W, D, H, armW, seats, recliner = false }) {
+  const r = b.rng;
+  const leather = recliner && r() < 0.5;
+  const colour = leather ? pick(r, LEATHER) : pick(r, UPHOLSTERY);
+  const cloth = leather ? "plastic" : r() < 0.6 ? "stained" : "fabric";
+  const legH = 0.085;
+  const baseTop = 0.34;
+  const backD = recliner ? 0.26 : 0.21;
+  const leg = pick(r, LEGS);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cylinder(0.03, 0.022, legH + 0.02, 8), "wood", leg, [sx * (W / 2 - 0.11), (legH + 0.02) / 2, sz * (D / 2 - 0.1)]);
+  b.add(pillow(W - 0.02, baseTop - legH, D - 0.03, { round: 10, puff: 8 }), cloth, colour, [0, (baseTop + legH) / 2, 0], [0, 0, 0], { win: 0.8 });
+  b.add(pillow(W, H - baseTop + 0.03, backD, { round: 7, puff: 5, axis: "z" }), cloth, colour, [0, (H + baseTop - 0.03) / 2, -D / 2 + backD / 2], [0, 0, 0], { win: 0.8 });
+  const armTop = (recliner ? 0.66 : 0.62) + r() * 0.04;
+  for (const s of [-1, 1]) {
+    b.add(pillow(armW, armTop - legH, D - 0.01, { round: 5, puff: recliner ? 2.2 : 2.6 }), cloth, colour, [s * (W / 2 - armW / 2), (armTop + legH) / 2, 0.005], [0, 0, 0], { win: 0.7 });
+  }
+  const inner = W - 2 * armW;
+  const cw = inner / seats;
+  const seatD = D - backD - 0.02;
+  const seatH = 0.17;
+  const seatTop = baseTop + seatH - 0.015;
+  const torn = r() < 0.5 ? Math.floor(r() * seats) : -1;
+  for (let i = 0; i < seats; i++) {
+    const x = -inner / 2 + cw * (i + 0.5);
+    const z = D / 2 - seatD / 2 - 0.01 + (r() - 0.5) * 0.03;
+    const sag = r() * 0.015;
+    b.add(pillow(cw - 0.012, seatH, seatD, { round: 5, puff: 2.3 }), cloth, colour, [x, baseTop + seatH / 2 - 0.012 - sag, z], [0, (r() - 0.5) * 0.04, 0], { win: 0.6 });
+    if (i === torn) {
+      b.add(tear(0.16 + r() * 0.08, 0.1 + r() * 0.06, r), "foam", "#e3cf8f", [x + (r() - 0.5) * cw * 0.4, baseTop + seatH - 0.004 - sag, z + 0.05 + (r() - 0.5) * 0.12], [0, r() * 3, 0], { occlude: false });
+    }
+  }
+  // Back cushions lean back; one may have slumped forward.
+  const slumped = r() < 0.3 ? Math.floor(r() * seats) : -1;
+  const bh = H - seatTop - (recliner ? 0 : 0.04);
+  const bt = recliner ? 0.22 : 0.19;
+  for (let i = 0; i < seats; i++) {
+    const x = -inner / 2 + cw * (i + 0.5);
+    const tilt = i === slumped ? 0.32 : -0.17 + (r() - 0.5) * 0.06;
+    const z = -D / 2 + backD + bt / 2 - 0.01 + (i === slumped ? 0.07 : 0);
+    if (recliner) {
+      for (const [k, share] of [0.52, 0.48].entries()) {
+        const h = bh * share;
+        b.add(pillow(cw - 0.02, h, bt, { round: 3.5, puff: 2.2, axis: "z" }), cloth, colour, [x, seatTop + (k === 0 ? h / 2 : bh * 0.52 + h / 2 - 0.02), z - k * 0.03], [-0.12 - 0.05 * k, 0, 0], { win: 0.6 });
+      }
+    } else {
+      b.add(pillow(cw - 0.02, bh, bt, { round: 4, puff: 2.6, axis: "z" }), cloth, colour, [x, seatTop + bh / 2 - 0.01 - (i === slumped ? 0.04 : 0), z], [tilt, (r() - 0.5) * 0.06, (r() - 0.5) * 0.05], { win: 0.6 });
+    }
+  }
+  if (!recliner && r() < 0.55) {
+    const s = r() < 0.5 ? -1 : 1;
+    b.add(pillow(0.4, 0.4, 0.13, { round: 3, puff: 2.2, axis: "z" }), "fabric", pick(r, ACCENT), [s * (inner / 2 - 0.23), seatTop + 0.18, -D / 2 + backD + bt + 0.06], [-0.3, s * 0.45, s * 0.3], { win: 0.7 });
+  }
+  if (recliner) b.add(rbox(0.03, 0.1, 0.05, 0.012), "plastic", "#2c2a28", [W / 2 + 0.012, baseTop + 0.05, 0.15]);
+  const frontZ = D / 2;
+  const backFace = -D / 2 + backD + bt + 0.02;
+  b.info.tops.push({ x: 0, y: seatTop + 0.02, z: (frontZ + backFace) / 2 + 0.04, w: inner - 0.08, d: frontZ - backFace - 0.04 });
+  b.info.lean = H;
+}
+
+function couch(b) {
+  const r = b.rng;
+  upholstered(b, { W: 1.92 + r() * 0.14, D: 0.9, H: 0.84 + r() * 0.04, armW: 0.2 + r() * 0.05, seats: r() < 0.55 ? 3 : 2 });
+  b.info.yaw = 0.14;
+}
+
+function armchair(b) {
+  const r = b.rng;
+  const recliner = r() < 0.5;
+  upholstered(b, { W: recliner ? 0.96 : 0.92, D: 0.86, H: recliner ? 0.98 : 0.9, armW: recliner ? 0.24 : 0.19, seats: 1, recliner });
+  b.info.yaw = 0.6;
+}
+
+function mattress(b) {
+  const r = b.rng;
+  const W = 1.5, L = 2.0;
+  const T = 0.22 + r() * 0.04;
+  const top = pick(r, MATTRESSES);
+  const border = pick(r, BORDERS);
+  const faces = ["ticking", "ticking", "quilt", "quilt", "ticking", "ticking"];
+  const colours = [border, border, top, top, border, border];
+  b.add(pillow(W, T, L, { n: 8, round: 12, puff: 6 }), faces, colours, [0, T / 2, 0], [0, 0, 0], { win: 0.85 });
+  let height = T;
+  if (r() < 0.55) {
+    b.add(pillow(W - 0.05, 0.075, L - 0.05, { n: 8, round: 7, puff: 2.4 }), "quilt", top, [0, T + 0.025, 0], [0, 0, 0], { win: 0.9 });
+    height = T + 0.06;
+  }
+  // Carry handles on the long sides.
+  for (const s of [-1, 1]) for (const z of [-0.45, 0.45]) b.add(rbox(0.012, 0.035, 0.2, 0.005, 1), "plastic", "#6c6d6a", [s * (W / 2 + 0.004), T * 0.5, z], [0, 0, 0], { occlude: false });
+  b.info.tops.push({ x: 0, y: height, z: 0, w: W - 0.12, d: L - 0.12 });
+  b.info.slab = { width: W, length: L, thickness: height };
+  b.info.yaw = 0.25;
+  b.info.frontless = true;
+}
+
+function fridge(b) {
+  const r = b.rng;
+  const W = 0.76, D = 0.68, H = 1.68 + r() * 0.08, doorT = 0.05;
+  const colour = pick(r, FRIDGES);
+  const face = "enamel";
+  const front = D / 2;
+  b.add(rbox(W, H - 0.05, D - doorT, 0.035, 3), "enamel", colour, [0, 0.05 + (H - 0.05) / 2, -doorT / 2], [0, 0, 0], { win: 0.9 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cube(0.05, 0.05, 0.05), "rubber", "#2a2a29", [sx * (W / 2 - 0.06), 0.025, sz * (D / 2 - 0.08)]);
+  b.add(rbox(W - 0.1, 0.07, 0.02, 0.006, 1), "grille", "#3a3a38", [0, 0.085, front - doorT + 0.008]);
+  const freezerH = 0.42 + r() * 0.08;
+  const gap = 0.014;
+  const freshH = H - 0.004 - freezerH - gap - 0.13;
+  const freezerY = H - 0.004 - freezerH / 2;
+  const freshY = 0.13 + freshH / 2;
+  b.add(rbox(W - 0.006, freezerH, doorT, 0.022, 3), face, colour, [0, freezerY, front - doorT / 2], [0, 0, 0], { win: 0.7 });
+  b.add(rbox(W - 0.006, freshH, doorT, 0.022, 3), face, colour, [0, freshY, front - doorT / 2], [0, 0, 0], { win: 0.95 });
+  b.add(cube(W - 0.04, gap, 0.01), "rubber", "#3b3936", [0, H - 0.004 - freezerH - gap / 2, front - doorT + 0.01], [0, 0, 0], { occlude: false });
+  // Handles on standoffs, freezer handle low on its door, fresh-food handle high on its.
+  const hx = W / 2 - 0.06;
+  const handle = (y, len) => {
+    b.add(rbox(0.03, len, 0.026, 0.012, 2), "chrome", "#c9c9c4", [hx, y, front + 0.04]);
+    for (const k of [-1, 1]) b.add(cube(0.022, 0.03, 0.03), "chrome", "#b8b8b2", [hx, y + k * (len / 2 - 0.03), front + 0.015], [0, 0, 0], { occlude: false });
+  };
+  handle(freezerY - freezerH / 2 + 0.16, 0.24);
+  handle(freshY + freshH / 2 - 0.3, 0.46);
+  b.add(rbox(0.12, 0.028, 0.006, 0.004, 1), "plastic", "#5a5c5e", [-W / 2 + 0.12, freezerY + freezerH / 2 - 0.07, front + 0.003], [0, 0, 0], { occlude: false });
+  // Doors taped shut for the curb, wrapping round the hinge side.
+  if (r() < 0.7) {
+    const tapeColour = r() < 0.5 ? "#9a9c99" : "#c9a46a";
+    for (const y of [freezerY, freshY + freshH * 0.2]) {
+      b.add(cube(0.2, 0.055, 0.004), "tape", tapeColour, [-W / 2 + 0.09, y, front + 0.002], [0, 0, (r() - 0.5) * 0.12], { occlude: false });
+      b.add(cube(0.004, 0.055, 0.16), "tape", tapeColour, [-W / 2 - 0.002, y, front - 0.07], [0, 0, 0], { occlude: false });
+    }
+  }
+  if (r() < 0.75) {
+    const sx = r() < 0.5 ? -1 : 1;
+    const high = r() < 0.6;
+    b.dent([sx * W / 2, high ? H : 0.35 + r() * 0.4, front], 0.17 + r() * 0.06, 0.05);
+  }
+  b.info.tops.push({ x: 0, y: H, z: -doorT / 2, w: W - 0.08, d: D - 0.1 });
+  b.info.lean = H;
+  b.info.yaw = 0.3;
+}
+
+function dresser(b) {
+  const r = b.rng;
+  const W = 1.1 + r() * 0.14, H = 0.94 + r() * 0.08, D = 0.48;
+  const painted = r() < 0.35;
+  const colour = painted ? pick(r, PAINTED) : pick(r, WOODS);
+  const trim = painted ? colour : new THREE.Color(colour).multiplyScalar(0.82).getStyle();
+  const feetH = 0.07;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cylinder(0.03, 0.022, feetH, 8), "wood", trim, [sx * (W / 2 - 0.06), feetH / 2, sz * (D / 2 - 0.06)]);
+  const carcassH = H - feetH - 0.035;
+  b.add(rbox(W - 0.03, carcassH, D - 0.03, 0.01, 2), "wood", trim, [0, feetH + carcassH / 2, -0.005], [0, 0, 0], { win: 0.8 });
+  b.add(rbox(W, 0.035, D, 0.012, 2), "wood", colour, [0, H - 0.0175, 0], [0, 0, 0], { win: 0.9 });
+  const front = D / 2 - 0.02;
+  const rows = r() < 0.5 ? [0.2, 0.27, 0.27] : [0.18, 0.2, 0.2, 0.2];
+  const scale = (carcassH - 0.03) / rows.reduce((a, h) => a + h, 0);
+  const knob = painted ? "#3a3632" : r() < 0.5 ? "#a99366" : "#2f2c29";
+  const knobSurface = knob === "#a99366" ? "chrome" : "plastic";
+  let y = H - 0.035 - 0.015;
+  const pulled = r() < 0.35 ? 1 + Math.floor(r() * (rows.length - 1)) : -1;
+  const missing = pulled < 0 && r() < 0.25 ? 1 + Math.floor(r() * (rows.length - 1)) : -1;
+  for (const [ri, rowH] of rows.entries()) {
+    const h = rowH * scale;
+    const cy = y - h / 2;
+    const drawers = ri === 0 ? 2 : 1;
+    const dw = (W - 0.06) / drawers;
+    for (let k = 0; k < drawers; k++) {
+      const x = -W / 2 + 0.03 + dw * (k + 0.5);
+      if (ri === missing) {
+        b.add(cube(dw - 0.02, h - 0.02, 0.004), "plain", "#2a221c", [x, cy, front + 0.003], [0, 0, 0], { occlude: false });
+        continue;
+      }
+      const out = ri === pulled ? 0.12 + r() * 0.12 : 0;
+      b.add(rbox(dw - 0.012, h - 0.012, 0.024, 0.006, 1), "wood", colour, [x, cy, front + 0.012 + out], [0, 0, 0], { win: 0.5 });
+      if (out) {
+        for (const s of [-1, 1]) b.add(cube(0.012, h - 0.05, out + 0.02), "wood", trim, [x + s * (dw / 2 - 0.03), cy - 0.01, front + out / 2 - 0.005], [0, 0, 0], { occlude: false });
+        b.add(cube(dw - 0.06, 0.008, out + 0.02), "wood", "#3a2e24", [x, cy - h / 2 + 0.03, front + out / 2 - 0.005], [0, 0, 0], { occlude: false });
+      }
+      for (const kx of drawers === 1 ? [-0.27, 0.27] : [0]) {
+        b.add(ball(0.02, 8, 6), knobSurface, knob, [x + kx * dw, cy, front + 0.04 + out], [0, 0, 0], { occlude: false });
+        b.add(cylinder(0.008, 0.008, 0.02, 6), knobSurface, knob, [x + kx * dw, cy, front + 0.026 + out], [Math.PI / 2, 0, 0], { occlude: false });
+      }
+    }
+    y -= h;
+  }
+  b.info.tops.push({ x: 0, y: H, z: 0, w: W - 0.05, d: D - 0.05 });
+  b.info.lean = H;
+  b.info.yaw = 0.2;
+}
+
+function tv(b) {
+  const r = b.rng;
+  const W = 0.58 + r() * 0.06, H = 0.47 + r() * 0.05, D = 0.46;
+  const woodCase = r() < 0.35;
+  const colour = woodCase ? pick(r, WOODS) : pick(r, TV_CASES);
+  const caseSurface = woodCase ? "wood" : "plastic";
+  const caseD = 0.15;
+  const lift = 0.012;
+  const front = D / 2;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cube(0.04, lift + 0.004, 0.04), "rubber", "#232322", [sx * (W / 2 - 0.06), lift / 2, sz * (D / 2 - 0.08)], [0, 0, 0], { occlude: false });
+  b.add(rbox(W, H, caseD, 0.03, 3), caseSurface, colour, [0, lift + H / 2, front - caseD / 2]);
+  // The tube's bulk tapers back from the case, its bottom flat.
+  const bulkL = D - caseD + 0.02;
+  const bulk = rbox(W * 0.82, H * 0.88, bulkL, 0.05, 2);
+  taper(bulk, 0.56);
+  const bulkColour = woodCase ? "#3a3632" : colour;
+  b.add(bulk, woodCase ? "plastic" : caseSurface, bulkColour, [0, lift + (H * 0.88) / 2, front - caseD - bulkL / 2 + 0.02]);
+  b.add(cube(W * 0.3, 0.004, 0.14), "grille", "#3a3a38", [0, lift + H * 0.88 * 0.86 + 0.003, front - caseD - 0.1], [-0.18, 0, 0], { occlude: false });
+  const sidePanel = r() < 0.5;
+  const sw = W * (sidePanel ? 0.66 : 0.76), sh = H * (sidePanel ? 0.74 : 0.66);
+  const sx = sidePanel ? -W * 0.1 : 0;
+  const sy = lift + H / 2 + (sidePanel ? 0 : H * 0.07);
+  b.add(rbox(sw + 0.05, sh + 0.05, 0.012, 0.02, 2), "plastic", "#262626", [sx, sy, front + 0.002], [0, 0, 0], { occlude: false });
+  b.add(screen(sw, sh, 0.028), "glass", pick(r, ["#5b6662", "#555d60", "#5f665c"]), [sx, sy, front + 0.008], [0, 0, 0], { occlude: false });
+  const metal = "#b9b9b3";
+  if (sidePanel) {
+    const px = W / 2 - W * 0.12;
+    for (const y of [0.68, 0.46]) b.add(cylinder(0.026, 0.028, 0.03, 12), "plastic", "#2b2b2a", [px, lift + H * y, front + 0.014], [Math.PI / 2, 0, 0], { occlude: false });
+    b.add(rbox(W * 0.13, H * 0.22, 0.008, 0.004, 1), "grille", "#4a4a48", [px, lift + H * 0.2, front + 0.004], [0, 0, 0], { occlude: false });
+  } else {
+    const py = lift + H * 0.12;
+    b.add(rbox(W * 0.34, H * 0.08, 0.008, 0.004, 1), "grille", "#4a4a48", [-W * 0.2, py, front + 0.004], [0, 0, 0], { occlude: false });
+    for (let k = 0; k < 4; k++) b.add(cube(0.03, 0.016, 0.012), "plastic", k === 0 ? metal : "#5a5a58", [W * 0.1 + k * 0.045, py, front + 0.006], [0, 0, 0], { occlude: false });
+  }
+  if (r() < 0.6) {
+    const top = lift + H * 0.88;
+    const z = front - caseD - 0.05;
+    b.add(ball(0.05, 10, 6), "plastic", "#2b2b2a", [0, top, z], [0, 0, 0], { occlude: false });
+    for (const s of [-1, 1]) {
+      const len = 0.36 + r() * 0.08, a = s * (0.42 + r() * 0.2), tilt = -0.15 - r() * 0.2;
+      const dir = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(tilt, 0, a));
+      const mid = dir.clone().multiplyScalar(len / 2).add(new THREE.Vector3(0, top + 0.02, z));
+      b.add(cylinder(0.0045, 0.006, len, 5), "chrome", metal, mid.toArray(), [tilt, 0, a], { occlude: false });
+      b.add(ball(0.011, 6, 4), "chrome", metal, dir.clone().multiplyScalar(len).add(new THREE.Vector3(0, top + 0.02, z)).toArray(), [0, 0, 0], { occlude: false });
+    }
+  }
+  b.info.small = true;
+  b.info.yaw = 0.6;
+}
+
+// Pull the back of a box geometry in toward its axis, keeping its bottom flat, with normals bent to match.
+function taper(geo, endScale) {
+  geo.computeBoundingBox();
+  const { min, max } = geo.boundingBox;
+  const len = max.z - min.z, hb = -min.y;
+  const k = (1 - endScale) / len;
+  const pos = geo.attributes.position.array, nor = geo.attributes.normal.array;
+  for (let i = 0; i < pos.length; i += 3) {
+    const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+    const s = 1 - (max.z - z) * k;
+    pos[i] = x * s;
+    pos[i + 1] = -hb + (y + hb) * s;
+    const nx = nor[i] / s, ny = nor[i + 1] / s;
+    const nz = nor[i + 2] - (x * k * nor[i]) / s - ((y + hb) * k * nor[i + 1]) / s;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nor[i] = nx / l;
+    nor[i + 1] = ny / l;
+    nor[i + 2] = nz / l;
+  }
+}
+
+// Two to four cardboard boxes, taped, stacked a little skew, the top one sometimes open with its flaps up.
+function boxes(b) {
+  const r = b.rng;
+  const n = 2 + Math.floor(r() * 3);
+  const dims = () => [0.36 + r() * 0.18, 0.28 + r() * 0.16, 0.32 + r() * 0.14];
+  const placed = [];
+  const base = dims();
+  placed.push({ size: base, at: [n > 2 ? -0.2 : 0, 0, 0], yaw: (r() - 0.5) * 0.2 });
+  if (n > 2) {
+    const s = dims();
+    placed.push({ size: s, at: [-0.2 + base[0] / 2 + s[0] / 2 + 0.03, 0, (r() - 0.5) * 0.12], yaw: (r() - 0.5) * 0.3 });
+  }
+  const below = placed[0];
+  const up = dims().map((v, i) => Math.min(v, below.size[i] * (i === 1 ? 1 : 0.95)));
+  placed.push({ size: up, at: [below.at[0] + (r() - 0.5) * 0.06, below.size[1], below.at[2] + (r() - 0.5) * 0.06], yaw: below.yaw + (r() - 0.5) * 0.5 });
+  if (n > 3) {
+    const under = placed[1];
+    const s = dims().map((v, i) => Math.min(v, under.size[i] * 0.9));
+    placed.push({ size: s, at: [under.at[0], under.size[1], under.at[2]], yaw: under.yaw + (r() - 0.5) * 0.5 });
+  }
+  const open = r() < 0.55 ? placed.length - 1 : -1;
+  for (const [i, { size, at, yaw }] of placed.entries()) {
+    const [w, h, d] = size;
+    const colour = pick(r, KRAFT);
+    const rot = [0, yaw, 0];
+    const p = (x, y, z) => {
+      const v = new THREE.Vector3(x, y, z).applyEuler(new THREE.Euler(0, yaw, 0));
+      return [at[0] + v.x, at[1] + v.y, at[2] + v.z];
+    };
+    if (i === open) {
+      const t = 0.008;
+      b.add(cube(w, t, d), "cardboard", colour, p(0, t / 2, 0), rot);
+      for (const s of [-1, 1]) {
+        b.add(cube(w, h, t), "cardboard", colour, p(0, h / 2, s * (d / 2 - t / 2)), rot, { win: 0.8 });
+        b.add(cube(t, h, d - 2 * t), "cardboard", colour, p(s * (w / 2 - t / 2), h / 2, 0), rot, { win: 0.8 });
+      }
+      const phi = () => 1.9 + r() * 0.6;
+      const f1 = phi(), f2 = phi(), f3 = phi(), f4 = phi();
+      b.add(cube(w, t, d / 2), "cardboard", colour, p(0, h + Math.sin(f1) * (d / 4), d / 2 - Math.cos(f1) * (d / 4)), [f1, yaw, 0], { occlude: false });
+      b.add(cube(w, t, d / 2), "cardboard", colour, p(0, h + Math.sin(f2) * (d / 4), -d / 2 + Math.cos(f2) * (d / 4)), [-f2, yaw, 0], { occlude: false });
+      b.add(cube(w / 2, t, d), "cardboard", colour, p(w / 2 - Math.cos(f3) * (w / 4), h + Math.sin(f3) * (w / 4), 0), [0, yaw, -f3], { occlude: false });
+      b.add(cube(w / 2, t, d), "cardboard", colour, p(-w / 2 + Math.cos(f4) * (w / 4), h + Math.sin(f4) * (w / 4), 0), [0, yaw, f4], { occlude: false });
+      b.add(cube(w - 0.04, 0.004, d - 0.04), "plain", "#3a3026", p(0, 0.012, 0), rot, { occlude: false });
+    } else {
+      b.add(rbox(w, h, d, 0.012, 1), "cardboard", colour, p(0, h / 2, 0), rot, { win: 0.75 });
+      const tapeColour = r() < 0.7 ? "#c9a46a" : "#a9aaa6";
+      b.add(cube(0.05, 0.003, d + 0.004), "tape", tapeColour, p(0, h + 0.0015, 0), rot, { occlude: false });
+      for (const s of [-1, 1]) b.add(cube(0.05, 0.11, 0.003), "tape", tapeColour, p(0, h - 0.055, s * (d / 2 + 0.0015)), rot, { occlude: false });
+    }
+  }
+  b.info.small = true;
+  b.info.yaw = Math.PI;
+  b.info.frontless = true;
+}
+
+// Two to four tied bags slumped together, one sometimes thrown on top.
+function bags(b) {
+  const r = b.rng;
+  const n = r() < 0.15 ? 4 : r() < 0.55 ? 3 : 2;
+  const sacks = [];
+  for (let i = 0; i < n; i++) {
+    const radius = 0.27 + r() * 0.07, height = 0.56 + r() * 0.14;
+    const d = 0.5;
+    const ring = [[0, 0], [d, 0], [d / 2, -d * 0.85]];
+    let [x, z] = ring[Math.min(i, 2)];
+    let y = 0;
+    let tilt = [(r() - 0.5) * 0.25, r() * 6.28, (r() - 0.5) * 0.25];
+    if (i === 3 || (i === 2 && r() < 0.35)) {
+      x = d / 2 + (r() - 0.5) * 0.1;
+      z = i === 3 ? -d * 0.3 : 0.05;
+      y = 0.3;
+      tilt = [1.2 + r() * 0.3, r() * 6.28, 0];
+    }
+    x += (r() - 0.5) * 0.08;
+    z += (r() - 0.5) * 0.08;
+    sacks.push({ x, z, radius, height: y ? 0 : height });
+    const colour = pick(r, BAGS);
+    const g = sack(radius, height, r);
+    const ears = r() < 0.5 ? colour : pick(r, TIES);
+    const knot = [
+      [ball(0.045, 8, 6), [0, height + 0.02, 0], [0, 0, 0]],
+      [ball(0.05, 8, 5).scale(1.5, 0.5, 0.8), [0.05, height + 0.05, 0], [0, 0, 0.7]],
+      [ball(0.05, 8, 5).scale(1.4, 0.5, 0.8), [-0.05, height + 0.055, 0.01], [0, 0.3, -0.8]],
+    ];
+    const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...tilt));
+    g.applyMatrix4(m);
+    g.computeBoundingBox();
+    const lift = y - g.boundingBox.min.y - 0.015;
+    b.add(g, "bag", colour, [x, lift, z], [0, 0, 0], { win: 0.9 });
+    for (const [geo, at, rot] of knot) {
+      geo.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)).setPosition(...at));
+      geo.applyMatrix4(m);
+      b.add(geo, "bag", ears, [x, lift, z], [0, 0, 0], { occlude: false });
+    }
+  }
+  // Soft tops: another sack thrown on settles into the ones below.
+  const low = Math.min(...sacks.filter((s) => s.height).map((s) => s.height));
+  b.info.softTop = true;
+  b.info.tops.push({ x: sacks[0].x + 0.2, y: low * 0.75, z: sacks[0].z - 0.15, w: 0.75, d: 0.6, soft: true });
+  b.info.small = true;
+  b.info.yaw = Math.PI;
+  b.info.frontless = true;
+}
+
+const BUILDERS = { couch, mattress, fridge, armchair, dresser, tv, boxes, bags };
+
+function buildItem(kind, seed) {
+  const build = BUILDERS[kind];
+  if (!build) throw new Error(`unknown junk kind "${kind}"`);
+  const b = createBuilder(Math.imul(seed | 0, 31) + Object.keys(BUILDERS).indexOf(kind) * 7919);
+  build(b);
+  return b.build();
+}
+
+function meshOf(geometry) {
+  const mesh = new THREE.Mesh(geometry, junkMaterial());
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+export function createJunkItem(kind, seed = 1) {
+  const item = buildItem(kind, seed);
+  const mesh = meshOf(item.geometry);
+  mesh.name = `junk-${kind}`;
+  mesh.userData = { kind, ...JUNK_KINDS[kind], size: item.size };
+  return mesh;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Piles. Big items take the back of the footprint, a mattress leans on the back of one of them (or lies flat when
+// none can hold it), and small items either sit on a free top (a seat, a dresser, a flat mattress) or tuck in on the
+// ground beside the rest. Footprint rectangles on the ground never overlap.
+
+// `edge` keeps ground rectangles back from the footprint's edge, room for what overhangs them. Small items go on
+// tops up to stackMaxHeight; when the ground is full, one no taller than highItem may go up to highTop (a fridge).
+const PILE = { width: 5, depth: 2.5, edge: 0.08, clearance: 0.02, squish: -0.16, tries: 500, stackChance: 0.65, stackMaxHeight: 1.1, highTop: 1.8, highItem: 0.65 };
+
+// A ground rectangle: centre, half extents, yaw.
+const rectOf = (x, z, hw, hd, yaw) => ({ x, z, hw, hd, yaw });
+const extent = (r) => {
+  const c = Math.abs(Math.cos(r.yaw)), s = Math.abs(Math.sin(r.yaw));
+  return [c * r.hw + s * r.hd, s * r.hw + c * r.hd];
+};
+function overlaps(a, b, gap) {
+  const axes = [a.yaw, a.yaw + Math.PI / 2, b.yaw, b.yaw + Math.PI / 2];
+  const dx = b.x - a.x, dz = b.z - a.z;
+  for (const t of axes) {
+    const ax = Math.cos(t), az = -Math.sin(t);
+    const project = (r) => r.hw * Math.abs(Math.cos(r.yaw) * ax - Math.sin(r.yaw) * az) + r.hd * Math.abs(Math.sin(r.yaw) * ax + Math.cos(r.yaw) * az);
+    if (Math.abs(dx * ax + dz * az) > project(a) + project(b) + gap) return false;
+  }
+  return true;
+}
+function gapBetween(a, b) {
+  const [ax, az] = extent(a), [bx, bz] = extent(b);
+  return Math.hypot(Math.max(0, Math.abs(a.x - b.x) - ax - bx), Math.max(0, Math.abs(a.z - b.z) - az - bz));
+}
+
+export function createJunkPile(kinds, seed = 1) {
+  const rng = random(Math.imul(seed | 0, 7919) + 104729);
+  const items = kinds.map((kind, i) => ({ kind, ...buildItem(kind, Math.imul(seed | 0, 1009) + i * 97 + 1) }));
+  const half = { w: PILE.width / 2, d: PILE.depth / 2 };
+  const ground = [];
+  const surfaces = [];
+  const placements = [];
+
+  const slabs = items.filter((it) => it.slab);
+  const big = items.filter((it) => !it.slab && !it.small).sort((a, b) => b.size[0] * b.size[2] - a.size[0] * a.size[2]);
+  const small = items.filter((it) => it.small).sort((a, b) => b.size[0] * b.size[2] - a.size[0] * a.size[2]);
+
+  // Each slab leans on the support whose back height suits it best, or lies flat with the big items.
+  const leaners = new Map();
+  for (const slab of slabs) {
+    const candidates = big.filter((it) => it.lean > 0.75 && ![...leaners.values()].includes(it));
+    if (!candidates.length || rng() < 0.2) {
+      big.unshift(slab);
+      continue;
+    }
+    // The biggest takes the back row first, so it is the one with room behind it.
+    const support = candidates[0];
+    const angle = 0.24 + rng() * 0.1;
+    const reach = Math.min(support.lean * Math.tan(angle), slab.slab.width * Math.sin(angle)) + slab.slab.thickness * Math.cos(angle) + 0.03;
+    leaners.set(slab, support);
+    support.behind = { slab, angle, reach };
+  }
+
+  const fits = (r, grow) => {
+    const [ex, ez] = extent(r);
+    return Math.abs(r.x) + ex <= half.w - PILE.edge + grow && Math.abs(r.z) + ez <= half.d - PILE.edge + grow;
+  };
+  // Sacks are round inside their rectangles and give when pressed, so they may push into a neighbour's corner.
+  const clear = (r) => !ground.some((g) => overlaps(r, g, r.soft || g.soft ? PILE.squish : PILE.clearance));
+
+  const placeOnGround = (item, cost, maxGrow = 3) => {
+    for (let grow = 0; grow <= maxGrow; grow += 0.25) {
+      let best = null;
+      for (let t = 0; t < PILE.tries; t++) {
+        const back = item.behind ? item.behind.reach : 0;
+        const hw = Math.max(item.size[0] / 2, item.behind ? item.behind.slab.slab.length / 2 + 0.1 : 0);
+        const hd = item.size[2] / 2 + back / 2;
+        let yaw = (rng() - 0.5) * 2 * item.yaw;
+        let x = (rng() * 2 - 1) * (half.w + grow);
+        let z = (rng() * 2 - 1) * (half.d + grow);
+        // Half the candidates butt up against a side of something already down, so the heap packs tight.
+        if (ground.length && t % 2) {
+          const g = ground[Math.floor(rng() * ground.length)];
+          const side = Math.floor(rng() * 4);
+          const across = side < 2 ? g.hw + hw : g.hd + hd;
+          const slide = (rng() * 2 - 1) * (side < 2 ? g.hd : g.hw);
+          const [u, v] = side < 2 ? [(side ? -1 : 1) * (across + 0.05), slide] : [slide, (side === 2 ? -1 : 1) * (across + 0.05)];
+          x = g.x + u * Math.cos(g.yaw) + v * Math.sin(g.yaw);
+          z = g.z - u * Math.sin(g.yaw) + v * Math.cos(g.yaw);
+          // Square up to its neighbour's edges, but never turn away from the street to do it.
+          const square = yaw + g.yaw - yaw - Math.round((g.yaw - yaw) / (Math.PI / 2)) * (Math.PI / 2);
+          if (Math.abs(square) <= item.yaw + 0.15) yaw = square + (rng() - 0.5) * 0.12;
+        }
+        const r = rectOf(x, z, hw, hd, yaw);
+        r.soft = item.softTop;
+        // The rectangle covers the room a leaning slab needs behind the item; the item sits at its front.
+        const off = new THREE.Vector2(0, back / 2).rotateAround(new THREE.Vector2(), -yaw);
+        r.cx = x + off.x;
+        r.cz = z + off.y;
+        if (!fits(r, grow) || !clear(r)) continue;
+        const near = ground.length ? Math.min(...ground.map((g) => gapBetween(r, g))) : 0;
+        const score = cost(r, near) + rng() * 0.05;
+        if (!best || score < best.score) best = { r, score };
+      }
+      if (best) return best.r;
+    }
+    return null;
+  };
+
+  const place = (item, matrix) => {
+    placements.push({ item, matrix });
+    for (const t of item.tops) {
+      const c = new THREE.Vector3(t.x, t.y, t.z).applyMatrix4(matrix);
+      const yaw = Math.atan2(matrix.elements[8], matrix.elements[10]);
+      surfaces.push({ x: c.x, y: c.y, z: c.z, yaw, hw: t.w / 2, hd: t.d / 2, soft: !!t.soft, used: false });
+    }
+  };
+  const groundMatrix = (r, y = 0) => new THREE.Matrix4().makeRotationY(r.yaw).setPosition(r.cx ?? r.x, y, r.cz ?? r.z);
+
+  for (const item of big) {
+    const r = placeOnGround(item, (r, near) => 1.4 * (r.z + half.d) + 0.45 * Math.abs(r.x) + 1.5 * near);
+    if (!r) continue;
+    ground.push(r);
+    const matrix = groundMatrix(r);
+    place(item, matrix);
+    if (item.behind) placeLeaning(item, matrix);
+  }
+
+  function placeLeaning(support, supportMatrix) {
+    const { slab, angle } = support.behind;
+    const { width, thickness } = slab.slab;
+    const zb = -support.size[2] / 2;
+    const z0 = zb - 0.012 - Math.min(support.lean * Math.tan(angle), width * Math.sin(angle));
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const lean = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, c, s), new THREE.Vector3(0, -s, c), new THREE.Vector3(1, 0, 0));
+    lean.setPosition((rng() - 0.5) * 0.2, (width / 2) * c + thickness * s, z0 + (width / 2) * s - thickness * c);
+    // The lean is worked out with the slab's length along z, as it was built, before it turned to lie along x.
+    if (slab.turned) lean.multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2));
+    placements.push({ item: slab, matrix: supportMatrix.clone().multiply(lean) });
+  }
+
+  const stack = (item, maxHeight = PILE.stackMaxHeight) => {
+    const open = surfaces.filter((s) => !s.used && (!s.soft || item.softTop) && s.y <= maxHeight && item.size[0] / 2 <= s.hw + 0.08 && item.size[2] / 2 <= s.hd + 0.1);
+    if (!open.length) return false;
+    const s = open[Math.floor(rng() * open.length)];
+    // The item takes one end of the top; what is left of it stays free for the next.
+    const end = rng() < 0.5 ? -1 : 1;
+    const ox = end * Math.max(0, s.hw - item.size[0] / 2);
+    const oz = Math.max(0, s.hd - item.size[2] / 2) * (rng() * 2 - 1);
+    const axis = new THREE.Vector3(0, 1, 0);
+    const at = new THREE.Vector3(ox, 0, oz).applyAxisAngle(axis, s.yaw).add(new THREE.Vector3(s.x, s.y, s.z));
+    placements.push({ item, matrix: new THREE.Matrix4().makeRotationY(s.yaw + (rng() - 0.5) * 0.3).setPosition(at) });
+    const taken = item.size[0] + 0.04;
+    const shift = new THREE.Vector3((-end * taken) / 2, 0, 0).applyAxisAngle(axis, s.yaw);
+    s.hw -= taken / 2;
+    s.x += shift.x;
+    s.z += shift.z;
+    s.used = s.hw < 0.2;
+    return true;
+  };
+  const tuck = (r, near) => 0.5 * (r.z + half.d) + 0.3 * Math.abs(r.x) + 2.5 * near;
+  // Small items stack by chance, or when the ground inside the footprint is full; the footprint grows only when
+  // nothing else will take them.
+  for (const item of small) {
+    if (rng() < PILE.stackChance && stack(item)) continue;
+    const r = placeOnGround(item, tuck, 0) ?? (stack(item, item.size[1] <= PILE.highItem ? PILE.highTop : PILE.stackMaxHeight) ? null : placeOnGround(item, tuck, 3));
+    if (!r) continue;
+    ground.push(r);
+    place(item, groundMatrix(r));
+  }
+
+  const geometry = mergeGeometries(placements.map(({ item, matrix }) => item.geometry.clone().applyMatrix4(matrix)));
+  geometry.computeBoundingBox();
+  const b = geometry.boundingBox;
+  geometry.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  const size = geometry.boundingBox.getSize(new THREE.Vector3());
+  const mesh = meshOf(geometry);
+  mesh.name = "junk-pile";
+  mesh.userData = {
+    kinds: placements.map((p) => p.item.kind),
+    footprint: { width: size.x, depth: size.z, height: size.y },
+  };
+  return mesh;
 }
