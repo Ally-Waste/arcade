@@ -1,6 +1,6 @@
 // Everything drawn over the scene. While driving: the clock, the score and multiplier, the distance to the stop in
 // feet or miles, the 8-cell box meter and the mph, plus the countdown and the rank word at a stop. Around a run:
-// the title, the pause and the result card. The map credit stays on at all times (ODbL).
+// the pause and the result card; the title is the shell's (shell.js). The map credit stays on at all times (ODbL).
 import { RULES, boxUnits } from "./run.js";
 
 const FT_PER_M = 3.28084;
@@ -25,14 +25,6 @@ export function createHud(root) {
       <div class="speed pixel"><span data-speed>0</span><small>mph</small></div>
       <div class="callout pixel" data-callout></div>
     </div>
-    <div class="title" data-title>
-      <div class="title-card">
-        <h1 class="lockup pixel">Junk<span>Run</span></h1>
-        <div class="key pixel">Enter</div>
-        <div class="keys"><kbd>W A S D</kbd> drive <kbd>Space</kbd> slide <kbd>R</kbd> reset <kbd>Esc</kbd> pause</div>
-        <div class="best pixel" data-best></div>
-      </div>
-    </div>
     <div class="paused" data-paused hidden><div class="pixel">II</div><div class="key pixel">Esc</div></div>
     <div class="card" data-card hidden></div>
     <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · DataSF · USGS</a>`,
@@ -47,7 +39,6 @@ export function createHud(root) {
   const distance = $("distance");
   const speed = $("speed");
   const callout = $("callout");
-  const title = $("title");
   const paused = $("paused");
   const card = $("card");
   let calloutUntil = 0;
@@ -74,7 +65,6 @@ export function createHud(root) {
       pop(what === "score" ? score : combo);
     },
     update(run, metresToStop, ms, now) {
-      title.classList.toggle("away", run.phase !== "title");
       hud.classList.toggle("away", run.phase === "title");
       paused.hidden = run.phase !== "paused";
       if (run.phase === "countdown") set(callout, "callout", String(Math.ceil(run.countdown)));
@@ -91,9 +81,6 @@ export function createHud(root) {
       set(speed, "speed", formatSpeed(ms));
       const units = boxUnits(run);
       cells.forEach((c, i) => c.classList.toggle("full", i < units));
-    },
-    showBest(best) {
-      $("best").textContent = best ? `Best ${formatNumber(best)}` : "";
     },
     showResult(run) {
       card.innerHTML = `<div class="pixel big">${formatNumber(run.score)}</div>

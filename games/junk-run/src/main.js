@@ -1,4 +1,3 @@
-import "./style.css";
 import * as THREE from "three";
 import districtUrl from "./data/district.bin.gz?url";
 import { createChaseCamera } from "./chase-camera.js";
@@ -11,6 +10,7 @@ import { createInput } from "./input.js";
 import { createMarkers } from "./markers.js";
 import { createMeasure } from "./measure.js";
 import { RENDERERS, createRenderer } from "./renderer.js";
+import { loading, title } from "./shell.js";
 import { RULES, boxUnits, crash, createRun, distanceToTarget, press, stepRun } from "./run.js";
 import { STEP, createTruck, forwardSpeed, speedOf, stepTruck } from "./truck.js";
 import { buildTruck } from "./truck-model.js";
@@ -21,16 +21,40 @@ const kind = RENDERERS.includes(params.get("renderer")) ? params.get("renderer")
 // ?clock=600 gives scripted drives a longer shift.
 const rules = { ...RULES, clock: Number(params.get("clock")) || RULES.clock };
 
-async function loadDistrict() {
+loading.source("code")(1);
+
+async function loadDistrict(onProgress) {
   const res = await fetch(districtUrl);
   if (!res.ok) throw new Error(`district: HTTP ${res.status}`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
+  // A host that decodes the gzip on the way sends more bytes than Content-Length says; the bar just tops out early.
+  const length = Number(res.headers.get("content-length")) || 0;
+  const reader = res.body.getReader();
+  const chunks = [];
+  let received = 0;
+  for (let r = await reader.read(); !r.done; r = await reader.read()) {
+    chunks.push(r.value);
+    received += r.value.length;
+    if (length) onProgress(received / length);
+  }
+  const bytes = new Uint8Array(received);
+  let at = 0;
+  for (const c of chunks) {
+    bytes.set(c, at);
+    at += c.length;
+  }
+  onProgress(1);
   // Served as raw gzip; a host that decodes it on the way leaves the JRD1 bytes, so check before inflating.
   if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
 }
 
-const [district, gfx] = await Promise.all([loadDistrict().then(decodeDistrict), createRenderer(kind)]);
+// The art pass's models may need loading; the placeholder's do not.
+const loadArt = (art) => (art.loadArt ? art.loadArt(loading.source("art")) : loading.source("art")(1));
+const [district, gfx] = await Promise.all([
+  loadDistrict(loading.source("data")).then(decodeDistrict),
+  createRenderer(kind),
+  import("./junk-models.js").then(loadArt),
+]);
 const world = createWorld(district);
 const { renderer } = gfx;
 const app = document.querySelector("#app");
@@ -51,6 +75,7 @@ sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
 
 const city = buildCity(district, scene);
+loading.source("scene")(1);
 const model = buildTruck();
 scene.add(model.root);
 const dispatch = createDispatch(district);
@@ -65,7 +90,7 @@ let best = 0;
 try {
   best = Number(localStorage.getItem(BEST_KEY)) || 0;
 } catch {}
-hud.showBest(best);
+title.best(best);
 
 let truck;
 let run;
@@ -96,6 +121,7 @@ const input = createInput((code) => {
     events.push(...crash(run));
   }
 });
+title.onStart(() => run.phase === "title" && act("start"));
 addEventListener("blur", () => act("pause"));
 document.addEventListener("visibilitychange", () => document.hidden && act("pause"));
 const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: true };
@@ -194,11 +220,12 @@ function frame(now) {
         } catch {}
       }
       hud.showResult(run);
-      hud.showBest(best);
+      title.best(best);
     }
   }
   chase.update(poseTruck(run.phase === "paused" ? 1 : acc / STEP, run.phase === "paused" ? 0 : dt), dt);
   if (run.phase === "title") orbit(now / 1000);
+  title.show(run.phase === "title");
   model.setLoad(boxUnits(run));
   placeSun();
   city.update(camera);

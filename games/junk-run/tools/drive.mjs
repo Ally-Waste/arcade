@@ -5,7 +5,7 @@
 //
 //   node games/junk-run/tools/drive.mjs [--stops 99] [--clock 60] [--pace 1.25] [--renderer webgl|webgpu|webgpu-gl]
 //        [--uncapped] [--url https://…/junk-run/] [--out dir] [--viewport 1920x1080] [--no-build] [--frames]
-//        [--no-bench]
+//        [--no-bench] [--throttle]
 //
 // --stops ends the drive early after that many pickups. Without --url it builds and serves dist/ with vite
 // preview. --uncapped turns off vsync and the frame-rate limit so frame times show headroom instead of the
@@ -72,10 +72,21 @@ cdp.on("Network.loadingFinished", (e) => {
 
 const url = `${base}${base.includes("?") ? "&" : "?"}measure=1&renderer=${renderer}${clock ? `&clock=${clock}` : ""}`;
 const t0 = Date.now();
+// --throttle slows the first load to 4 Mbit/s so the shell's loading bar can be seen filling.
+if (args.includes("--throttle")) await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 40, downloadThroughput: 500000, uploadThroughput: 500000 });
 await page.goto(url);
+await page.waitForSelector("[data-title] .lockup");
+const shell = await page.evaluate(() => ({
+  ms: Math.round(performance.now()),
+  game: Boolean(window.__junk),
+  start: !document.querySelector("[data-start]").hidden,
+  percent: document.querySelector("[data-loading] span").textContent,
+}));
+await page.screenshot({ path: path.join(out, "00-loading.png") });
 await page.waitForFunction(() => window.__junk?.ready, null, { timeout: 90000 });
 const readyMs = Date.now() - t0;
-const firstLoad = { wireKB: Math.round(wireBytes / 1024), readyMs, files: [...responses.values()].map((r) => ({ file: r.url.split("/").pop().split("?")[0], kb: Math.round((r.bytes ?? 0) / 1024), encoding: r.encoding })) };
+await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+const firstLoad = { wireKB: Math.round(wireBytes / 1024), readyMs, shell, files: [...responses.values()].map((r) => ({ file: r.url.split("/").pop().split("?")[0], kb: Math.round((r.bytes ?? 0) / 1024), encoding: r.encoding })) };
 await cdp.send("Network.setCacheDisabled", { cacheDisabled: false });
 
 const info = await page.evaluate(() => ({ renderer: __junk.renderer, city: __junk.city }));
@@ -101,8 +112,10 @@ const check = (ok, what) => {
   if (!ok) console.error(`FAILED: ${what}`);
 };
 
+check(!shell.game && !shell.start, `the shell's title is up before the game, with Enter held back (${shell.ms} ms, ${shell.percent}%)`);
 await page.waitForTimeout(1500);
 check((await phase()) === "title", "opens on the title");
+check(await page.evaluate(() => !document.querySelector("[data-start]").hidden), "Enter shows once everything has loaded");
 await shot("00-title.png");
 await page.keyboard.press("Enter");
 await page.waitForTimeout(400);
@@ -168,6 +181,10 @@ for (let leg = 0; leg < 60; leg++) {
         stuckSince = 0;
       }
     } else stuckSince = 0;
+    if (loaded === 0 && toStop < 30 && !log.some((l) => l.event === "arrival-shot")) {
+      log.push({ event: "arrival-shot" });
+      await shot("03-arriving.png");
+    }
     if (!midLoadShot && t.progress > 0.45 && stop.kind === "pickup") {
       midLoadShot = true;
       await shot("03-loading.png");

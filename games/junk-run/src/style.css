@@ -210,6 +210,52 @@ canvas {
   font-size: 20px;
   line-height: 1;
 }
+button.key {
+  border: 0;
+  cursor: pointer;
+  animation: key-in 300ms var(--ease-out);
+}
+button.key:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+@keyframes key-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 32px;
+}
+.loading[hidden] {
+  display: none;
+}
+.loading i {
+  display: block;
+  width: 200px;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.16);
+}
+.loading i::after {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transform: scaleX(var(--done, 0));
+  transition: transform 120ms linear;
+}
+.loading span {
+  min-width: 3ch;
+  font-size: 18px;
+  color: var(--ink-mute);
+}
 .keys {
   display: flex;
   align-items: center;
