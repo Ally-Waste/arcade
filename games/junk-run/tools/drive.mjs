@@ -103,6 +103,7 @@ const truck = () =>
       x: t.x, z: t.z, y: t.y, heading: t.heading, vx: t.vx, vz: t.vz, grounded: t.grounded, airTime: t.airTime, bump: t.bump,
       phase: r.phase, stops: r.stops, target: { name: r.target.name, kind: r.target.kind, x: r.target.x, z: r.target.z },
       inRing: r.inRing, progress: r.progress, clock: r.clock, score: r.score, units: r.box.reduce((n, i) => n + i.units, 0), combo: r.combo.level,
+      traffic: __junk.traffic.vehicles.filter((v) => v.live && Math.hypot(v.x - t.x, v.z - t.z) < 60).map((v) => ({ x: v.x + v.offX, z: v.z + v.offZ })),
     };
   });
 const phase = () => page.evaluate(() => __junk.run.phase);
@@ -169,12 +170,12 @@ for (let leg = 0; leg < 60; leg++) {
     maxAir = Math.max(maxAir, t.airTime);
     if (t.bump > 2) bumps++;
     const toStop = Math.hypot(stop.x - t.x, stop.z - t.z);
-    const keys = pilot.keys(t, stop);
+    const keys = pilot.keys(t, stop, t.traffic);
     await hold("KeyA", keys.left);
     await hold("KeyD", keys.right);
     await hold("KeyW", keys.gas);
     await hold("KeyS", keys.brake);
-    if (speed < 2.5 && toStop > 9) {
+    if (speed < 2.5 && toStop > 9 && !keys.waiting) {
       stuckSince ||= Date.now();
       if (Date.now() - stuckSince > 2500) {
         await page.keyboard.press("KeyR");

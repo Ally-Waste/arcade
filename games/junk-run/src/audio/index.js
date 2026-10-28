@@ -172,7 +172,13 @@ export function createAudio({ bells = [] } = {}) {
       bellClock[i] = t - dt;
       if (bellClock[i] > 0) return;
       bellClock[i] = 7 + Math.random() * 9;
-      if (Math.hypot(bells[i].x - at.x, bells[i].z - at.z) < 220) play("cable-bell", { gain: 1, rate: 0.97 + 0.06 * Math.random() }, g.spots[i]);
+      if (Math.hypot(bells[i].x - at.x, bells[i].z - at.z) >= 220) return;
+      // Bells ride on the cable cars, so each rings from where its car is now.
+      const p = g.spots[i];
+      p.positionX.value = bells[i].x;
+      p.positionY.value = bells[i].y + 3;
+      p.positionZ.value = bells[i].z;
+      play("cable-bell", { gain: 1, rate: 0.97 + 0.06 * Math.random() }, p);
     });
   }
 

@@ -4,7 +4,8 @@ import { createChaseCamera } from "./chase-camera.js";
 import { buildCity } from "./city.js";
 import { createCurbside } from "./curbside.js";
 import { createAudio } from "./audio/index.js";
-import { createDispatch, intersection } from "./dispatch.js";
+import { artData } from "./art.js";
+import { createDispatch } from "./dispatch.js";
 import { decodeDistrict } from "./district-format.js";
 import { createHud } from "./hud.js";
 import { createInput } from "./input.js";
@@ -13,6 +14,8 @@ import { createMeasure } from "./measure.js";
 import { RENDERERS, createRenderer } from "./renderer.js";
 import { loading, title } from "./shell.js";
 import { RULES, boxUnits, crash, createRun, distanceToTarget, press, stepRun } from "./run.js";
+import { createTraffic } from "./traffic.js";
+import { createTrafficView } from "./traffic-view.js";
 import { STEP, createTruck, forwardSpeed, speedOf, stepTruck } from "./truck.js";
 import { buildTruck } from "./truck-model.js";
 import { createWorld, nearestRoad } from "./world.js";
@@ -73,13 +76,10 @@ const markers = createMarkers(scene, world);
 const curbside = createCurbside(scene, world);
 const chase = createChaseCamera(camera, world);
 const hud = createHud(app);
-// Cable car bells where the lines cross the district: the Powell turntable at Market, Powell's crossings, and
-// California St over the hill.
-const BELLS = [["POWELL ST", "MARKET ST"], ["POWELL ST", "SUTTER ST"], ["POWELL ST", "CALIFORNIA ST"], ["CALIFORNIA ST", "MASON ST"], ["CALIFORNIA ST", "JONES ST"], ["CALIFORNIA ST", "KEARNY ST"]]
-  .map(([a, b]) => intersection(district, a, b))
-  .filter(Boolean)
-  .map((p) => ({ ...p, y: world.heightAt(p.x, p.z) }));
-const audio = createAudio({ bells: BELLS });
+const traffic = createTraffic(district, { heightAt: world.heightAt, walls: world.walls, signalNodes: signalNodes(artData()?.streets) });
+const trafficView = createTrafficView(scene, traffic);
+// The cable cars ring their bells as they go.
+const audio = createAudio({ bells: traffic.vehicles.filter((v) => v.kind === "cable") });
 const measure = params.has("measure") ? createMeasure(gfx, { draw: () => gfx.render(scene, camera), frame }) : null;
 
 const BEST_KEY = "junk-run-best";
@@ -93,13 +93,44 @@ let truck;
 let run;
 let prev;
 let events = [];
+let shiftTime = 0; // s driven this shift, which thickens the traffic
 function startShift(phase) {
+  shiftTime = 0;
   truck = createTruck(district.start, world);
   run = createRun(dispatch, district.start, rules, phase);
   prev = { ...truck };
   events = [];
   chase.snap();
   hud.hideResult();
+  traffic.populate(truck);
+}
+
+// The district's junctions with traffic signals: the art's signalled nodes, matched to the nearest district node.
+function signalNodes(streets) {
+  const out = new Set();
+  if (!streets) return out;
+  const n = district.roads.nodes;
+  for (let i = 0; i < streets.signals.length; i++) {
+    if (streets.signals[i] !== 1) continue;
+    const x = streets.nodes[2 * i], z = streets.nodes[2 * i + 1];
+    let best = -1, bestD = 8;
+    for (let k = 0; k < n.length / 2; k++) {
+      const d = Math.hypot(n[2 * k] - x, n[2 * k + 1] - z);
+      if (d < bestD) [best, bestD] = [k, d];
+    }
+    if (best >= 0) out.add(best);
+  }
+  return out;
+}
+
+// True where the camera could see a point, so traffic is only ever moved out of sight.
+const viewDir = new THREE.Vector3();
+function inView(x, z) {
+  const dx = x - camera.position.x, dz = z - camera.position.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 60) return true;
+  if (d > 420) return false;
+  return (dx * viewDir.x + dz * viewDir.z) / (d * Math.hypot(viewDir.x, viewDir.z) || 1) > 0.45;
 }
 startShift("title");
 
@@ -118,6 +149,7 @@ const input = createInput((code) => {
     Object.assign(truck, createTruck(p, world));
     prev = { ...truck };
     events.push(...crash(run));
+    traffic.populate(truck, run.elapsed);
   }
 });
 title.onStart(() => {
@@ -186,6 +218,7 @@ function orbit(time) {
 
 let last = 0;
 let acc = 0;
+const near = [];
 function frame(now) {
   const t0 = performance.now();
   const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
@@ -193,6 +226,7 @@ function frame(now) {
   const controls = input.update(dt);
   const moving = run.phase === "driving" || run.phase === "over";
   acc = run.phase === "paused" ? 0 : acc + dt;
+  camera.getWorldDirection(viewDir);
   while (acc >= STEP) {
     prev.x = truck.x;
     prev.y = truck.y;
@@ -200,8 +234,10 @@ function frame(now) {
     prev.heading = truck.heading;
     const drive = run.phase === "driving" ? controls : IDLE;
     if (moving) stepTruck(truck, drive, STEP, world);
+    if (run.phase === "driving") shiftTime += STEP;
+    traffic.step(STEP, truck, { view: inView, elapsed: shiftTime });
     if (run.phase !== "paused") audio.step(truck, drive, world, STEP);
-    events.push(...stepRun(run, truck, STEP));
+    events.push(...stepRun(run, truck, STEP, traffic.obstacles(truck, 16, near)));
     acc -= STEP;
   }
   for (const e of events) {
@@ -228,6 +264,7 @@ function frame(now) {
   title.show(run.phase === "title");
   model.setLoad(boxUnits(run));
   city.update(camera);
+  trafficView.update(camera, world.heightAt, run.phase === "paused" ? 0 : dt);
   markers.update(run, truck, now / 1000);
   const landings = curbside.update(run, truck, events, now / 1000);
   audio.frame({ run, events, landings, controls, dt, camera, truck });
@@ -251,6 +288,7 @@ window.__junk = {
   },
   dispatch,
   audio,
+  traffic,
   renderer: { kind, backend: gfx.backend, device: gfx.device() },
   city: { buildMs: city.buildMs, tiles: city.tiles, tileTriangles: city.tileTriangles },
   ready: true,
