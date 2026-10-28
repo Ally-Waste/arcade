@@ -10,7 +10,10 @@ const show = (c, t, suppressed = false) => {
 test("each moment has its own words, never blaming ones, and they rotate so none comes twice in a row", () => {
   for (const [kind, { words }] of Object.entries(CALLOUTS)) {
     assert.ok(words.length >= 1);
-    for (const w of words) assert.ok(!/CRASH|BAD|FAIL|OOPS/.test(w), `${kind}: ${w}`);
+    for (const w of words) assert.ok(!/CRASH|BAD|FAIL|OOPS|CLOSE ONE/.test(w), `${kind}: ${w}`);
+  }
+  assert.equal(CALLOUTS.near, undefined, "passing close to traffic is never celebrated");
+  for (const [kind, { words }] of Object.entries(CALLOUTS)) {
     const c = createCallouts();
     const seen = [];
     for (let i = 0; i < 4; i++) {
@@ -36,12 +39,12 @@ test("a banked multiplier names it, a hard hit bursts bigger, and a scrape says 
 
 test("one burst at a time: the most important moment of the frame wins", () => {
   const c = createCallouts();
-  for (const kind of ["near", "drift", "air", "hit", "clean", "speedy", "nailed", "bank"]) c.offer(kind, 2, 9);
+  for (const kind of ["turn", "line", "drift", "shortcut", "air", "hit", "grit", "clean", "speedy", "nailed", "bank"]) c.offer(kind, 2, 9);
   assert.equal(c.take(0, false, {}).kind, "bank");
-  for (const kind of ["near", "air", "hit"]) c.offer(kind, 0, 9);
+  for (const kind of ["shortcut", "air", "hit"]) c.offer(kind, 0, 9);
   assert.equal(c.take(10, false, {}).kind, "hit");
-  for (const kind of ["near", "turn"]) c.offer(kind);
-  assert.equal(c.take(20, false, {}).kind, "turn");
+  for (const kind of ["turn", "line"]) c.offer(kind);
+  assert.equal(c.take(20, false, {}).kind, "line");
 });
 
 test("a cooldown keeps bursts apart, and the finale's camera shows only its own", () => {

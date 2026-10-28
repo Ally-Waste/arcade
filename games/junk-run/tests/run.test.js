@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pileOf } from "../src/dispatch.js";
-import { RULES, boxUnits, crash, createRun, press, ringCover, stepRun } from "../src/run.js";
+import { RULES, boxUnits, crash, createRun, press, rating, ringCover, stepRun } from "../src/run.js";
 
 // Three stops, then the station: 3 + 2 + 3 = 8 units.
 const couch = pileOf(["couch"]); // 3 units, 150 lb
@@ -202,17 +202,80 @@ test("settling fully inside the ring first time is smooth; rolling through it fi
   assert.ok(!smooth(half), "it stopped half in");
 });
 
+// The truck sweeping 90° at `speed` round a corner centred at the origin, 12 m out; slip: rad of sideways travel.
+function corner(ground, { speed = 8, slip = 0 } = {}) {
+  const run = driving();
+  const events = [];
+  for (let a = 0; a <= Math.PI / 2; a += 0.004 * speed) {
+    const h = -a, vh = h + slip;
+    const truck = { x: 12 * Math.cos(a), z: 12 * Math.sin(a), heading: h, vx: speed * Math.sin(vh), vz: speed * Math.cos(vh), grounded: true, airTime: 0, bump: 0, y: 0 };
+    events.push(...stepRun(run, truck, 0.05, { onSidewalk: () => false, onAlley: () => false, gradeAt: () => 0, ...ground }));
+  }
+  return events;
+}
+const kinds = (events) => events.filter((e) => e.type === "turn" || e.type === "trick").map((e) => e.kind ?? e.type);
+
 test("a turn through a corner off the sidewalk pays a little; clipping the sidewalk on the way does not", () => {
-  // The truck sweeps 90° at 8 m/s round a corner centred at the origin, 12 m out.
-  const corner = (onSidewalk) => {
+  assert.deepEqual(corner({}).filter((e) => e.type === "turn"), [{ type: "turn", points: RULES.turn.points }]);
+  assert.deepEqual(kinds(corner({ onSidewalk: (x, z) => Math.hypot(x, z) > 13.3 })), [], "the outside corners swung over the curb");
+});
+
+test("a corner taken at speed all the way, without sliding or touching anything, is a perfect line", () => {
+  assert.deepEqual(kinds(corner({}, { speed: 11 })), ["turn", "line"]);
+  assert.deepEqual(kinds(corner({}, { speed: 6 })), ["turn"], "too slow for a line");
+  assert.ok(!kinds(corner({}, { speed: 11, slip: 0.3 })).includes("line"), "a slide is not a line");
+});
+
+test("a run down an alley is a shortcut, once per alley", () => {
+  const run = driving();
+  const tricks = [];
+  // 60 m down an alley along x < 100, at 10 m/s, then out and back in.
+  for (let i = 0; i < 300; i++) {
+    const x = i * 0.5;
+    const truck = { x, z: 0, heading: Math.PI / 2, vx: 10, vz: 0, grounded: true, airTime: 0, bump: 0, y: 0 };
+    tricks.push(...stepRun(run, truck, 0.05, { onSidewalk: () => false, onAlley: (px) => px < 60 || px > 100, gradeAt: () => 0 }).filter((e) => e.type === "trick").map((e) => e.kind));
+  }
+  assert.deepEqual(tricks, ["shortcut", "shortcut"], "the first alley, then the second");
+});
+
+test("a steep climb without stalling or a hit is grit; a stall on the way is not", () => {
+  const climb = (stallAt = -1) => {
     const run = driving();
-    const events = [];
-    for (let a = 0; a <= Math.PI / 2; a += 0.02) {
-      const truck = { x: 12 * Math.cos(a), z: 12 * Math.sin(a), heading: -a, vx: -8 * Math.sin(a), vz: 8 * Math.cos(a), grounded: true, airTime: 0, bump: 0 };
-      events.push(...stepRun(run, truck, 0.05, [], onSidewalk));
+    const out = [];
+    // 20 m up at an 18% grade, then flat over the crest.
+    for (let i = 0; i < 200; i++) {
+      const steep = i < 140;
+      const v = i === stallAt ? 1 : 8;
+      const truck = { x: 0, z: -i, y: Math.min(i, 140) * 0.18 * 0.8, heading: Math.PI, vx: 0, vz: -v, grounded: true, airTime: 0, bump: 0 };
+      out.push(...stepRun(run, truck, 0.1, { onSidewalk: () => false, onAlley: () => false, gradeAt: () => (steep ? 0.18 : 0) }).filter((e) => e.type === "grit"));
     }
-    return events.filter((e) => e.type === "turn");
+    return out;
   };
-  assert.deepEqual(corner(() => false), [{ type: "turn", points: RULES.turn.points }]);
-  assert.deepEqual(corner((x, z) => Math.hypot(x, z) > 13.3), [], "the outside corners swung over the curb");
+  const clean = climb();
+  assert.equal(clean.length, 1);
+  assert.equal(clean[0].points, RULES.grit.points);
+  assert.deepEqual(climb(60), [], "it stalled half way up");
+});
+
+test("the property manager's rating: five stars only for on time, every curb clear and no hits", () => {
+  const perfect = { dispatch, stops: 3, onTime: 4, hits: 0 };
+  assert.equal(rating(perfect), 5);
+  assert.equal(rating({ ...perfect, hits: 1 }), 4, "one hit");
+  assert.equal(rating({ ...perfect, onTime: 2 }), 4, "two late");
+  assert.equal(rating({ ...perfect, stops: 1, onTime: 1 }), 2, "out of time after one stop");
+  assert.equal(rating({ dispatch, stops: 0, onTime: 0, hits: 5 }), 1);
+});
+
+test("a shift counts its hits once each, and on-time arrivals for the rating", () => {
+  const run = driving();
+  for (let i = 0; i < 30; i++) wait(run, at(dispatch.transfer, { bump: RULES.tricks.crash + 1 }), STEP);
+  assert.equal(run.hits, 1, "a contact that goes on is one hit");
+  wait(run, at(dispatch.transfer), 1);
+  wait(run, at(dispatch.transfer, { bump: RULES.tricks.crash + 1 }), STEP);
+  assert.equal(run.hits, 2);
+  serve(run);
+  assert.equal(run.onTime, 1, "the first stop, inside par");
+  wait(run, at(dispatch.transfer), 20);
+  serve(run);
+  assert.equal(run.onTime, 1, "the second, long after it");
 });

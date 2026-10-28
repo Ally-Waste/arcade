@@ -176,10 +176,10 @@ for (let leg = 0; leg < 60; leg++) {
     await hold("KeyD", keys.right);
     await hold("KeyW", keys.gas);
     await hold("KeyS", keys.brake);
-    // Pinned for 2.5 s, or held up behind traffic for 8 s: press R, as a player would.
+    // Pinned for 2.5 s, or held up behind traffic for 20 s: press R, as a player would.
     if (speed < 2.5 && toStop > 9) {
       stuckSince ||= Date.now();
-      if (Date.now() - stuckSince > (keys.waiting ? 8000 : 2500)) {
+      if (Date.now() - stuckSince > (keys.waiting ? 20000 : 2500)) {
         await page.keyboard.press("KeyR");
         log.push({ event: "reset", x: Math.round(t.x), z: Math.round(t.z) });
         stuckSince = 0;

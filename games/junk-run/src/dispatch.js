@@ -142,8 +142,9 @@ export const pileLook = (items, seed) => {
 
 // The transfer station: an open tipping-floor shed on the lot behind the station's curb, its open side to the
 // street. Local frame: `a` metres along the street from the middle of the shed, `o` metres in from its front line
-// (the back of the sidewalk). The ring is inside, on the left of the floor; the dump lands on the right.
-export const STATION = { width: 34, depth: 26, roof: 10.2, wall: 0.4, columns: [-17, 4, 17], ring: [-6, 11], heap: [7, 15], heapSize: [11, 12] };
+// (the back of the sidewalk). The ring is inside, on the left of the floor; the dump lands on the right, and the
+// appliances go to a recycling bay walled off in the back right corner, clear of the way in.
+export const STATION = { width: 34, depth: 26, roof: 10.2, wall: 0.4, columns: [-17, 4, 17], ring: [-6, 11], heap: [3, 17], heapSize: [9, 9], recycle: [12.8, 20.3], recycleSize: [7.6, 10.6] };
 export function stationSite(place) {
   const ux = Math.sin(place.heading), uz = Math.cos(place.heading);
   const ox = place.out.x, oz = place.out.z;
@@ -153,6 +154,9 @@ export function stationSite(place) {
   const corners = [at(-W / 2, 0), at(W / 2, 0), at(W / 2, D), at(-W / 2, D)];
   const local = (x, z) => [(x - fx) * ux + (z - fz) * uz, (x - fx) * ox + (z - fz) * oz];
   const heap = at(...STATION.heap);
+  const bin = at(...STATION.recycle);
+  const [rw, rd] = STATION.recycleSize;
+  const [ra, ro] = STATION.recycle;
   const box = (a0, a1, o0, o1) => Float32Array.from([at(a0, o0), at(a1, o0), at(a1, o1), at(a0, o1)].flatMap((p) => [p.x, p.z]));
   const T = STATION.wall;
   return {
@@ -164,8 +168,17 @@ export function stationSite(place) {
     ring: Float32Array.from(corners.flatMap((c) => [c.x, c.z])),
     target: at(...STATION.ring),
     floor: { x: heap.x, z: heap.z, yaw: Math.atan2(ox, oz), width: STATION.heapSize[0], depth: STATION.heapSize[1] },
+    recycle: { x: bin.x, z: bin.z, yaw: Math.atan2(ox, oz), width: rw - 1, depth: rd - 1 },
     // The shed's solid parts, as footprints the truck hits: the back and side walls and the front columns.
-    walls: [box(-W / 2, W / 2, D - T, D), box(-W / 2, -W / 2 + T, 0, D), box(W / 2 - T, W / 2, 0, D), ...STATION.columns.map((a) => box(a - 0.22, a + 0.22, 0.2, 0.64))],
+    walls: [
+      box(-W / 2, W / 2, D - T, D),
+      box(-W / 2, -W / 2 + T, 0, D),
+      box(W / 2 - T, W / 2, 0, D),
+      ...STATION.columns.map((a) => box(a - 0.22, a + 0.22, 0.2, 0.64)),
+      // The recycling bay's low walls, across its front and down its open side; the shed's walls close the rest.
+      box(ra - rw / 2, ra + rw / 2, ro - rd / 2, ro - rd / 2 + T),
+      box(ra - rw / 2, ra - rw / 2 + T, ro - rd / 2, ro + rd / 2),
+    ],
     // True on the shed or its driveway across the sidewalk, where street furniture must not stand.
     inside(x, z) {
       const [a, o] = local(x, z);

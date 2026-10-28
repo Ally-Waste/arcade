@@ -264,13 +264,13 @@ test("the effects are the same samples every time, and variants differ", () => {
   assert.notDeepEqual(a.data, b.data);
 });
 
-test("the horn loops with no step at the seam", () => {
+test("the horn is a friendly double toot, short and over, never a held blast", () => {
   const [{ data, loop }] = renderSound("horn", 48000);
-  const [start, end] = loop;
-  let step = 0;
-  for (let i = start + 1; i < end; i++) step = Math.max(step, Math.abs(data[i] - data[i - 1]));
-  assert.ok(Math.abs(data[end - 1] - data[start - 1]) < 0.02, "the sample before the loop end matches the one before its start");
-  assert.ok(Math.abs(data[start] - data[end - 1]) <= step + 1e-6, "the wrap is no bigger than a step inside the loop");
+  assert.equal(loop, undefined, "it does not loop");
+  assert.ok(data.length / 48000 < 0.5, `${(data.length / 48000).toFixed(2)} s`);
+  // Two toots: loud, a gap, loud again.
+  const loud = (from, to) => Math.max(...Array.from(data.subarray(Math.round(from * 48000), Math.round(to * 48000)), Math.abs));
+  assert.ok(loud(0.03, 0.09) > 0.3 && loud(0.14, 0.17) < 0.05 && loud(0.22, 0.28) > 0.3);
 });
 
 test("the engine and tyres stay in range over every rev, load and slip", () => {

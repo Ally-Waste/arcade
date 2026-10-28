@@ -17,7 +17,7 @@ export const HEARING = {
   bigAir: 0.9, // s of air for the heaviest thump
   jolt: 1.2, // m/s of vertical impact, with no air, for a jolt
   bump: 0.6, // m/s into a wall for a bump
-  crunch: 3, // m/s into a wall for a crunch: the same speed that loses the multiplier
+  crunch: 3, // m/s into a wall for a crunch, a harder hit than the 2 m/s that loses the multiplier
   hitGap: 0.15, // s between wall sounds
   beep: 1, // s between reverse beeps
   rattleGap: [0.4, 1.4], // s between loose-load rattles at speed
@@ -40,6 +40,7 @@ const ON_EVENT = {
   loaded: (e) => [{ sting: RANK_STINGS[e.rank] }],
   dumped: () => [{ sting: RANK_STINGS.Fast }, { sound: "dump", gain: 1 }],
   best: () => [{ sound: "full", gain: 1, rate: 1.12 }],
+  honk: (e) => [{ sound: "honk", gain: Math.max(0.15, Math.min(1, 12 / (e.near + 6))) }],
   combo: (e) =>
     e.change === "up"
       ? [{ sound: "combo-up", gain: 1, rate: COMBO_RATE[e.level - 1] }]

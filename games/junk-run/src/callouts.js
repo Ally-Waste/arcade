@@ -1,6 +1,6 @@
 // Comic call-outs: a burst with one word when something happens. Which word, and whether it shows at all, is a pure
 // choice made here: the moments offered in a frame compete by priority (a bank beats a stop beats a hit beats air
-// beats a drift beats a near miss), one burst at a time, with a short cooldown between them, and nothing while the
+// beats grit beats a hit beats air beats a shortcut beats a line), one burst at a time, with a short cooldown between them, and nothing while the
 // finale has the screen to itself. Words rotate so the same one never comes twice in a row. Never a word that blames.
 
 export const CALLOUTS = {
@@ -8,11 +8,13 @@ export const CALLOUTS = {
   nailed: { priority: 6, tone: "good", words: ["NAILED IT!", "BULLSEYE!"] },
   speedy: { priority: 5.9, tone: "good", words: ["SPEEDY!", "ZIPPY!"] },
   clean: { priority: 5.8, tone: "good", words: ["CLEAN!", "SPOTLESS!"] },
+  grit: { priority: 5, tone: "good", words: ["GRIT!"] },
   hit: { priority: 4, tone: "hit", words: ["BONK!", "CLANG!", "CRUNCH!"] },
   air: { priority: 3, tone: "good", words: ["WHOOSH!", "AIR!", "SKY HIGH!"] },
+  shortcut: { priority: 2.5, tone: "good", words: ["SHORTCUT!"] },
   drift: { priority: 2, tone: "good", words: ["SKRRT!", "SWOOSH!"] },
-  turn: { priority: 2, tone: "good", words: ["SWOOSH!", "SKRRT!", "SMOOTH!"] },
-  near: { priority: 1, tone: "good", words: ["CLOSE ONE!", "ZOOM!"] },
+  line: { priority: 2, tone: "good", words: ["SMOOTH!", "PERFECT LINE!"] },
+  turn: { priority: 1.5, tone: "good", words: ["NICE TURN!", "TIDY!"] },
   finale: { priority: 9, tone: "good", words: ["KA-BLAM!"] },
 };
 export const CALLOUT_RULES = { cooldown: 0.8, hitMin: 2 }; // s between bursts; m/s below which a hit is a scrape

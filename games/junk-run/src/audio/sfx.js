@@ -3,7 +3,7 @@
 // recorded or sampled.
 //
 // SOUNDS is the mix sheet as well as the registry: `peak` is the level each sound is normalized to before the cue's
-// gain, `duck` marks the sounds the engine and music dip under, and `loop` marks a sustained sound with its loop.
+// gain, `duck` marks the sounds the engine and music dip under, and `loop` would mark a sustained sound with its loop.
 
 import { SVF, TAU, rng } from "./dsp.js";
 
@@ -100,26 +100,25 @@ function bell(out, sr, { at = 0, f, decay = 0.35, gain = 1, index = 2.2 }) {
   }
 }
 
-// The truck's dual-tone electric horn, 420 and 525 Hz (a major third), buzzy through the horn's bell resonance.
-// The two tones share a 105 Hz period, so a whole number of periods loops seamlessly once the filters settle.
-function horn(sr) {
-  const period = sr / 105;
-  const settle = Math.round(period * 21);
-  const loop = Math.round(period * 42);
-  const out = samples(sr, (settle + loop) / sr);
+// A dual-tone horn, two square tones a major third apart, buzzy through the horn's bell resonance, sounded in short
+// toots: the truck's friendly double toot (420 and 525 Hz) and a car's quick honk (higher, 520 and 650 Hz).
+function toots(sr, { tones, beeps }) {
+  const end = beeps[beeps.length - 1][1] + 0.05;
+  const out = samples(sr, end);
   const bp = new SVF(sr).set(2400, 1.6);
   const lp = new SVF(sr).set(3800, 0.7);
   const body = new SVF(sr).set(600, 1.2);
   for (let i = 0; i < out.length; i++) {
     const t = i / sr;
-    const a = ((420 * t) % 1) < 0.42 ? 1 : -1;
-    const b = ((525 * t) % 1) < 0.38 ? 1 : -1;
-    const x = a * 0.55 + b * 0.45;
+    const env = beeps.reduce((e, [on, off]) => Math.max(e, Math.min(1, (t - on) / 0.012, (off - t) / 0.025)), 0);
+    const a = ((tones[0] * t) % 1) < 0.42 ? 1 : -1;
+    const b = ((tones[1] * t) % 1) < 0.38 ? 1 : -1;
+    const x = (a * 0.55 + b * 0.45) * Math.max(0, env);
     bp.tick(x);
     body.tick(x);
     out[i] = Math.tanh(lp.tick(bp.bp * 1.4 + body.bp * 0.8) * 1.6);
   }
-  return { data: out, loop: [settle, settle + loop] };
+  return out;
 }
 
 // A cable car's bell: a heavy clang, inharmonic partials over 1 kHz ringing long.
@@ -219,7 +218,8 @@ export const SOUNDS = {
       return out;
     },
   },
-  horn: { variants: 1, peak: 0.6, loop: true, render: (sr) => horn(sr) },
+  horn: { variants: 1, peak: 0.6, render: (sr) => toots(sr, { tones: [420, 525], beeps: [[0, 0.11], [0.19, 0.31]] }) },
+  honk: { variants: 2, peak: 0.35, render: (sr, rand) => toots(sr, { tones: [520 + 30 * rand(), 650 + 30 * rand()], beeps: [[0, 0.22]] }) },
 
   // The load. Each kind lands in the box with its own body: a couch is a soft heavy thud, a fridge a metal boom
   // with its shelves rattling, a washer a deeper boom with its drum knocking, a desk a wooden slam. Kinds without

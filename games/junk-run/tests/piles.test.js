@@ -34,7 +34,7 @@ test("every stop's pile is built ahead of time: a big heap on the sidewalk, its 
 
 test("as the crew loads, the pile clears into the truck piece by piece, each piece lands once, and the last one says so", () => {
   const scene = new THREE.Scene();
-  const curbside = createCurbside(scene, world, piles, dispatch.transfer.station.floor);
+  const curbside = createCurbside(scene, world, piles, { tipping: dispatch.transfer.station.floor, recycle: dispatch.transfer.station.recycle });
   const job = dispatch.jobs[0];
   const run = { target: { kind: "pickup", ...job }, phase: "driving", progress: 0 };
   const truck = { x: job.x, z: job.z, y: world.heightAt(job.x, job.z), heading: job.heading };
@@ -54,10 +54,10 @@ test("as the crew loads, the pile clears into the truck piece by piece, each pie
   assert.deepEqual(landed.map((l) => Boolean(l.last)), landed.map((_, i) => i === landed.length - 1));
 });
 
-test("at the station everything hauled tumbles out and settles on the tipping floor", () => {
+test("at the station everything hauled tumbles out: the appliances to the recycling bay, the rest onto the tipping floor", () => {
   const scene = new THREE.Scene();
-  const floor = dispatch.transfer.station.floor;
-  const curbside = createCurbside(scene, world, piles, floor);
+  const { floor, recycle } = dispatch.transfer.station;
+  const curbside = createCurbside(scene, world, piles, { tipping: floor, recycle });
   const run = { target: { kind: "transfer", ...dispatch.transfer }, phase: "over", progress: 0 };
   const truck = { x: dispatch.transfer.x, z: dispatch.transfer.z, y: world.heightAt(dispatch.transfer.x, dispatch.transfer.z), heading: 0 };
   const hauled = piles.flatMap((p) => p.pieces);
@@ -67,10 +67,12 @@ test("at the station everything hauled tumbles out and settles on the tipping fl
   for (let t = 0.05; t < 8; t += 0.05) landed.push(...curbside.update(run, truck, [], t));
   assert.ok(!curbside.dumping);
   assert.deepEqual(landed.map((l) => l.kind).sort(), hauled.map((p) => p.kind).sort(), "a crash for every piece");
+  const within = (p, f) => Math.hypot(p.x - f.x, p.z - f.z) < Math.hypot(f.width, f.depth) / 2 + 1;
+  const appliances = new Set(["fridge", "washer", "dryer"]);
+  assert.ok(hauled.some((p) => appliances.has(p.kind)), "the shift hauls appliances");
   for (const p of hauled) {
     assert.ok(p.mesh.visible);
     at.setFromMatrixPosition(p.mesh.matrix);
-    const dx = at.x - floor.x, dz = at.z - floor.z;
-    assert.ok(Math.hypot(dx, dz) < Math.hypot(floor.width, floor.depth) / 2 + 1, "it landed on the tipping floor");
+    assert.ok(within(at, appliances.has(p.kind) ? recycle : floor), `the ${p.kind} landed in the wrong place`);
   }
 });

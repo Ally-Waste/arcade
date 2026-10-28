@@ -25,6 +25,7 @@ export function createHud(root) {
       <div class="meter" data-meter><i></i></div>
       <div class="speed pixel"><span data-speed>0</span><small>mph</small></div>
       <div class="callout pixel" data-callout></div>
+      <div class="window pixel" data-window hidden></div>
       <div class="tally pixel" data-tally hidden></div>
     </div>
     <div class="paused" data-paused hidden><div class="pixel">II</div><div class="key pixel">Esc</div></div>
@@ -45,6 +46,7 @@ export function createHud(root) {
   const card = $("card");
   const pops = $("pops");
   const tallyEl = $("tally");
+  const windowLine = $("window");
   let shown = 0; // the score as the counter shows it, rolling up to the real one
   let lastNow = 0;
   let calloutUntil = 0;
@@ -94,6 +96,9 @@ export function createHud(root) {
       paused.hidden = run.phase !== "paused";
       if (run.phase === "countdown") set(callout, "callout", String(Math.ceil(run.countdown)));
       else if (now > calloutUntil) set(callout, "callout", "");
+      // The clock framed once, as the pickup window, while the countdown runs.
+      windowLine.hidden = run.phase !== "countdown";
+      set(windowLine, "window", `${run.dispatch.jobs.length} pickups · window closes in ${run.rules.clock}`);
       set(clock, "clock", String(Math.ceil(run.clock)));
       const driving = run.phase === "driving";
       clock.parentElement.classList.toggle("low", driving && run.clock < 10);
@@ -118,13 +123,14 @@ export function createHud(root) {
         last.full = full;
       }
     },
-    // best: a new personal best; aside: keep the station's heap in view.
-    showResult(run, { best = false, aside = false } = {}) {
+    // best: a new personal best; aside: keep the station's heap in view; stars: the property manager's rating.
+    showResult(run, { best = false, aside = false, stars = 1 } = {}) {
       card.classList.toggle("aside", aside);
-      card.innerHTML = `${best ? `<div class="pixel new-best">New best</div>` : ""}<div class="pixel big">${formatNumber(run.score)}</div>
+      card.innerHTML = `<div class="pickups pixel">${run.stops}/${run.dispatch.jobs.length}</div>
+        <div class="rating${stars === 5 ? " perfect" : ""}">${"<i></i>".repeat(stars)}${"<i class=off></i>".repeat(5 - stars)}${run.hits === 0 ? `<span class="safe pixel">SAFE</span>` : ""}</div>
+        ${best ? `<div class="pixel new-best">New best</div>` : ""}<div class="pixel big">${formatNumber(run.score)}</div>
         <div class="stats">
           <div><b class="pixel">${formatNumber(run.hauled)}</b><span>lb hauled</span></div>
-          <div><b class="pixel">${run.stops}</b><span>communities served</span></div>
           <div><b class="pixel">×${run.bestBank}</b><span>best multiplier banked</span></div>
           ${run.finished ? `<div><b class="pixel">+${formatNumber(run.finish)}</b><span>time left</span></div>` : ""}
           ${run.bestStreak ? `<div><b class="pixel">${run.bestStreak}</b><span>clean in a row</span></div>` : ""}

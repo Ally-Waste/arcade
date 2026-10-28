@@ -4,7 +4,7 @@ import { TRICKS, createCombo, createSense, detectTricks, stepCombo } from "../sr
 
 const STEP = 1 / 120;
 const truck = (over = {}) => ({ x: 0, z: 0, heading: 0, vx: 0, vz: 15, grounded: true, airTime: 0, ...over });
-const run = (sense, frames, obstacles) => frames.flatMap((t) => detectTricks(sense, t, STEP, obstacles));
+const run = (sense, frames) => frames.flatMap((t) => detectTricks(sense, t, STEP));
 const repeat = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 
 test("airtime counts on landing, and only a real jump", () => {
@@ -26,22 +26,6 @@ test("a drift counts once it has been held for a second", () => {
   assert.deepEqual(run(createSense(), repeat(240, () => truck({ vx: -2.2, vz: 20 }))), [], "a hard corner on grip is not a drift");
   const swing = [...repeat(60, sliding), ...repeat(18, () => truck()), ...repeat(70, () => truck({ vx: 5, vz: 12 }))];
   assert.deepEqual(run(createSense(), swing), ["drift"], "swinging the slide the other way keeps it going");
-});
-
-test("passing close to an obstacle at speed is a near miss; touching it or crawling past is not", () => {
-  // A post beside the road, 0.5 m clear of the truck's side (1.25 m from its centreline), passed at 15 m/s.
-  const post = { id: "post", x: 1.95, z: 0, r: 0.2 };
-  const pass = (sense, { vz = 15, x = 0, postX = post.x } = {}) =>
-    repeat(240, (i) => detectTricks(sense, truck({ x, vz, z: -30 + i * vz * STEP }), STEP, [{ ...post, x: postX }])).flat();
-  assert.deepEqual(pass(createSense()), ["near"]);
-  assert.deepEqual(pass(createSense(), { postX: 4 }), [], "too far");
-  assert.deepEqual(pass(createSense(), { vz: 5 }), [], "too slow");
-  assert.deepEqual(pass(createSense(), { x: 0.7 }), [], "touched it");
-  const sense = createSense();
-  assert.deepEqual(pass(sense), ["near"]);
-  assert.deepEqual(pass(sense), [], "the same post inside the cooldown");
-  repeat(TRICKS.nearCooldown * 120, () => detectTricks(sense, truck(), STEP, []));
-  assert.deepEqual(pass(sense), ["near"], "again after the cooldown");
 });
 
 test("tricks raise the multiplier to ×4, it holds without tricks, and a crash resets it", () => {

@@ -41,7 +41,7 @@ export function createAudio({ bells = [] } = {}) {
   const next = {}; // round-robin variant per sound
   const played = {}; // plays per sound and sting, for snapshot()
   const bellClock = bells.map(() => 2 + Math.random() * 6);
-  let horn = null;
+  let horn = false; // H held
   let duckUntil = 0;
   let recording = null;
   let forward = null;
@@ -141,28 +141,10 @@ export function createAudio({ bells = [] } = {}) {
     }
   }
 
+  // The horn: a friendly double toot each time H goes down, never a held blast.
   function setHorn(on) {
-    const now = ctx.currentTime;
-    if (on && !horn) {
-      const clip = clips.horn?.[0];
-      if (!clip) return;
-      const source = ctx.createBufferSource();
-      source.buffer = buffers.horn[0];
-      source.loop = true;
-      source.loopStart = clip.loop[0] / SR;
-      source.loopEnd = clip.loop[1] / SR;
-      const node = ctx.createGain();
-      node.gain.setValueAtTime(0, now);
-      node.gain.linearRampToValueAtTime(1, now + 0.012);
-      source.connect(node).connect(g.hornBus);
-      source.start(now, clip.loop[0] / SR);
-      horn = { source, node, from: now };
-    } else if (!on && horn) {
-      const end = Math.max(now, horn.from + 0.14);
-      horn.node.gain.setTargetAtTime(0, end, 0.02);
-      horn.source.stop(end + 0.2);
-      horn = null;
-    }
+    if (on && !horn) play("horn", { gain: 1 }, g.hornBus);
+    horn = on;
   }
 
   const glide = (param, value) => param.setTargetAtTime(value, ctx.currentTime, 0.02);

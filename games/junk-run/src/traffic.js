@@ -5,9 +5,10 @@
 // California and Powell St on the painted tracks, at the cable's speed, and dwell at crossings. Vehicles live
 // around the truck: one that falls far behind is moved out of sight ahead of it.
 //
-// The truck hits them as rigid bodies: the impulse costs the truck speed, and `truck.bump` (the speed the truck
-// drove into the vehicle) feeds the multiplier's crash rule. obstacles() hands the near-miss detector each vehicle
-// near the truck as circles along its length.
+// Bumping one is soft, as a professional driver's bump would be: the truck stops short as if against a wall and
+// loses its speed, and `truck.bump` (the speed the truck drove into it) is a hit for the multiplier and the clean
+// streak; the vehicle only stops, nudged a few centimetres, and its driver honks. Drivers who have to brake hard for
+// the truck honk too. Nothing is ever knocked flying.
 //
 // Frame: x east, z south, metres; heading h points along (sin h, cos h); right of travel is (-cos h, sin h).
 
@@ -191,8 +192,8 @@ function cableLines(district) {
   return lines;
 }
 
-// heightAt(x, z) for the vehicles' y; walls for knocked vehicles; signalNodes: district node indices with signals.
-export function createTraffic(district, { heightAt = () => 0, walls = null, signalNodes, seed = 7, rules = TRAFFIC } = {}) {
+// heightAt(x, z) for the vehicles' y; signalNodes: district node indices with signals.
+export function createTraffic(district, { heightAt = () => 0, signalNodes, seed = 7, rules = TRAFFIC } = {}) {
   const rng = mulberry32(seed);
   const net = buildLanes(district, { signalNodes });
   const lines = cableLines(district);
@@ -212,7 +213,7 @@ export function createTraffic(district, { heightAt = () => 0, walls = null, sign
       runsReds: rng() < 0.12,
       live: false, edge: null, lane: 0, offset: 0, s: 0, v: 0, acc: 0, next: null,
       x: 0, z: 0, y: 0, heading: 0, carryX: 0, carryZ: 0,
-      knockX: 0, knockZ: 0, offX: 0, offZ: 0, spin: 0, yaw: 0, recover: 0,
+      offX: 0, offZ: 0, yaw: 0, recover: 0, honked: -Infinity,
       blocked: 0, ghost: 0, why: null, brake: 0, paint: Math.floor(rng() * 1000),
       ...extra,
     };
@@ -262,7 +263,8 @@ export function createTraffic(district, { heightAt = () => 0, walls = null, sign
     v.s = s;
     v.next = chooseNext(v);
     v.carryX = v.carryZ = 0;
-    v.knockX = v.knockZ = v.offX = v.offZ = v.spin = v.yaw = 0;
+    v.offX = v.offZ = v.yaw = 0;
+    v.recover = 0;
     v.blocked = v.ghost = 0;
     v.runRed = v.runsReds && rng() < 0.6;
     pointOn(e, s, v.offset, scratch);
@@ -389,6 +391,7 @@ export function createTraffic(district, { heightAt = () => 0, walls = null, sign
       v.why = "light";
     }
     v.acc = idm(v, gap, speed, v0);
+    if (v.why === "truck" && v.acc < -4) honk(v);
     if (v.recover > 0) v.acc = Math.min(v.acc, 0);
     v.v = Math.max(0, v.v + v.acc * dt);
     v.brake = v.acc < -0.8 || v.v < 0.3 ? 1 : 0;
@@ -466,42 +469,23 @@ export function createTraffic(district, { heightAt = () => 0, walls = null, sign
     placeCable(c);
   }
 
-  // Knocked vehicles slide on friction, clear of the walls, then drift back into lane.
-  function stepKnock(v, dt) {
-    const k = Math.hypot(v.knockX, v.knockZ);
-    if (k > 0) {
-      const slow = Math.max(0, k - 7 * dt) / k;
-      v.knockX *= slow;
-      v.knockZ *= slow;
-      v.offX += v.knockX * dt;
-      v.offZ += v.knockZ * dt;
-      if (walls) {
-        const push = { x: 0, z: 0, nx: 0, nz: 0, depth: 0 };
-        walls.pushCircle(v.x + v.offX, v.z + v.offZ, v.halfWidth, v.y + 0.5, push);
-        if (push.depth > 0) {
-          v.offX += push.x;
-          v.offZ += push.z;
-          const vn = v.knockX * push.nx + v.knockZ * push.nz;
-          if (vn < 0) {
-            v.knockX -= vn * push.nx;
-            v.knockZ -= vn * push.nz;
-          }
-        }
-      }
-      v.yaw += v.spin * dt;
-      v.spin *= Math.exp(-3 * dt);
-      if (k < 0.3) {
-        v.knockX = v.knockZ = 0;
-        v.recover = 1.2;
-      }
-    } else if (v.recover > 0) v.recover -= dt;
-    else if (v.offX || v.offZ || v.yaw) {
-      const f = Math.exp(-0.9 * dt);
+  // A bumped vehicle waits a moment, then eases back into its lane.
+  function stepNudge(v, dt) {
+    if (v.recover > 0) v.recover -= dt;
+    else if (v.offX || v.offZ) {
+      const f = Math.exp(-1.5 * dt);
       v.offX *= f;
       v.offZ *= f;
-      v.yaw *= f;
-      if (Math.hypot(v.offX, v.offZ) < 0.02 && Math.abs(v.yaw) < 0.01) v.offX = v.offZ = v.yaw = 0;
+      if (Math.hypot(v.offX, v.offZ) < 0.01) v.offX = v.offZ = 0;
     }
+  }
+
+  // A honk, at most one every few seconds from any one driver.
+  const honks = [];
+  function honk(v) {
+    if (time - v.honked < 4) return;
+    v.honked = time;
+    honks.push({ id: v.id, x: v.x, z: v.z, kind: v.kind });
   }
 
   // The truck against each vehicle near it: its three circles against the vehicle's box.
@@ -541,40 +525,29 @@ export function createTraffic(district, { heightAt = () => 0, walls = null, sign
       for (const off of TRUCK.circles) {
         const cx = truck.x + fx * off, cz = truck.z + fz * off;
         if (!circleBox(cx, cz, TRUCK.radius, v)) continue;
-        const wT = v.mass === Infinity ? 1 : 1 / TRUCK.mass / (1 / TRUCK.mass + 1 / v.mass);
-        truck.x += hit.nx * hit.depth * wT;
-        truck.z += hit.nz * hit.depth * wT;
-        v.offX -= hit.nx * hit.depth * (1 - wT);
-        v.offZ -= hit.nz * hit.depth * (1 - wT);
-        const h = v.heading + v.yaw;
-        const vvx = Math.sin(h) * v.v + v.knockX, vvz = Math.cos(h) * v.v + v.knockZ;
+        // The vehicle holds its ground, nudged a little; the truck gives way.
+        truck.x += hit.nx * hit.depth;
+        truck.z += hit.nz * hit.depth;
+        if (Math.hypot(v.offX, v.offZ) < 0.25) {
+          v.offX -= hit.nx * 0.05;
+          v.offZ -= hit.nz * 0.05;
+        }
         const ox = fx * off, oz = fz * off;
         const px = oz, pz = -ox;
-        const tvx = truck.vx + truck.yawRate * px, tvz = truck.vz + truck.yawRate * pz;
-        const vn = (tvx - vvx) * hit.nx + (tvz - vvz) * hit.nz;
+        const vn = (truck.vx + truck.yawRate * px) * hit.nx + (truck.vz + truck.yawRate * pz) * hit.nz;
         if (vn >= 0) continue;
-        const inv = 1 / TRUCK.mass + (v.mass === Infinity ? 0 : 1 / v.mass);
-        const j = (-(1 + rules.restitution) * vn) / inv;
-        const arm = px * hit.nx + pz * hit.nz;
-        // The truck's own speed into the vehicle is what counts against the driver; being rear-ended is not.
-        truck.bump = Math.max(truck.bump ?? 0, -(truck.vx * hit.nx + truck.vz * hit.nz));
-        // Where it hit and how hard, either way round, for the effects.
+        const j = -(1 + rules.restitution) * vn;
+        // The truck's own speed into the vehicle is the hit.
+        truck.bump = Math.max(truck.bump ?? 0, -vn);
         if (-vn > (truck.hit?.speed ?? 0)) truck.hit = { x: cx - hit.nx * TRUCK.radius, z: cz - hit.nz * TRUCK.radius, nx: hit.nx, nz: hit.nz, speed: -vn };
-        truck.vx += (hit.nx * j) / TRUCK.mass;
-        truck.vz += (hit.nz * j) / TRUCK.mass;
-        truck.yawRate += (j * arm) / TRUCK.mass / 6;
-        if (v.mass !== Infinity) {
-          const dvx = (-hit.nx * j) / v.mass, dvz = (-hit.nz * j) / v.mass;
-          const along = dvx * Math.sin(h) + dvz * Math.cos(h);
-          v.v = Math.max(0, v.v + along);
-          v.knockX += dvx - Math.sin(h) * along;
-          v.knockZ += dvz - Math.cos(h) * along;
-          if (j / v.mass > 2) {
-            v.knockX += Math.sin(h) * Math.max(0, along) * 0.6;
-            v.knockZ += Math.cos(h) * Math.max(0, along) * 0.6;
-            v.spin += (arm >= 0 ? 1 : -1) * Math.min(3, j / v.mass / 4);
-          }
+        truck.vx += hit.nx * j;
+        truck.vz += hit.nz * j;
+        truck.yawRate += (j * (px * hit.nx + pz * hit.nz)) / 6;
+        if (v.kind !== "cable") {
+          v.v = 0;
+          v.recover = 1.5;
         }
+        honk(v);
         hits.push({ id: v.id, kind: v.kind, speed: -vn });
       }
     });
@@ -603,6 +576,8 @@ export function createTraffic(district, { heightAt = () => 0, walls = null, sign
     },
     // One step. focus: the truck; view(x, z): true when the camera could see a point, so moves stay unseen;
     // elapsed: seconds into the shift, which thickens the traffic. Returns the truck's hits this step.
+    // The honks since the caller last emptied the list: [{ id, x, z, kind }].
+    honks,
     step(dt, truck, { view = null, elapsed = 0 } = {}) {
       time += dt;
       wanted = Math.round(rules.cars[0] + (rules.cars[1] - rules.cars[0]) * Math.min(1, elapsed / rules.thicken));
@@ -612,7 +587,7 @@ export function createTraffic(district, { heightAt = () => 0, walls = null, sign
       for (const v of vehicles) {
         if (v.kind === "cable") {
           stepCable(v, dt, truck);
-          stepKnock(v, dt);
+          stepNudge(v, dt);
           continue;
         }
         const isCar = v.kind !== "bus";
@@ -633,26 +608,11 @@ export function createTraffic(district, { heightAt = () => 0, walls = null, sign
           continue;
         }
         stepCar(v, dt, truck);
-        stepKnock(v, dt);
+        stepNudge(v, dt);
       }
       for (const v of vehicles) if (v.live) v.y = heightAt(v.x + v.offX, v.z + v.offZ);
       bin();
       return collide(truck);
-    },
-    // The live vehicles within reach of the truck as circles for the near-miss detector: each vehicle a row of
-    // circles its own width, all under its id.
-    obstacles(truck, reach = 16, out = []) {
-      out.length = 0;
-      near(truck.x, truck.z, reach, (v) => {
-        if (Math.hypot(v.x - truck.x, v.z - truck.z) > reach + v.half) return;
-        const h = v.heading + v.yaw;
-        const n = Math.max(2, Math.round(v.half / v.halfWidth));
-        for (let i = 0; i < n; i++) {
-          const along = -v.half + v.halfWidth + ((2 * (v.half - v.halfWidth)) / (n - 1)) * i;
-          out.push({ id: v.id, x: v.x + v.offX + Math.sin(h) * along, z: v.z + v.offZ + Math.cos(h) * along, r: v.halfWidth });
-        }
-      });
-      return out;
     },
   };
 }

@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { createDispatch } from "../src/dispatch.js";
 import { decodeDistrict } from "../src/district-format.js";
-import { RULES, createRun, press, stepRun } from "../src/run.js";
+import { RULES, createRun, press, rating, stepRun } from "../src/run.js";
 import { STEP, createTruck, stepTruck } from "../src/truck.js";
 import { createWorld, nearestRoad } from "../src/world.js";
 import { createPilot, plan } from "./autopilot.mjs";
@@ -39,6 +39,9 @@ export function simulate(pace, rules = RULES, limit = 600, style = false) {
   let resets = 0;
   let lastReset = 0;
   const split = { pounds: 0, clean: 0, smooth: 0, multiplier: 0, turns: 0, finish: 0, tricks: {} };
+  // Each leg's weight, Smooth bonus and the highest multiplier it reached, to score the same driving without hits.
+  const paidLegs = [];
+  let peak = 1;
   for (; run.phase === "driving" && t < limit; t += STEP) {
     if (run.target !== target) {
       target = run.target;
@@ -67,10 +70,13 @@ export function simulate(pace, rules = RULES, limit = 600, style = false) {
       stuck = 0;
       resets++;
     }
-    for (const e of stepRun(run, truck, STEP, [], world.onSidewalk)) {
+    peak = Math.max(peak, run.combo.level);
+    for (const e of stepRun(run, truck, STEP, world)) {
       if (e.type === "trick") split.tricks[e.kind] = (split.tricks[e.kind] ?? 0) + 1;
       if (e.type === "turn") split.turns += e.points;
       if (e.type === "loaded" || e.type === "dumped") {
+        paidLegs.push({ lb: e.lb, smooth: e.awards.some((a) => a.kind === "smooth") ? rules.smooth : 0, peak });
+        peak = 1;
         split.pounds += e.lb;
         for (const a of e.awards) split[a.kind] += a.points;
         split.multiplier += e.payout - e.base;
@@ -81,13 +87,15 @@ export function simulate(pace, rules = RULES, limit = 600, style = false) {
       if (e.type === "loaded" || e.type === "dumped") legStart = lastReset = t;
     }
   }
-  return { pace, style, seconds: Math.round(t), stops: run.stops, finished: run.finished, clockLeft: +run.clock.toFixed(1), lb: run.hauled, score: run.score, split, resets, legs };
+  // The same legs with no hits: the streak unbroken, every leg banking the highest multiplier it reached.
+  const clean = paidLegs.reduce((n, l, i) => n + (l.lb + l.smooth + rules.clean * (i + 1)) * l.peak, 0) + split.turns + split.finish;
+  return { pace, style, ifClean: run.hits ? clean : run.score, seconds: Math.round(t), stops: run.stops, finished: run.finished, clockLeft: +run.clock.toFixed(1), lb: run.hauled, score: run.score, hits: run.hits, stars: rating(run), split, resets, legs };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const results = paces.map((p) => simulate(p, RULES, 600, args.includes("--style")));
   for (const r of results) {
-    console.log(`pace ${r.pace}${r.style ? " stylish" : ""}: ${r.seconds} s, ${r.stops} stops, ${r.finished ? `dumped with ${r.clockLeft} s left` : "out of time"}, ${r.score} points, ${r.resets} resets`);
+    console.log(`pace ${r.pace}${r.style ? " stylish" : ""}: ${r.seconds} s, ${r.stops} stops, ${r.finished ? `dumped with ${r.clockLeft} s left` : "out of time"}, ${r.score} points (${r.ifClean} with no hits), ${r.hits} hits, ${r.stars} stars, ${r.resets} resets`);
     console.log(`  split ${JSON.stringify(r.split)}`);
     console.log("  " + r.legs.map((l) => `${l.to} ${l.s}s ${l.rank} clock ${l.clock}`).join(" | "));
   }

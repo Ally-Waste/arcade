@@ -66,7 +66,7 @@ function drive(pts, mph) {
     const v = Math.hypot(t.vx, t.vz);
     stepTruck(t, { throttle: v < speed ? 1 : 0, brake: v > speed + 1 ? 0.3 : 0, steer: Math.max(-1, Math.min(1, -err * 3)), handbrake: false }, STEP, world);
     longest = Math.max(longest, t.airTime);
-    tricks += detectTricks(sense, t, STEP, [], TRICKS).filter((x) => x === "air").length;
+    tricks += detectTricks(sense, t, STEP, TRICKS).filter((x) => x === "air").length;
   }
   return { tricks, longest };
 }

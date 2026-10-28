@@ -1,7 +1,7 @@
 // The junk at the curb and at the station. The assigned stop's pile (built at load, piles.js) waits on the sidewalk;
 // while the crew loads, it clears into the top of the truck's box one piece after another, the top of the heap first,
 // each on an arc. At the transfer station, the finale, everything hauled tumbles out of the box onto the tipping
-// floor and stays there in a heap.
+// floor and stays there in a heap, the appliances peeling off to the recycling bay.
 import * as THREE from "three";
 
 const ARC = 2.4; // m a piece rises on its way into the box
@@ -10,8 +10,10 @@ const DUMP_GAP = 0.025; // s between pieces leaving the box at the station: the 
 const DUMP_FLIGHT = 0.8; // s each is in the air
 const HEAP_CELL = 0.3; // m: the grid the station heap settles on
 
-// piles from piles.js; floor {x, z, yaw, width, depth}: the station's tipping floor, where the dump lands.
-export function createCurbside(scene, world, piles, floor) {
+// piles from piles.js; floors { tipping, recycle } as {x, z, yaw, width, depth}: where the dump lands, the
+// appliances in the recycling bay and everything else on the tipping floor.
+const APPLIANCES = new Set(["fridge", "washer", "dryer"]);
+export function createCurbside(scene, world, piles, floors) {
   for (const pile of piles)
     for (const p of pile.pieces) {
       p.mesh.matrixAutoUpdate = false;
@@ -45,7 +47,7 @@ export function createCurbside(scene, world, piles, floor) {
 
   // Settles the pieces on a heap in the middle of the tipping floor: each takes the best of a few spots near the
   // middle, low but close in, so the heap mounds up there.
-  function heapOn(pieces) {
+  function heapOn(pieces, floor) {
     const nx = Math.ceil(floor.width / HEAP_CELL), nz = Math.ceil(floor.depth / HEAP_CELL);
     const height = new Float32Array(nx * nz);
     let r = 7;
@@ -72,8 +74,10 @@ export function createCurbside(scene, world, piles, floor) {
 
   function startDump(e, time, truck) {
     const loaded = e.piles.map((pile) => piles.find((p) => p.job.pile === pile)).filter(Boolean);
-    const pieces = loaded.flatMap((p) => p.pieces);
-    const ends = heapOn(pieces);
+    const all = loaded.flatMap((p) => p.pieces);
+    const recycled = all.filter((p) => APPLIANCES.has(p.kind));
+    const pieces = [...all.filter((p) => !APPLIANCES.has(p.kind)), ...recycled];
+    const ends = [...heapOn(pieces.slice(0, pieces.length - recycled.length), floors.tipping), ...heapOn(recycled, floors.recycle)];
     dump = {
       start: time,
       from: doorOf(truck, new THREE.Vector3()),

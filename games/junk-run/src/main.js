@@ -19,7 +19,7 @@ import { createMarkers } from "./markers.js";
 import { createMeasure } from "./measure.js";
 import { RENDERERS, createRenderer } from "./renderer.js";
 import { loading, title } from "./shell.js";
-import { RULES, crash, createRun, distanceToTarget, press, stepRun } from "./run.js";
+import { RULES, crash, createRun, distanceToTarget, press, rating, stepRun } from "./run.js";
 import { createTraffic } from "./traffic.js";
 import { createTrafficView } from "./traffic-view.js";
 import { STEP, createTruck, forwardSpeed, speedOf, stepTruck } from "./truck.js";
@@ -82,7 +82,7 @@ loading.source("scene")(1);
 const model = buildTruck();
 scene.add(model.root);
 const markers = createMarkers(scene, world);
-const curbside = createCurbside(scene, world, piles, site.floor);
+const curbside = createCurbside(scene, world, piles, { tipping: site.floor, recycle: site.recycle });
 const chase = createChaseCamera(camera, world);
 const hud = createHud(app);
 const impacts = createImpactFx(scene, app);
@@ -91,7 +91,7 @@ const calloutView = createCalloutView(app);
 const burst = {};
 const burstAnchor = new THREE.Vector3();
 const burstTarget = new THREE.Vector3();
-const traffic = createTraffic(district, { heightAt: world.heightAt, walls: world.walls, signalNodes: signalNodes(artData()?.streets) });
+const traffic = createTraffic(district, { heightAt: world.heightAt, signalNodes: signalNodes(artData()?.streets) });
 const trafficView = createTrafficView(scene, traffic);
 // The cable cars ring their bells as they go.
 const audio = createAudio({ bells: traffic.vehicles.filter((v) => v.kind === "cable") });
@@ -262,7 +262,6 @@ let last = 0;
 let acc = 0;
 let clock = 0; // s of game time: frame time, slowed in the finale and held in a hit stop
 let hitStop = 0; // s of real time the game holds still
-const near = [];
 const slowMotion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 function frame(now) {
   const t0 = performance.now();
@@ -290,7 +289,9 @@ function frame(now) {
       callouts.offer("hit", 0, truck.hit.speed);
     }
     if (run.phase !== "paused") audio.step(truck, drive, world, STEP);
-    events.push(...stepRun(run, truck, STEP, traffic.obstacles(truck, 16, near), world.onSidewalk));
+    events.push(...stepRun(run, truck, STEP, world));
+    for (const h of traffic.honks) events.push({ type: "honk", near: Math.hypot(h.x - truck.x, h.z - truck.z) });
+    traffic.honks.length = 0;
     acc -= STEP;
   }
   for (const e of events) {
@@ -314,6 +315,10 @@ function frame(now) {
     }
     if (e.type === "combo" && e.change === "up") hud.bump("combo");
     if (e.type === "turn") hud.award([{ kind: "turn", text: `Nice turn +${e.points}` }]);
+    if (e.type === "grit") {
+      callouts.offer("grit");
+      hud.award([{ kind: "turn", text: `Grit +${e.points}` }]);
+    }
     if (e.type === "over") {
       newBest = run.score > best;
       if (newBest) {
@@ -330,8 +335,10 @@ function frame(now) {
   if (callouts.take(now / 1000, finale !== null && slowMotion, burst)) calloutView.show(burst, now / 1000);
   if (resultAt !== null && now >= resultAt) {
     resultAt = null;
-    hud.showResult(run, { best: newBest, aside: run.finished });
-    if (newBest) events.push({ type: "best" });
+    const stars = rating(run);
+    hud.showResult(run, { best: newBest, aside: run.finished, stars });
+    // A new best or a five-star shift gets its own moment.
+    if (newBest || stars === 5) events.push({ type: "best" });
   }
   impacts.update(run.phase === "paused" ? 0 : dt, world.heightAt);
   // While the crew loads, the camera swings round to the curb side so the pile is in view beside the box.

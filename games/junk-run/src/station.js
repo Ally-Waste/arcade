@@ -61,6 +61,14 @@ export function buildStation(scene, site, heightAt, removed = []) {
   for (let a = -W / 2; a <= W / 2 + 0.01; a += W / 8) steel.push(box(a - 0.12, a + 0.12, ROOF - 1.1, ROOF, 0.2, D, "#4b5652"));
   steel.push(box(-W / 2 - 0.6, W / 2 + 0.6, ROOF - 1.2, ROOF - 0.9, -0.4, 0.7, "#4b5652"));
   const roof = [box(-W / 2 - 0.8, W / 2 + 0.8, ROOF, ROOF + 0.3, -1.2, D + 0.4, "#8d9492")];
+  // The recycling bay in the back right corner: low concrete walls round a patch of floor painted green.
+  const [ra, ro] = STATION.recycle;
+  const [rw, rd] = STATION.recycleSize;
+  concrete.push(
+    box(ra - rw / 2, ra + rw / 2, 0, 1.3, ro - rd / 2, ro - rd / 2 + THICK, "#a39e94"),
+    box(ra - rw / 2, ra - rw / 2 + THICK, 0, 1.3, ro - rd / 2, ro + rd / 2, "#a39e94"),
+    box(ra - rw / 2 + THICK, ra + rw / 2, 0.12, 0.14, ro - rd / 2 + THICK, ro + rd / 2, "#4f7d3a"),
+  );
   const yellow = COLUMNS.flatMap((a) => [-0.9, 0.9].map((d) => painted(new THREE.CylinderGeometry(0.16, 0.16, 1.1, 10).translate(L(a + d, 0)[0], 0.55, -0.25), "#e8c02a")));
   // The yard: the lot of the building the station replaced, paved.
   const yard = removed.map((ring) => {
@@ -96,6 +104,13 @@ export function buildStation(scene, site, heightAt, removed = []) {
   sign.rotation.y = Math.PI;
   group.add(sign);
 
+  // The bay's sign on its front wall, facing the open side of the shed.
+  const bay = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), recycleSign());
+  const [bx, bz] = L(ra, ro - rd / 2 - 0.02);
+  bay.position.set(bx, 1.85, bz);
+  bay.rotation.y = Math.PI;
+  group.add(bay);
+
   // Two old heaps against the back wall.
   for (const [a, kinds, seed] of [[-11, ["couch", "mattress", "boxspring", "tv", "desk"], 41], [12, ["dresser", "armchair", "tv", "bookshelf", "mattress"], 43]]) {
     const heap = createJunkPile(kinds, seed, { width: 7, depth: 3 });
@@ -107,6 +122,23 @@ export function buildStation(scene, site, heightAt, removed = []) {
   group.updateMatrixWorld(true);
 
   return group;
+}
+
+function recycleSign() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#3f7a33";
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "700 64px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("RECYCLING", 256, 68);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.6 });
 }
 
 function signMaterial() {

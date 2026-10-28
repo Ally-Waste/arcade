@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { decodeDistrict } from "../src/district-format.js";
 import { TRAFFIC, createTraffic, pointOn, signalAt } from "../src/traffic.js";
-import { TRICKS, createSense, detectTricks, createCombo, stepCombo } from "../src/tricks.js";
+import { TRICKS, createCombo, stepCombo } from "../src/tricks.js";
 import { STEP, createTruck, stepTruck } from "../src/truck.js";
 import { createWorld } from "../src/world.js";
 import { insideRing } from "../src/streets.js";
@@ -19,7 +19,7 @@ const inBuilding = (x, z) =>
 // A traffic with only what a test places, on a flat world so the truck sits still.
 const flat = { ...world, heightAt: () => 0, gradientAt: (x, z, out) => ((out.x = 0), (out.z = 0), out) };
 function quiet(signalNodes = new Set()) {
-  return createTraffic(district, { heightAt: () => 0, walls: world.walls, signalNodes, rules: { ...TRAFFIC, cars: [1, 1], buses: 0 } });
+  return createTraffic(district, { heightAt: () => 0, signalNodes, rules: { ...TRAFFIC, cars: [1, 1], buses: 0 } });
 }
 const parked = (x, z, heading) => ({ ...createTruck({ x, z, heading }, flat), y: 0, groundY: 0 });
 
@@ -41,7 +41,7 @@ test("lanes run on the roadway, right of the centre on two-way streets", () => {
 });
 
 test("a minute of traffic around a parked truck moves, keeps out of buildings, and never charges a parked truck for a hit", () => {
-  const traffic = createTraffic(district, { heightAt: world.heightAt, walls: world.walls, signalNodes: new Set() });
+  const traffic = createTraffic(district, { heightAt: world.heightAt, signalNodes: new Set() });
   const truck = createTruck(district.start, world);
   traffic.populate(truck);
   let moved = 0;
@@ -124,46 +124,33 @@ test("a driver stops at a red light, and goes on the green", () => {
   assert.notEqual(car.edge, edge, "it went on when the light changed");
 });
 
-test("passing a car close at speed is a near miss; hitting it is a crash that costs speed and the multiplier", () => {
+test("bumping a car is soft: the truck stops short and loses its speed, the car stops, nudged, and its driver honks", () => {
   const traffic = quiet();
   const car = traffic.vehicles.find((v) => v.kind === "sedan");
   const e = traffic.net.edges.find((x) => !x.alley && x.len > 120 && x.lanes.length >= 1);
   traffic.place(car, e, 0, e.len / 2);
-  car.v = 0;
-  car.v0 = 0.001;
+  car.v = 6;
   const h = car.heading;
-  const fx = Math.sin(h), fz = Math.cos(h);
-  const rx = -fz, rz = fx;
-
-  // Alongside, 0.4 m between the truck's side and the car's, at 15 m/s.
-  const side = car.halfWidth + TRICKS.radius + 0.4;
-  const pass = parked(car.x - fx * 30 + rx * side, car.z - fz * 30 + rz * side, h);
-  pass.vx = fx * 15;
-  pass.vz = fz * 15;
-  const sense = createSense();
-  const found = [];
-  for (let i = 0; i < 4 / STEP; i++) {
-    stepTruck(pass, { ...IDLE, throttle: 0.3 }, STEP, flat);
-    traffic.step(STEP, pass);
-    found.push(...detectTricks(sense, pass, STEP, traffic.obstacles(pass), TRICKS));
-  }
-  assert.deepEqual(found, ["near"]);
-
-  // Head on into its side at 15 m/s.
-  traffic.place(car, e, 0, e.len / 2);
-  car.v = 0;
-  const ram = parked(car.x + rx * 12, car.z + rz * 12, Math.atan2(-rx, -rz));
-  ram.vx = -rx * 15;
-  ram.vz = -rz * 15;
+  const rx = -Math.cos(h), rz = Math.sin(h);
+  // Into its side at 12 m/s.
+  const ram = parked(car.x + rx * 10, car.z + rz * 10, Math.atan2(-rx, -rz));
+  ram.vx = -rx * 12;
+  ram.vz = -rz * 12;
   const combo = createCombo();
   combo.level = 3;
-  let crashed = false;
+  let lost = false;
+  let hardest = 0;
   for (let i = 0; i < 1.5 / STEP; i++) {
     stepTruck(ram, IDLE, STEP, flat);
     traffic.step(STEP, ram);
-    if (stepCombo(combo, STEP, [], ram.bump, TRICKS) === "lost") crashed = true;
+    hardest = Math.max(hardest, ram.bump);
+    if (stepCombo(combo, STEP, [], ram.bump, TRICKS) === "lost") lost = true;
   }
-  assert.ok(crashed && combo.level === 1, "the hit reset the multiplier");
-  assert.ok(Math.hypot(ram.vx, ram.vz) < 12, `the truck kept ${Math.hypot(ram.vx, ram.vz).toFixed(1)} m/s`);
-  assert.ok(Math.hypot(car.offX, car.offZ) > 1, "the car was knocked out of its lane");
+  assert.ok(lost && combo.level === 1, "the hit cost the multiplier");
+  assert.ok(hardest >= TRICKS.crash);
+  assert.ok(Math.hypot(ram.vx, ram.vz) < 5, `the truck kept ${Math.hypot(ram.vx, ram.vz).toFixed(1)} m/s`);
+  assert.ok(Math.hypot(car.offX, car.offZ) <= 0.3, `the car moved ${Math.hypot(car.offX, car.offZ).toFixed(2)} m`);
+  assert.equal(car.yaw, 0, "it did not spin");
+  assert.ok(car.v < 0.5, "it stopped");
+  assert.ok(traffic.honks.some((k) => k.id === car.id), "its driver honked");
 });
