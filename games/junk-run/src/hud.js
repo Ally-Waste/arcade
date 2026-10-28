@@ -1,7 +1,7 @@
 // Everything drawn over the scene. While driving: the clock, the score and multiplier, the distance to the stop in
 // feet or miles, the 8-cell box meter and the mph, plus the countdown and the rank word at a stop. Around a run:
 // the title, the pause and the result card. The map credit stays on at all times (ODbL).
-import { RULES } from "./run.js";
+import { RULES, boxUnits } from "./run.js";
 
 const FT_PER_M = 3.28084;
 const MPH_PER_MS = 2.23694;
@@ -89,7 +89,7 @@ export function createHud(root) {
       set(distance, "distance", run.phase === "over" ? "" : formatDistance(metresToStop));
       distance.classList.toggle("transfer", run.target.kind === "transfer");
       set(speed, "speed", formatSpeed(ms));
-      const units = run.box.reduce((n, item) => n + item.units, 0);
+      const units = boxUnits(run);
       cells.forEach((c, i) => c.classList.toggle("full", i < units));
     },
     showBest(best) {

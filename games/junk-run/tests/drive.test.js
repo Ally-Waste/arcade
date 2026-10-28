@@ -47,7 +47,7 @@ test("on real streets, key-press steering serves two boxes, up Powell and back d
   let minY = Infinity;
   let maxY = -Infinity;
   let air = 0;
-  for (let i = 0; i < 360 / STEP && run.stops < 9; i++) {
+  for (let i = 0; i < 360 / STEP && run.stops < 8; i++) {
     if (run.target !== target) {
       target = run.target;
       pilot = createPilot(plan(graph, truck, target));
@@ -64,15 +64,17 @@ test("on real streets, key-press steering serves two boxes, up Powell and back d
     air = Math.max(air, truck.airTime);
     if (i % 60 === 0) assert.ok(!insideBuilding(truck.x, truck.z), `inside a building at ${truck.x}, ${truck.z}`);
   }
-  assert.equal(run.stops, 9);
+  assert.equal(run.stops, 8);
   assert.ok(maxY - minY > 25, `climbed ${maxY - minY} m`);
   assert.ok(air > 0.3, `longest air ${air} s`);
 });
 
-test("the clock economy: at the autopilot's pace 1.25 a shift lasts two to four minutes, at 0.8 at least a minute and a half", () => {
-  const steady = simulate(1.25);
-  assert.ok(steady.seconds >= 120 && steady.seconds <= 240, `pace 1.25: ${steady.seconds} s`);
+test("the clock economy: the autopilot's shift lasts two to four minutes at pace 1, and no pace runs away", () => {
+  const steady = simulate(1);
+  assert.ok(steady.seconds >= 120 && steady.seconds <= 240, `pace 1: ${steady.seconds} s`);
   assert.ok(steady.dumps >= 1, "it reaches the transfer station");
   const careful = simulate(0.8);
   assert.ok(careful.seconds >= 90 && careful.seconds <= steady.seconds, `pace 0.8: ${careful.seconds} s`);
+  const quick = simulate(1.7);
+  assert.ok(quick.seconds <= 360, `pace 1.7: ${quick.seconds} s`);
 });

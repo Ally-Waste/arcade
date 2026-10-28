@@ -1,46 +1,46 @@
 // The dispatch list: every stop a shift can send the truck to, in order, and the transfer station. The order is the
 // difficulty ramp and teaches the map: the flats along Market first, then up Nob Hill, then across SoMa to the
-// station at its south edge under the freeway. Each box's items add up to the 8-unit capacity, so the box is full
+// station at its south edge under the freeway. Each box's piles add up to the 8-unit capacity, so the box is full
 // when the last stop before the station is loaded.
 //
 // A place is written as a block of a real street: [street, from cross street, toward cross street, metres along,
 // curb side seen driving that way]. It resolves against the district's street centrelines and curb outlines to a
 // ring in the curb lane, the curb point behind it and the street's direction there.
 
-export const ITEMS = {
-  couch: { name: "couch", units: 3, lb: 150 },
-  fridge: { name: "fridge", units: 3, lb: 250 },
-  mattress: { name: "mattress", units: 2, lb: 60 },
-  pile: { name: "pile", units: 1, lb: 40 },
-};
+import { JUNK_KINDS } from "./junk-models.js";
 
-const { couch, fridge, mattress, pile } = ITEMS;
-
-// [name, place, item], box by box. Each box's items fill the 8 units, and its last stop is in SoMa, so the run to
-// the station is short. Legs grow and climb through the list: the first box stays on the flats along Market and
-// in SoMa, the second climbs Powell, the third crosses the Financial District to the top of Nob Hill.
+// [name, place, pile], box by box. A pile is the items left at that curb; its weight and box units are theirs
+// added up, and the heavier stops have the bigger piles. Each box's piles fill the 8 units exactly. The first box
+// runs down Market and into SoMa, the second stays near the station, the third climbs Powell, the fourth climbs
+// California St to the top of Nob Hill and comes back down to SoMa.
 export const RAMP = [
-  ["Market St", ["MARKET ST", "MONTGOMERY ST", "04TH ST", 244, "right"], couch],
-  ["Market & 4th", ["MARKET ST", "04TH ST", "05TH ST", 90, "left"], mattress],
-  ["4th & Mission", ["04TH ST", "MISSION ST", "HOWARD ST", 80, "right"], pile],
-  ["Folsom & 4th", ["FOLSOM ST", "04TH ST", "03RD ST", 60, "left"], mattress],
+  ["Market St", ["MARKET ST", "MONTGOMERY ST", "04TH ST", 244, "right"], ["couch", "bags"]],
+  ["Market & 4th", ["MARKET ST", "04TH ST", "05TH ST", 90, "left"], ["boxes", "bags"]],
+  ["4th & Howard", ["04TH ST", "HOWARD ST", "FOLSOM ST", 60, "right"], ["tv", "bags"]],
 
-  ["3rd & Folsom", ["03RD ST", "FOLSOM ST", "HOWARD ST", 60, "left"], couch],
-  ["Mission & 3rd", ["MISSION ST", "03RD ST", "04TH ST", 100, "left"], pile],
-  ["Stockton & O'Farrell", ["STOCKTON ST", "OFARRELL ST", "GEARY ST", 60, "right"], pile],
-  ["Powell & Sutter", ["POWELL ST", "SUTTER ST", "BUSH ST", 40, "right"], mattress],
-  ["5th & Market", ["05TH ST", "MARKET ST", "MISSION ST", 80, "left"], pile],
+  ["Folsom & 5th", ["FOLSOM ST", "05TH ST", "04TH ST", 60, "left"], ["fridge", "boxes"]],
+  ["5th & Howard", ["05TH ST", "HOWARD ST", "MISSION ST", 50, "right"], ["mattress", "boxes", "bags"]],
 
-  ["2nd & Folsom", ["02ND ST", "FOLSOM ST", "HOWARD ST", 60, "right"], pile],
-  ["Montgomery & Sutter", ["MONTGOMERY ST", "SUTTER ST", "BUSH ST", 50, "left"], pile],
-  ["California & Kearny", ["CALIFORNIA ST", "KEARNY ST", "GRANT AVE", 90, "right"], pile],
-  ["Mason & Pine", ["MASON ST", "PINE ST", "CALIFORNIA ST", 50, "right"], fridge],
-  ["Mason & Geary", ["MASON ST", "GEARY ST", "OFARRELL ST", 50, "left"], pile],
-  ["4th & Jessie", ["04TH ST", "JESSIE ST", "MISSION ST", 30, "left"], pile],
+  ["4th & Mission", ["04TH ST", "MISSION ST", "HOWARD ST", 80, "right"], ["armchair", "boxes"]],
+  ["Powell & Sutter", ["POWELL ST", "SUTTER ST", "BUSH ST", 40, "right"], ["mattress", "bags"]],
+  ["5th & Market", ["05TH ST", "MARKET ST", "MISSION ST", 80, "left"], ["tv", "bags"]],
+
+  ["California & Kearny", ["CALIFORNIA ST", "KEARNY ST", "GRANT AVE", 90, "right"], ["boxes", "bags"]],
+  ["Mason & Pine", ["MASON ST", "PINE ST", "CALIFORNIA ST", 50, "right"], ["fridge", "boxes"]],
+  ["4th & Jessie", ["04TH ST", "JESSIE ST", "MISSION ST", 30, "left"], ["tv", "bags"]],
+
+  ["2nd & Folsom", ["02ND ST", "FOLSOM ST", "HOWARD ST", 60, "right"], ["couch", "boxes"]],
+  ["3rd & Folsom", ["03RD ST", "FOLSOM ST", "HOWARD ST", 60, "left"], ["dresser", "boxes", "bags"]],
 ];
 // After the last stop the list starts again at the second box, past the first minute's teaching stops.
-export const LOOP_FROM = 4;
+export const LOOP_FROM = 3;
 export const TRANSFER = ["Transfer station", ["HARRISON ST", "04TH ST", "03RD ST", 60, "right"]];
+
+export const pileOf = (items) => ({
+  items,
+  units: items.reduce((n, kind) => n + JUNK_KINDS[kind].units, 0),
+  lb: items.reduce((n, kind) => n + JUNK_KINDS[kind].lb, 0),
+});
 
 const CURB_LANE = 3; // m from the curb to the ring's centre: a parked truck's half width and a little room
 const SIDEWALK = 2.5; // m between a building front and the curb where a block has no curb outline
@@ -139,6 +139,6 @@ export function resolvePlace(district, [street, from, toward, metres, side]) {
 
 // The whole dispatch for a district: the jobs in order, where the list loops, and the transfer station.
 export function createDispatch(district) {
-  const jobs = RAMP.map(([name, place, item]) => ({ name, item, ...resolvePlace(district, place) }));
+  const jobs = RAMP.map(([name, place, items]) => ({ name, pile: pileOf(items), ...resolvePlace(district, place) }));
   return { jobs, loopFrom: LOOP_FROM, transfer: { name: TRANSFER[0], ...resolvePlace(district, TRANSFER[1]) } };
 }

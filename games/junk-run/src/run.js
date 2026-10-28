@@ -1,9 +1,10 @@
 // One shift, per the approved concept (docs/concept.md). Title, a countdown, then a 60 s clock. One assigned stop
 // at a time from the dispatch list. Stop with the truck fully inside the ring and the crew loads in a second;
 // partly inside, they walk and it takes three. Par is the straight line at 30 mph. Under par is Fast, under 1.5×
-// par is OK, slower is Slow, and each rank buys back a share of par: a far stop pays more time than a near one.
-// The item's weight times the multiplier goes to the score. When the next item will not fit in the 8-unit box,
-// the stop is the transfer station, which empties it for time.
+// par is OK, slower is Slow, and the rank buys time back. The run to the transfer station is ranked the same way.
+// Each stop is a pile, and the whole pile goes in the box: its weight times the multiplier goes to the score. A stop
+// is only dispatched when its pile fits; when the next pile would not fit in the 8-unit box, the stop is the
+// transfer station, which empties it for time.
 //
 // Phases, and what moves between them:
 //   title --start--> countdown --(3 s)--> driving --(clock 0)--> over --start--> countdown (a fresh run)
@@ -21,18 +22,18 @@ export const RULES = {
   loadFull: 1, // s to load with the truck fully inside the ring
   loadPartial: 3, // s with part of it inside
   parSpeed: 13.41, // m/s, 30 mph
-  // Shares of par, tuned with tools/simulate.mjs so a steady driver's shift runs two to four minutes.
+  // s bought back, tuned with tools/simulate.mjs so a steady driver's shift runs two to four minutes.
   ranks: [
-    { name: "Fast", within: 1, refund: 1 },
-    { name: "OK", within: 1.5, refund: 0.7 },
-    { name: "Slow", within: Infinity, refund: 0.3 },
+    { name: "Fast", within: 1, bonus: 20 },
+    { name: "OK", within: 1.5, bonus: 12 },
+    { name: "Slow", within: Infinity, bonus: 5 },
   ],
-  dumpBonus: 2, // s per unit emptied
+  dumpBonus: 2, // s per unit emptied, on top of the rank
   truckHalf: [1.2, 3.6], // m half width and half length of the truck's footprint
   tricks: TRICKS,
 };
 
-// dispatch: { jobs: [{name, x, z, item, ...}], loopFrom, transfer: {name, x, z} } from dispatch.js.
+// dispatch: { jobs: [{name, x, z, pile: {items, units, lb}, ...}], loopFrom, transfer: {name, x, z} } from dispatch.js.
 export function createRun(dispatch, start, rules = RULES, phase = "title") {
   const run = {
     rules,
@@ -42,7 +43,7 @@ export function createRun(dispatch, start, rules = RULES, phase = "title") {
     countdown: rules.countdown,
     clock: rules.clock,
     next: 0, // index into dispatch.jobs
-    box: [], // items loaded since the last dump
+    box: [], // piles loaded since the last dump
     score: 0,
     hauled: 0, // lb loaded this shift
     stops: 0, // pickups loaded this shift: communities served
@@ -58,7 +59,7 @@ export function createRun(dispatch, start, rules = RULES, phase = "title") {
   return run;
 }
 
-export const boxUnits = (run) => run.box.reduce((n, item) => n + item.units, 0);
+export const boxUnits = (run) => run.box.reduce((n, pile) => n + pile.units, 0);
 export const distanceToTarget = (run, x, z) => Math.hypot(run.target.x - x, run.target.z - z);
 
 function assign(run, target, from) {
@@ -140,27 +141,26 @@ export function stepRun(run, truck, dt, obstacles = []) {
 
   run.progress = 0;
   const here = run.target;
+  const rank = r.ranks.find((k) => run.elapsed <= run.par * k.within);
   if (here.kind === "transfer") {
     const units = boxUnits(run);
-    const bonus = units * r.dumpBonus;
+    const bonus = rank.bonus + units * r.dumpBonus;
     run.clock += bonus;
-    events.push({ type: "dumped", units, items: run.box, bonus });
+    events.push({ type: "dumped", units, piles: run.box, rank: rank.name, bonus });
     run.box = [];
   } else {
-    const rank = r.ranks.find((k) => run.elapsed <= run.par * k.within);
-    const points = here.item.lb * run.combo.level;
-    const bonus = Math.round(rank.refund * run.par);
-    run.clock += bonus;
-    run.box.push(here.item);
+    const points = here.pile.lb * run.combo.level;
+    run.clock += rank.bonus;
+    run.box.push(here.pile);
     run.stops++;
-    run.hauled += here.item.lb;
+    run.hauled += here.pile.lb;
     run.score += points;
     const jobs = run.dispatch.jobs;
     run.next = run.next + 1 < jobs.length ? run.next + 1 : run.dispatch.loopFrom;
-    events.push({ type: "loaded", stop: here, item: here.item, rank: rank.name, bonus, points, multiplier: run.combo.level });
+    events.push({ type: "loaded", stop: here, pile: here.pile, rank: rank.name, bonus: rank.bonus, points, multiplier: run.combo.level });
   }
   const upcoming = run.dispatch.jobs[run.next];
-  const full = boxUnits(run) + upcoming.item.units > r.capacity;
+  const full = boxUnits(run) + upcoming.pile.units > r.capacity;
   assign(run, full ? { kind: "transfer", ...run.dispatch.transfer } : { kind: "pickup", ...upcoming }, here);
   return events;
 }

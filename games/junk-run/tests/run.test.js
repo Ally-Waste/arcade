@@ -1,13 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ITEMS } from "../src/dispatch.js";
+import { pileOf } from "../src/dispatch.js";
 import { RULES, boxUnits, crash, createRun, press, ringCover, stepRun } from "../src/run.js";
 
-const { couch, fridge, mattress, pile } = ITEMS;
-const job = (name, x, z, item) => ({ name, x, z, item });
-// Box one is 3 + 2 + 3 = 8 units; then a pile, a couch and another pile. The list loops back to the pile.
+// Box one is 3 + 2 + 3 = 8 units; then 1, 3 and 1 more. The list loops back to D.
+const couch = pileOf(["couch"]); // 3 units, 150 lb
+const mattress = pileOf(["mattress"]); // 2, 60 lb
+const fridge = pileOf(["fridge"]); // 3, 250 lb
+const bags = pileOf(["bags"]); // 1
+const job = (name, x, z, pile) => ({ name, x, z, pile });
 const dispatch = {
-  jobs: [job("A", 0, 100, couch), job("B", 100, 0, mattress), job("C", 0, -100, fridge), job("D", 100, 100, pile), job("E", -50, 50, couch), job("F", 50, -50, pile)],
+  jobs: [job("A", 0, 100, couch), job("B", 100, 0, mattress), job("C", 0, -100, fridge), job("D", 100, 100, bags), job("E", -50, 50, couch), job("F", 50, -50, bags)],
   loopFrom: 3,
   transfer: { name: "Station", x: -100, z: 0 },
 };
@@ -79,7 +82,7 @@ test("fully inside loads in a second, partly inside takes three, rolling never l
   assert.deepEqual(types(wait(run, at(dispatch.jobs[0], { dx: 6 }), 0.3)), ["loaded"]);
 });
 
-test("the rank compares the time taken with par, the straight line at 30 mph, and buys back a share of it", () => {
+test("the rank compares the time taken with par, the straight line at 30 mph", () => {
   const par = 100 / RULES.parSpeed; // A is 100 m from the start: 7.5 s
   const rankAfter = (seconds) => {
     const run = driving();
@@ -87,12 +90,12 @@ test("the rank compares the time taken with par, the straight line at 30 mph, an
     const loaded = wait(run, at(dispatch.jobs[0]), RULES.loadFull + 0.02).find((e) => e.type === "loaded");
     return [loaded.rank, loaded.bonus];
   };
-  assert.deepEqual(rankAfter(par - 0.5), ["Fast", Math.round(par)]);
-  assert.deepEqual(rankAfter(par * 1.3), ["OK", Math.round(par * 0.7)]);
-  assert.deepEqual(rankAfter(par * 2), ["Slow", Math.round(par * 0.3)]);
+  assert.deepEqual(rankAfter(par - 0.5), ["Fast", 20]);
+  assert.deepEqual(rankAfter(par * 1.3), ["OK", 12]);
+  assert.deepEqual(rankAfter(par * 2), ["Slow", 5]);
 });
 
-test("a full box sends the truck to the transfer station, which empties it for 2 s a unit", () => {
+test("a full box sends the truck to the transfer station, which empties it for its rank and 2 s a unit", () => {
   const run = driving();
   for (const name of ["A", "B", "C"]) {
     assert.equal(run.target.name, name);
@@ -103,15 +106,16 @@ test("a full box sends the truck to the transfer station, which empties it for 2
   const clock = run.clock;
   const dumped = wait(run, at(dispatch.transfer), RULES.loadFull + 0.02).find((e) => e.type === "dumped");
   assert.equal(dumped.units, 8);
-  assert.equal(dumped.bonus, 16);
+  assert.equal(dumped.rank, "Fast", "parked straight in the bay");
+  assert.equal(dumped.bonus, 20 + 16);
   assert.equal(boxUnits(run), 0);
-  assert.ok(Math.abs(run.clock - (clock + 16 - RULES.loadFull)) < 0.05);
+  assert.ok(Math.abs(run.clock - (clock + 36 - RULES.loadFull)) < 0.05);
   assert.equal(run.target.name, "D");
   assert.equal(run.stops, 3);
   assert.equal(run.hauled, couch.lb + mattress.lb + fridge.lb);
 });
 
-test("an item that will not fit sends the truck to the station first, and the list loops past the teaching stops", () => {
+test("a pile that will not fit sends the truck to the station first, and the list loops past the teaching stops", () => {
   const run = driving({ ...RULES, capacity: 6 });
   serve(run); // couch, 3
   serve(run); // mattress, 5: the 3-unit fridge will not fit in 6
@@ -129,7 +133,7 @@ test("an item that will not fit sends the truck to the station first, and the li
   assert.equal(run.target.name, "D", "after F the list loops to D");
 });
 
-test("each item scores its weight times the multiplier", () => {
+test("each pile scores its weight times the multiplier", () => {
   const run = driving();
   run.combo.level = 3;
   const loaded = wait(run, at(dispatch.jobs[0]), RULES.loadFull + 0.02).find((e) => e.type === "loaded");

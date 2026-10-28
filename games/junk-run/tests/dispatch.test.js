@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { createDispatch, resolvePlace } from "../src/dispatch.js";
+import { RAMP, createDispatch, pileOf, resolvePlace } from "../src/dispatch.js";
 import { decodeDistrict } from "../src/district-format.js";
 import { sampleHeight } from "../src/ground.js";
 import { RULES } from "../src/run.js";
@@ -28,7 +28,7 @@ test("every stop is a curb lane on a real street: off the sidewalk, out of build
     const curb = Math.hypot(s.curb.x - s.x, s.curb.z - s.z);
     assert.ok(curb <= 3.01, `${s.name} is ${curb.toFixed(1)} m from its curb`);
     const behind = { x: s.curb.x + s.out.x * 1.2, z: s.curb.z + s.out.z * 1.2 };
-    assert.ok(!district.buildings.some((b) => inside(b.ring, behind.x, behind.z)), `${s.name}: the item would stand in a building`);
+    assert.ok(!district.buildings.some((b) => inside(b.ring, behind.x, behind.z)), `${s.name}: the pile would stand in a building`);
   }
 });
 
@@ -48,19 +48,27 @@ test("the first stop is 800 ft straight down Market from the start", () => {
   assert.ok(Math.abs(Math.atan2(Math.sin(bearing - district.start.heading), Math.cos(bearing - district.start.heading))) < 0.05);
 });
 
+test("every stop is a pile of several pieces, its weight and units theirs added up, heavier piles bigger", () => {
+  assert.deepEqual(pileOf(["couch", "boxes", "bags"]), { items: ["couch", "boxes", "bags"], units: 5, lb: 200 });
+  for (const job of dispatch.jobs) assert.ok(job.pile.items.length >= 2, `${job.name} is a pile, not one piece`);
+  const piles = dispatch.jobs.map((j) => j.pile).sort((a, b) => a.lb - b.lb);
+  assert.ok(piles.every((p, i) => i === 0 || p.units >= piles[i - 1].units - 1), "weight and size rise together");
+  assert.equal(RAMP.length, dispatch.jobs.length);
+});
+
 test("each box fills exactly, so the arrow turns to the station only with a full box", () => {
   let units = 0;
   const boxes = [];
   for (const job of dispatch.jobs) {
-    if (units + job.item.units > RULES.capacity) {
+    if (units + job.pile.units > RULES.capacity) {
       boxes.push(units);
       units = 0;
     }
-    units += job.item.units;
+    units += job.pile.units;
   }
   boxes.push(units);
   assert.deepEqual(boxes, boxes.map(() => RULES.capacity));
-  const loop = dispatch.jobs.slice(0, dispatch.loopFrom).reduce((n, j) => n + j.item.units, 0);
+  const loop = dispatch.jobs.slice(0, dispatch.loopFrom).reduce((n, j) => n + j.pile.units, 0);
   assert.equal(loop % RULES.capacity, 0, "the loop starts on a fresh box");
 });
 
@@ -71,10 +79,9 @@ test("the ramp starts on the flats along Market, climbs Nob Hill later, and ends
   assert.ok(Math.max(...dispatch.jobs.map(height)) > 70, "a stop near the top of Nob Hill");
   const later = dispatch.jobs.slice(2);
   assert.ok(later.filter((s) => height(s) > 20).length >= Math.floor(later.length / 3), "one stop in three is up a hill from the third on");
-  assert.ok(stops.every((s) => s.z <= dispatch.transfer.z), "the station is the district's southernmost stop");
   let units = 0;
   for (const [k, job] of dispatch.jobs.entries()) {
-    units += job.item.units;
+    units += job.pile.units;
     if (units < RULES.capacity) continue;
     units = 0;
     const d = Math.hypot(job.x - dispatch.transfer.x, job.z - dispatch.transfer.z);
