@@ -43,6 +43,7 @@ export function createMeasure({ stats, backend, device, finish, renderer }, { dr
       triangles: Math.round(mean(take(tris))),
       trianglesMax: take(tris).reduce((a, b) => Math.max(a, b), 0),
       ...transfer(),
+      gpuMB: globalThis.__junk ? gpuMemory(globalThis.__junk.scene) : null,
     };
   };
   window.__junkMeasure = {
@@ -77,8 +78,45 @@ export function createMeasure({ stats, backend, device, finish, renderer }, { dr
       tris.push(s.triangles);
       if (frames.length % 30 === 0) {
         const m = summary(300);
-        panel.textContent = `${m.backend}  ${m.fps} fps\nframe p50 ${m.frameMsP50} ms  p95 ${m.frameMsP95} ms\ncpu p50 ${m.cpuMsP50} ms  p95 ${m.cpuMsP95} ms\n${m.draws} draws  ${(m.triangles / 1e6).toFixed(2)} M tris\n${m.transferKB} KB over the wire`;
+        panel.textContent = `${m.backend}  ${m.fps} fps\nframe p50 ${m.frameMsP50} ms  p95 ${m.frameMsP95} ms\ncpu p50 ${m.cpuMsP50} ms  p95 ${m.cpuMsP95} ms\n${m.draws} draws  ${(m.triangles / 1e6).toFixed(2)} M tris\n${m.gpuMB?.total ?? "?"} MB on the GPU\n${m.transferKB} KB over the wire`;
       }
     },
   };
+}
+
+// What the scene keeps on the GPU, estimated from what was uploaded: every texture a material or uniform holds
+// (with a third more for mipmaps), every shadow map, and every geometry buffer. The drawing buffer is left out.
+const CHANNELS = { 1021: 1, 1022: 3, 1023: 4, 1028: 1, 1030: 2 };
+export function gpuMemory(scene) {
+  const textures = new Set();
+  const buffers = new Set();
+  let shadow = 0;
+  const addTexture = (t) => t?.isTexture && textures.add(t);
+  scene.traverse((o) => {
+    if (o.isLight && o.shadow?.map) shadow += o.shadow.map.width * o.shadow.map.height * 8;
+    if (o.geometry) {
+      for (const a of Object.values(o.geometry.attributes)) buffers.add(a.isInterleavedBufferAttribute ? a.data : a);
+      if (o.geometry.index) buffers.add(o.geometry.index);
+      if (o.instanceMatrix) buffers.add(o.instanceMatrix);
+      if (o.instanceColor) buffers.add(o.instanceColor);
+    }
+    for (const m of [o.material].flat()) {
+      if (!m) continue;
+      for (const v of Object.values(m)) addTexture(v);
+      for (const u of Object.values(m.uniforms ?? m.userData?.uniforms ?? {})) addTexture(u?.value);
+    }
+  });
+  let tex = 0;
+  for (const t of textures) {
+    const img = t.image;
+    const w = img?.width ?? 0;
+    const h = img?.height ?? 0;
+    const px = (CHANNELS[t.format] ?? 4) * (t.type === 1015 ? 4 : t.type === 1016 ? 2 : 1);
+    const mips = t.generateMipmaps && t.minFilter !== 1006 && t.minFilter !== 1003 ? 4 / 3 : 1;
+    tex += w * h * px * mips;
+  }
+  let geo = 0;
+  for (const b of buffers) geo += b.array.byteLength;
+  const mb = (n) => Math.round(n / 1e5) / 10;
+  return { textures: mb(tex), shadow: mb(shadow), geometry: mb(geo), total: mb(tex + shadow + geo) };
 }
