@@ -102,6 +102,11 @@ Nick changed three more on 2026-10-27, after the traffic landed. They replace th
 7. The truck's load is not shown. The roll-up door stays closed, with the Ally lockup on it, and the HUD shows one fullness bar instead of the 8 cells. The box holds all five piles, so the bar reaches full at the fifth stop.
 8. The shift ends at the dump. After the fifth stop the arrow points to the transfer station; dumping there finishes the shift, with a bonus for the time left, and the result card follows. The 60 s clock and the Fast, OK and Slow bonuses stay, so a clock that runs out first ends the shift short of the dump.
 
+And two on the feel:
+
+9. Clean driving pays. Reaching a stop, or the station, without a crash since the last one pays a Clean bonus of 250 points, and clean stops in a row raise it: 250, 500, 750 and on. A crash (a hit the truck drove into at 3 m/s or more, or a reset with R) ends the streak. Settling straight into the ring, fully inside, without rolling through it first, pays a Smooth bonus of 100. Neither is multiplied; both sit beside the trick multiplier. Every award pops up under the score and settles into it, and the result card shows the best clean streak.
+10. Hits look and feel like hits, scaled by how hard: sparks and paint chips off the contact point, a camera shake and a field-of-view punch, a warm flash at the screen's edges, the body jolting on its springs, and the existing bump and crunch sounds. Cars that are hit shove and spin. No words: a hit still costs only speed and the multiplier.
+
 ## Changes from the concept
 
 Made while building the loop on 2026-10-27. Run lengths come from `node games/junk-run/tools/simulate.mjs`, which plays whole shifts with the autopilot at several paces under the real rules.

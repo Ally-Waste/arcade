@@ -19,6 +19,7 @@ export function createHud(root) {
     "beforeend",
     `<div class="hud" data-hud>
       <div class="score"><b class="pixel" data-score>0</b><span class="combo pixel" data-combo>×1<i></i></span></div>
+      <div class="pops pixel" data-pops></div>
       <div class="clock pixel" data-clock>60</div>
       <div class="distance pixel" data-distance></div>
       <div class="meter" data-meter><i></i></div>
@@ -41,6 +42,9 @@ export function createHud(root) {
   const callout = $("callout");
   const paused = $("paused");
   const card = $("card");
+  const pops = $("pops");
+  let shown = 0; // the score as the counter shows it, rolling up to the real one
+  let lastNow = 0;
   let calloutUntil = 0;
   const last = {};
   const set = (el, key, value) => {
@@ -64,6 +68,18 @@ export function createHud(root) {
     bump(what) {
       pop(what === "score" ? score : combo);
     },
+    // Points popping up under the score and settling into it, one after another: [{ text, kind }].
+    award(items) {
+      items.forEach(({ text, kind }, i) => {
+        const el = document.createElement("div");
+        el.textContent = text;
+        el.className = kind ?? "";
+        el.style.setProperty("--i", i);
+        el.style.animationDelay = `${i * 140}ms`;
+        el.addEventListener("animationend", () => el.remove());
+        pops.append(el);
+      });
+    },
     update(run, metresToStop, ms, now) {
       hud.classList.toggle("away", run.phase === "title");
       paused.hidden = run.phase !== "paused";
@@ -71,7 +87,13 @@ export function createHud(root) {
       else if (now > calloutUntil) set(callout, "callout", "");
       set(clock, "clock", String(Math.ceil(run.clock)));
       clock.classList.toggle("low", run.phase === "driving" && run.clock < 10);
-      set(score, "score", formatNumber(run.score));
+      // The counter rolls up to the score, and starts at once on a new shift.
+      const dt = Math.min(0.1, (now - lastNow) / 1000);
+      lastNow = now;
+      shown = run.score < shown ? run.score : shown + (run.score - shown) * (1 - Math.exp(-5 * dt));
+      if (run.score - shown < 1) shown = run.score;
+      set(score, "score", formatNumber(Math.round(shown)));
+      score.classList.toggle("zero", run.score === 0);
       const level = run.combo.level;
       set(combo.firstChild, "combo", `×${level}`);
       combo.classList.toggle("hot", level > 1);
@@ -92,6 +114,7 @@ export function createHud(root) {
           <div><b class="pixel">${run.stops}</b><span>communities served</span></div>
           <div><b class="pixel">×${run.combo.best}</b><span>best multiplier</span></div>
           ${run.finished ? `<div><b class="pixel">+${formatNumber(run.finish)}</b><span>time left</span></div>` : ""}
+          ${run.bestStreak ? `<div><b class="pixel">${run.bestStreak}</b><span>clean in a row</span></div>` : ""}
         </div>
         <div class="key pixel">Enter</div>`;
       card.hidden = false;

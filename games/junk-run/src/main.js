@@ -10,6 +10,7 @@ import { buildPiles } from "./piles.js";
 import { buildStation } from "./station.js";
 import { decodeDistrict } from "./district-format.js";
 import { createHud } from "./hud.js";
+import { createImpactFx } from "./impact-fx.js";
 import { createInput } from "./input.js";
 import { createMarkers } from "./markers.js";
 import { createMeasure } from "./measure.js";
@@ -81,6 +82,7 @@ const markers = createMarkers(scene, world);
 const curbside = createCurbside(scene, world, piles, site.floor);
 const chase = createChaseCamera(camera, world);
 const hud = createHud(app);
+const impacts = createImpactFx(scene, app);
 const traffic = createTraffic(district, { heightAt: world.heightAt, walls: world.walls, signalNodes: signalNodes(artData()?.streets) });
 const trafficView = createTrafficView(scene, traffic);
 // The cable cars ring their bells as they go.
@@ -169,6 +171,8 @@ document.addEventListener("visibilitychange", () => {
   audio.setHidden(document.hidden);
 });
 const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: true };
+const awardLines = (awards) =>
+  awards.map((a) => ({ kind: a.kind, text: a.kind === "clean" ? `Clean${a.streak > 1 ? ` ×${a.streak}` : ""} +${a.points}` : `Smooth +${a.points}` }));
 
 addEventListener("resize", resize);
 function resize() {
@@ -210,7 +214,9 @@ function poseTruck(alpha, dt) {
   view.lean += (Math.max(-0.08, Math.min(0.08, truck.yawRate * v * 0.006)) - view.lean) * (1 - Math.exp(-5 * dt));
   model.root.position.set(x, y, z);
   model.root.rotation.set(view.pitch, heading, view.roll, "YXZ");
-  model.body.rotation.set(view.squat, 0, view.lean);
+  // A hit jolts the body on its springs.
+  const jolt = impacts.shake * impacts.shake * 0.07;
+  model.body.rotation.set(view.squat + Math.sin(performance.now() * 0.041) * jolt, 0, view.lean + Math.sin(performance.now() * 0.033 + 1) * jolt);
   model.animate(input.controls.steer, v * dt);
   return Object.assign(pose, truck, { x, y, z, heading });
 }
@@ -239,9 +245,11 @@ function frame(now) {
     prev.z = truck.z;
     prev.heading = truck.heading;
     const drive = run.phase === "driving" ? controls : IDLE;
+    truck.hit = null;
     if (moving) stepTruck(truck, drive, STEP, world);
     if (run.phase === "driving") shiftTime += STEP;
     traffic.step(STEP, truck, { view: inView, elapsed: shiftTime });
+    if (truck.hit) impacts.hit(truck.hit, truck.y);
     if (run.phase !== "paused") audio.step(truck, drive, world, STEP);
     events.push(...stepRun(run, truck, STEP, traffic.obstacles(truck, 16, near)));
     acc -= STEP;
@@ -250,9 +258,12 @@ function frame(now) {
     if (e.type === "go") hud.say("Go", now, 0.8);
     if (e.type === "loaded") {
       hud.say(`${e.rank} +${e.bonus}`, now);
-      hud.bump("score");
+      hud.award([{ text: `+${e.points.toLocaleString("en-US")}${e.multiplier > 1 ? ` ×${e.multiplier}` : ""}` }, ...awardLines(e.awards)]);
     }
-    if (e.type === "dumped") hud.say(e.rank, now, 2);
+    if (e.type === "dumped") {
+      hud.say(e.rank, now, 2);
+      hud.award([...(e.finish ? [{ text: `Time +${e.finish.toLocaleString("en-US")}` }] : []), ...awardLines(e.awards)]);
+    }
     if (e.type === "combo" && e.change === "up") hud.bump("combo");
     if (e.type === "over") {
       if (run.score > best) {
@@ -270,7 +281,8 @@ function frame(now) {
     resultAt = null;
     hud.showResult(run);
   }
-  chase.update(poseTruck(run.phase === "paused" ? 1 : acc / STEP, run.phase === "paused" ? 0 : dt), dt);
+  impacts.update(run.phase === "paused" ? 0 : dt, world.heightAt);
+  chase.update(poseTruck(run.phase === "paused" ? 1 : acc / STEP, run.phase === "paused" ? 0 : dt), dt, impacts.shake);
   if (run.phase === "title") orbit(now / 1000);
   title.show(run.phase === "title");
   model.setDoor(run.progress > 0 || curbside.dumping ? 1 : 0, dt);

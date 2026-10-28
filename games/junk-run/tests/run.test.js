@@ -21,6 +21,7 @@ const wait = (run, truck, seconds) => {
   return events;
 };
 const types = (events) => events.map((e) => e.type);
+const awarded = (e) => e.awards.reduce((n, a) => n + a.points, 0);
 const driving = (rules = RULES) => {
   const run = createRun(dispatch, start, rules);
   press(run, "start");
@@ -108,7 +109,7 @@ test("after the last stop the box is full and the arrow turns to the station, wh
   const dumped = events[0];
   assert.equal(dumped.units, 8);
   assert.equal(dumped.finish, Math.ceil(clock - RULES.loadFull) * RULES.finishBonus, "a bonus for every second left");
-  assert.equal(run.score, score + dumped.finish);
+  assert.equal(run.score, score + dumped.finish + awarded(dumped));
   assert.ok(run.finished && events[1].finished);
   assert.equal(run.phase, "over");
   assert.equal(run.stops, 3);
@@ -120,10 +121,11 @@ test("each pile scores its weight times the multiplier", () => {
   run.combo.level = 3;
   const loaded = wait(run, at(dispatch.jobs[0]), RULES.loadFull + 0.02).find((e) => e.type === "loaded");
   assert.equal(loaded.points, 450);
-  assert.equal(run.score, 450);
+  assert.equal(run.score, 450 + awarded(loaded));
   run.combo.level = 1;
-  serve(run);
-  assert.equal(run.score, 450 + mattress.lb);
+  const before = run.score;
+  const next = wait(run, at(run.target), RULES.loadFull + 0.02).find((e) => e.type === "loaded");
+  assert.equal(run.score, before + mattress.lb + awarded(next));
 });
 
 test("a hard hit or a reset to the road drops the multiplier to ×1; a scrape does not", () => {
@@ -148,4 +150,36 @@ test("the shift ends early when the clock runs out", () => {
   assert.equal(run.finished, false);
   assert.equal(run.clock, 0);
   assert.deepEqual(press(run, "pause"), []);
+});
+
+test("clean stops in a row pay a rising bonus, and a crash ends the streak", () => {
+  const run = driving();
+  const clean = (e) => e.awards.find((a) => a.kind === "clean");
+  const first = wait(run, at(run.target), RULES.loadFull + 0.02).find((e) => e.type === "loaded");
+  assert.deepEqual(clean(first), { kind: "clean", streak: 1, points: RULES.clean });
+  const second = wait(run, at(run.target), RULES.loadFull + 0.02).find((e) => e.type === "loaded");
+  assert.deepEqual(clean(second), { kind: "clean", streak: 2, points: 2 * RULES.clean });
+  wait(run, at(dispatch.transfer, { bump: RULES.tricks.crash + 1 }), STEP);
+  const third = wait(run, at(run.target), RULES.loadFull + 0.02).find((e) => e.type === "loaded");
+  assert.equal(clean(third), undefined, "a crash on the way: no clean bonus");
+  assert.equal(run.streak, 0);
+  assert.equal(run.bestStreak, 2);
+  const dumped = wait(run, at(run.target), RULES.loadFull + 0.02).find((e) => e.type === "dumped");
+  assert.deepEqual(clean(dumped), { kind: "clean", streak: 1, points: RULES.clean }, "a new streak starts");
+});
+
+test("settling fully inside the ring first time is smooth; rolling through it first, or stopping half in, is not", () => {
+  const smooth = (e) => e.awards.some((a) => a.kind === "smooth");
+  let run = driving();
+  assert.ok(smooth(wait(run, at(run.target), RULES.loadFull + 0.02).find((e) => e.type === "loaded")));
+
+  run = driving();
+  const target = run.target;
+  wait(run, at(target, { speed: 9 }), 0.1);
+  wait(run, at(target, { dx: 12, speed: 9 }), 0.1);
+  assert.ok(!smooth(wait(run, at(target), RULES.loadFull + 0.02).find((e) => e.type === "loaded")), "it overshot");
+
+  run = driving();
+  const half = wait(run, at(run.target, { dx: 6 }), RULES.loadPartial + 0.05).find((e) => e.type === "loaded");
+  assert.ok(!smooth(half), "it stopped half in");
 });

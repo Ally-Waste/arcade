@@ -55,6 +55,9 @@ canvas {
   line-height: 1;
   transform-origin: left center;
 }
+.score b.zero {
+  color: var(--ink-mute);
+}
 .combo {
   position: relative;
   font-size: 28px;
@@ -84,6 +87,61 @@ canvas {
 @keyframes bump {
   from {
     transform: scale(1.25);
+  }
+}
+.pops {
+  position: absolute;
+  top: 24px;
+  left: 28px;
+}
+/* A bonus rises from below the score, holds, then settles into it. */
+.pops div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  font-size: 34px;
+  line-height: 1;
+  color: var(--accent);
+  transform-origin: left top;
+  opacity: 0;
+  animation: settle 780ms var(--ease-out) both;
+}
+.pops div.clean {
+  color: var(--stop);
+}
+@keyframes settle {
+  0% {
+    opacity: 0;
+    transform: translate(24px, calc(150px + var(--i) * 46px)) scale(1.5);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(0, calc(120px + var(--i) * 46px)) scale(1.15);
+  }
+  62% {
+    opacity: 1;
+    transform: translate(0, calc(110px + var(--i) * 46px)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.55);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pops div {
+    animation-name: fade;
+    transform: translate(0, calc(110px + var(--i) * 46px));
+  }
+  @keyframes fade {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    20%,
+    70% {
+      opacity: 1;
+    }
   }
 }
 .clock {
@@ -358,4 +416,12 @@ button.key:focus-visible {
   font: 12px/1.45 var(--pixel);
   color: #e8f6c8;
   pointer-events: none;
+}
+
+.hit-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(255, 150, 70, 0.6) 100%);
 }

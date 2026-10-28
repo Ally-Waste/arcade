@@ -53,6 +53,7 @@ const push = { x: 0, z: 0, nx: 0, nz: 0, depth: 0 };
 export function stepTruck(t, input, dt, world, k = TUNING) {
   t.impact = 0;
   t.bump = 0;
+  t.hit = null;
   let fx = Math.sin(t.heading);
   let fz = Math.cos(t.heading);
   if (t.grounded) {
@@ -142,6 +143,10 @@ function collide(t, walls, k) {
     const dvt = Math.sign(vt) * Math.min(Math.abs(vt), j * k.scrape);
     t.vx += push.nz * dvt;
     t.vz -= push.nx * dvt;
-    t.bump = Math.max(t.bump, -vn);
+    if (-vn > t.bump) {
+      t.bump = -vn;
+      // Where it hit and which way the wall faces, for the sparks.
+      t.hit = { x: t.x + ox - push.nx * k.radius, z: t.z + oz - push.nz * k.radius, nx: push.nx, nz: push.nz, speed: -vn };
+    }
   }
 }

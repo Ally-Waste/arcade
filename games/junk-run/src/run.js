@@ -6,6 +6,10 @@
 // so it is full at the last one, and the arrow turns to the station. Dumping there finishes the shift, with a bonus
 // for each second left on the clock. A clock that runs out first ends the shift short of the dump.
 //
+// Clean driving pays too: reaching a stop (or the station) without a crash since the last one is a Clean bonus,
+// and clean stops in a row raise it (+250, +500, +750...); a crash ends the streak. Settling straight into the ring
+// fully inside, without rolling through it first, is a Smooth bonus. Neither is multiplied.
+//
 // Phases, and what moves between them:
 //   title --start--> countdown --(3 s)--> driving --(dump, or clock 0)--> over --start--> countdown (a fresh run)
 //   countdown, driving --pause--> paused --resume--> back where it was
@@ -28,6 +32,8 @@ export const RULES = {
     { name: "Slow", within: Infinity, bonus: 8 },
   ],
   finishBonus: 10, // points a second left on the clock at the dump
+  clean: 250, // points for a stop reached without a crash, times the clean streak
+  smooth: 100, // points for settling fully inside the ring first time
   truckHalf: [1.2, 3.6], // m half width and half length of the truck's footprint
   tricks: TRICKS,
 };
@@ -56,6 +62,11 @@ export function createRun(dispatch, start, rules = RULES, phase = "title") {
     capacity: dispatch.jobs.reduce((n, j) => n + j.pile.units, 0), // box units: every stop's pile
     finished: false, // dumped before the clock ran out
     finish: 0, // points paid for the time left at the dump
+    streak: 0, // clean stops in a row
+    bestStreak: 0,
+    crashed: false, // a crash since the last stop
+    settled: null, // how the truck first came to rest in this stop's ring: "fully" | "partly"
+    overshot: false, // the truck went into this stop's ring and out of it again
   };
   assign(run, { kind: "pickup", ...dispatch.jobs[0] }, start);
   return run;
@@ -66,6 +77,9 @@ export const distanceToTarget = (run, x, z) => Math.hypot(run.target.x - x, run.
 
 function assign(run, target, from) {
   run.target = target;
+  run.crashed = false;
+  run.settled = null;
+  run.overshot = false;
   run.par = Math.hypot(target.x - from.x, target.z - from.z) / run.rules.parSpeed;
   run.elapsed = 0;
 }
@@ -89,8 +103,9 @@ export function press(run, action) {
   return [];
 }
 
-// A reset to the road counts as a crash for the multiplier.
+// A reset to the road counts as a crash for the multiplier and the clean streak.
 export function crash(run) {
+  run.crashed = true;
   return stepCombo(run.combo, 0, [], Infinity, run.rules.tricks) === "lost" ? [{ type: "combo", change: "lost", level: 1 }] : [];
 }
 
@@ -134,9 +149,13 @@ export function stepRun(run, truck, dt, obstacles = []) {
   for (const kind of tricks) events.push({ type: "trick", kind });
   const change = stepCombo(run.combo, dt, tricks, truck.bump ?? 0, r.tricks);
   if (change) events.push({ type: "combo", change, level: run.combo.level });
+  if ((truck.bump ?? 0) >= r.tricks.crash) run.crashed = true;
 
+  const was = run.inRing;
   run.inRing = ringCover(run, truck);
   const stopped = Math.hypot(truck.vx, truck.vz) < r.stopSpeed;
+  if (was !== "out" && run.inRing === "out" && !run.settled) run.overshot = true;
+  if (stopped && run.inRing !== "out" && !run.settled) run.settled = run.inRing;
   const rate = run.inRing === "fully" ? 1 / r.loadFull : run.inRing === "partly" ? 1 / r.loadPartial : 0;
   run.progress = stopped && rate ? Math.min(1, run.progress + rate * dt) : 0;
   if (run.progress < 1) return events;
@@ -144,6 +163,12 @@ export function stepRun(run, truck, dt, obstacles = []) {
   run.progress = 0;
   const here = run.target;
   const rank = r.ranks.find((k) => run.elapsed <= run.par * k.within);
+  const awards = [];
+  run.streak = run.crashed ? 0 : run.streak + 1;
+  run.bestStreak = Math.max(run.bestStreak, run.streak);
+  if (run.streak) awards.push({ kind: "clean", streak: run.streak, points: r.clean * run.streak });
+  if (run.settled === "fully" && !run.overshot) awards.push({ kind: "smooth", points: r.smooth });
+  for (const a of awards) run.score += a.points;
   if (here.kind === "transfer") {
     // The finale: the box empties, the time left is paid out, and the shift is done.
     const finish = Math.ceil(run.clock) * r.finishBonus;
@@ -151,7 +176,7 @@ export function stepRun(run, truck, dt, obstacles = []) {
     run.finish = finish;
     run.finished = true;
     run.phase = "over";
-    events.push({ type: "dumped", units: boxUnits(run), piles: run.box, rank: rank.name, finish }, { type: "over", finished: true });
+    events.push({ type: "dumped", units: boxUnits(run), piles: run.box, rank: rank.name, finish, awards }, { type: "over", finished: true });
     return events;
   }
   const points = here.pile.lb * run.combo.level;
@@ -161,7 +186,7 @@ export function stepRun(run, truck, dt, obstacles = []) {
   run.hauled += here.pile.lb;
   run.score += points;
   run.next++;
-  events.push({ type: "loaded", stop: here, pile: here.pile, rank: rank.name, bonus: rank.bonus, points, multiplier: run.combo.level });
+  events.push({ type: "loaded", stop: here, pile: here.pile, rank: rank.name, bonus: rank.bonus, points, multiplier: run.combo.level, awards });
   const upcoming = run.dispatch.jobs[run.next];
   assign(run, upcoming ? { kind: "pickup", ...upcoming } : { kind: "transfer", ...run.dispatch.transfer }, here);
   return events;

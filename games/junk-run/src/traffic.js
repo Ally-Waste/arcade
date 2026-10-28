@@ -558,6 +558,8 @@ export function createTraffic(district, { heightAt = () => 0, walls = null, sign
         const arm = px * hit.nx + pz * hit.nz;
         // The truck's own speed into the vehicle is what counts against the driver; being rear-ended is not.
         truck.bump = Math.max(truck.bump ?? 0, -(truck.vx * hit.nx + truck.vz * hit.nz));
+        // Where it hit and how hard, either way round, for the effects.
+        if (-vn > (truck.hit?.speed ?? 0)) truck.hit = { x: cx - hit.nx * TRUCK.radius, z: cz - hit.nz * TRUCK.radius, nx: hit.nx, nz: hit.nz, speed: -vn };
         truck.vx += (hit.nx * j) / TRUCK.mass;
         truck.vz += (hit.nz * j) / TRUCK.mass;
         truck.yawRate += (j * arm) / TRUCK.mass / 6;
