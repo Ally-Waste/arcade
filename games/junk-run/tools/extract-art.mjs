@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { encodeArt } from "../src/art-format.js";
-import { decodeTerrain, parseGeoData, readSfb1, resampleTerrain, ringOverlaps } from "./district-lib.mjs";
+import { ROAD_FLAGS, decodeTerrain, parseGeoData, readSfb1, resampleTerrain, ringOverlaps } from "./district-lib.mjs";
 
 // The district file's box, where the ground classes stay at 1 m (plus a margin the camera sees across).
 const DISTRICT = { x0: -1400, z0: -1000, x1: 800, z1: 1000 };
@@ -87,6 +87,47 @@ const inBox = (x, z) => x >= box.x0 && x <= box.x1 && z >= box.z0 && z <= box.z1
 const trees = [];
 for (let k = 0; k < geo.trees.length; k += 4) if (inBox(geo.trees[k], geo.trees[k + 1])) trees.push(...geo.trees.slice(k, k + 4));
 
+// Streets over the core for paint and furniture: drivable links, signals at their nodes, which link ends face a stop
+// sign (GEO.roadGraph control and stopMask, tools/geo-roadgraph.mjs in the source), the neighbourhood of each link,
+// Muni stops and trolleybus wires.
+const RG = geo.roadGraph;
+const NOT_DRIVABLE = ROAD_FLAGS.freeway | ROAD_FLAGS.tunnel | ROAD_FLAGS.ramp | ROAD_FLAGS.pedestrian | ROAD_FLAGS.private;
+const incident = Array.from({ length: RG.nodes.length / 2 }, () => []);
+RG.links.forEach(([a, b], li) => {
+  incident[a].push(li);
+  incident[b].push(li);
+});
+const stopFacing = (node, li) => {
+  const slot = incident[node].indexOf(li);
+  return slot >= 0 && slot < 31 && ((RG.stopMask[node] >> slot) & 1) === 1;
+};
+const nodeMap = new Map();
+const streetNodes = [];
+const signals = [];
+const nodeOf = (n) => {
+  if (!nodeMap.has(n)) {
+    nodeMap.set(n, streetNodes.length / 2);
+    streetNodes.push(RG.nodes[2 * n], RG.nodes[2 * n + 1]);
+    signals.push(RG.control[n] === 1 ? 1 : 0);
+  }
+  return nodeMap.get(n);
+};
+const links = [];
+RG.links.forEach(([a, b, nameIdx, width, lanes, dir, inner, flags], li) => {
+  if (flags & NOT_DRIVABLE) return;
+  const pts = [RG.nodes[2 * a], RG.nodes[2 * a + 1], ...inner, RG.nodes[2 * b], RG.nodes[2 * b + 1]];
+  let any = false;
+  for (let k = 0; k < pts.length && !any; k += 2) any = inBox(pts[k], pts[k + 1]);
+  if (!any) return;
+  links.push({ a: nodeOf(a), b: nodeOf(b), name: RG.names[nameIdx], width, lanes, oneway: Math.sign(dir), flags, pts, stopA: stopFacing(a, li), stopB: stopFacing(b, li), nhood: RG.nhoods[RG.linkNhood[li]] ?? "" });
+});
+const muni = [];
+for (let k = 0; k < geo.muniStops.length; k += 3) if (inBox(geo.muniStops[k], geo.muniStops[k + 1])) muni.push(...geo.muniStops.slice(k, k + 3));
+const trolley = geo.trolley.filter((t) => {
+  for (let k = 0; k < t.pts.length; k += 2) if (inBox(t.pts[k], t.pts[k + 1])) return true;
+  return false;
+});
+
 const landmarks = Object.fromEntries(Object.entries(geo.landmarks).filter(([, v]) => v.slug && inBox(v.x, v.z)));
 
 const art = {
@@ -105,6 +146,9 @@ const art = {
   parks: geo.parks.flatMap((p) => p.rings).filter((r) => r.length >= 6 && ringOverlaps(r, box)),
   piers: geo.piers.filter((p) => p.ring.length >= 6).map((p) => ({ ring: p.ring, name: p.name })),
   water: geo.water.filter((w) => w.ring.length >= 6).map((w) => w.ring),
+  streets: { nodes: streetNodes, signals, links },
+  muni,
+  trolley,
   landmarks,
   bayBridge: geo.bridges.bayBridge,
   source: "slop-sanfrancisco (MIT): DataSF footprints, lidar heights, street trees, curbs (PDDL/CC0); USGS 3DEP DEM; © OpenStreetMap contributors (ODbL): landmark parts, piers, bridges",
@@ -127,6 +171,11 @@ console.log(
       blocks: art.blocks.length,
       parks: art.parks.length,
       piers: art.piers.length,
+      streets: links.length,
+      signals: signals.filter(Boolean).length,
+      stopEnds: links.reduce((n, l) => n + l.stopA + l.stopB, 0),
+      muniStops: muni.length / 3,
+      trolleyWays: trolley.length,
       landmarks: Object.keys(landmarks),
       raw: kb(raw.length),
       gzip: kb(gz.length),

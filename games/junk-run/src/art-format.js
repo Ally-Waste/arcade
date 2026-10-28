@@ -10,6 +10,10 @@
 //   coarseMask the same at 4 m over the whole box
 //   trees     Float32Array [x, z, class, dbh, ...]        DataSF street trees; class indexes treeClasses
 //   blocks [{ring, island}], parks [ring], piers [{ring, name}], water [ring]
+//   streets   {nodes Float32Array [x, z, ...], signals Uint8Array per node, links [{a, b, name, width, lanes, oneway,
+//             flags, pts Float32Array, stopA, stopB, nhood}]}   stopA/B: a stop sign faces traffic arriving at that end
+//   muni      Float32Array [x, z, shelter, ...]   Muni stops
+//   trolley   [{pts Float32Array, oneway}]         trolleybus contact wires (OSM trolley_wire=yes)
 //   landmarks {name: site}    GEO.landmarks site records (ring, base, groundTop, topH, parts, slug, ...)
 //   bayBridge                 GEO.bridges.bayBridge
 import { pack, packRings, unpack, unpackRings } from "./district-format.js";
@@ -28,6 +32,11 @@ export function encodeArt(a) {
   const parks = packRings(a.parks);
   const piers = packRings(a.piers.map((p) => p.ring));
   const water = packRings(a.water);
+  const st = a.streets;
+  const streetPts = packRings(st.links.map((l) => l.pts));
+  const trolley = packRings(a.trolley.map((t) => t.pts));
+  const names = [...new Set(st.links.map((l) => l.name))];
+  const nhoods = [...new Set(st.links.map((l) => l.nhood))];
   const header = {
     format: "junk-run-art",
     version: 1,
@@ -41,6 +50,8 @@ export function encodeArt(a) {
     mask: { cell: a.mask.cell, originX: a.mask.originX, originZ: a.mask.originZ, w: a.mask.w, h: a.mask.h, classes: a.mask.classes },
     coarseMask: { cell: a.coarseMask.cell, originX: a.coarseMask.originX, originZ: a.coarseMask.originZ, w: a.coarseMask.w, h: a.coarseMask.h },
     pierNames: a.piers.map((p) => p.name),
+    streetNames: names,
+    nhoods,
     landmarks: a.landmarks,
     bayBridge: a.bayBridge,
     source: a.source,
@@ -83,6 +94,22 @@ export function encodeArt(a) {
     pierPts: piers.pool,
     waterCounts: water.counts,
     waterPts: water.pool,
+    streetNodes: Int16Array.from(st.nodes, dm),
+    signals: Uint8Array.from(st.signals),
+    linkEnds: Uint16Array.from(st.links.flatMap((l) => [l.a, l.b])),
+    linkName: Uint16Array.from(st.links, (l) => names.indexOf(l.name)),
+    linkWidth: Uint16Array.from(st.links, (l) => dm(l.width)),
+    linkLanes: Uint8Array.from(st.links, (l) => l.lanes),
+    linkOneway: Int8Array.from(st.links, (l) => l.oneway),
+    linkFlags: Uint8Array.from(st.links, (l) => l.flags),
+    linkStops: Uint8Array.from(st.links, (l) => (l.stopA ? 1 : 0) | (l.stopB ? 2 : 0)),
+    linkNhood: Uint8Array.from(st.links, (l) => nhoods.indexOf(l.nhood)),
+    linkPtCounts: streetPts.counts,
+    linkPts: streetPts.pool,
+    muni: Int16Array.from({ length: a.muni.length }, (_, k) => (k % 3 === 2 ? a.muni[k] : dm(a.muni[k]))),
+    trolleyCounts: trolley.counts,
+    trolleyPts: trolley.pool,
+    trolleyOneway: Int8Array.from(a.trolley, (t) => t.oneway),
   });
 }
 
@@ -140,6 +167,25 @@ export function decodeArt(bytes) {
     parks: unpackRings(s.parkCounts, s.parkPts),
     piers: unpackRings(s.pierCounts, s.pierPts).map((ring, k) => ({ ring, name: h.pierNames[k] })),
     water: unpackRings(s.waterCounts, s.waterPts),
+    streets: {
+      nodes: Float32Array.from(s.streetNodes, fromDm),
+      signals: s.signals,
+      links: unpackRings(s.linkPtCounts, s.linkPts).map((pts, k) => ({
+        a: s.linkEnds[2 * k],
+        b: s.linkEnds[2 * k + 1],
+        name: h.streetNames[s.linkName[k]],
+        width: s.linkWidth[k] / 10,
+        lanes: s.linkLanes[k],
+        oneway: s.linkOneway[k],
+        flags: s.linkFlags[k],
+        pts,
+        stopA: (s.linkStops[k] & 1) === 1,
+        stopB: (s.linkStops[k] & 2) === 2,
+        nhood: h.nhoods[s.linkNhood[k]],
+      })),
+    },
+    muni: Float32Array.from(s.muni, (v, k) => (k % 3 === 2 ? v : fromDm(v))),
+    trolley: unpackRings(s.trolleyCounts, s.trolleyPts).map((pts, k) => ({ pts, oneway: s.trolleyOneway[k] })),
     landmarks: h.landmarks,
     bayBridge: h.bayBridge,
     source: h.source,

@@ -13,6 +13,7 @@ import { FOG, PALETTE, STYLES, facadeFor, hash } from "./look.js";
 import { ROOF, createTiles, look } from "./mesh-builder.js";
 import { offsetLine, trimLine } from "./lines.js";
 import { createScenery } from "./scenery.js";
+import { buildStreets } from "./streets.js";
 import { buildBuildings } from "./sf/buildings.js";
 import { buildGround } from "./sf/ground.js";
 import { buildLandmarks } from "./sf/landmarks.js";
@@ -84,7 +85,8 @@ export function buildCity(district, scene) {
   if (!sfGround.drawn) createScenery(district, scene);
   const sfTrees = art ? buildTrees(art, scene, { groundAt, district }) : { drawn: false };
   parts.push(sfTrees);
-  const furniture = createFurniture(district, scene, ground, { trees: !sfTrees.drawn });
+  const streets = art ? buildStreets(art, scene, { groundAt, district }) : { drawn: false };
+  const furniture = createFurniture(district, scene, ground, { trees: !sfTrees.drawn, lights: !streets.drawn });
 
   // A tile shows while the fog at its highest point has not yet hidden it.
   const reach = tiles.map((m) => {
@@ -98,7 +100,7 @@ export function buildCity(district, scene) {
     tileTriangles: triangles,
     tiles: tiles.length,
     furniture: furniture.counts,
-    art: { ground: sfGround.stats, buildings: sfBuildings.stats, landmarks: sfLandmarks.stats, trees: sfTrees.stats },
+    art: { ground: sfGround.stats, buildings: sfBuildings.stats, landmarks: sfLandmarks.stats, trees: sfTrees.stats, streets: streets.stats },
     update(camera) {
       lighting.update(camera, groundAt);
       for (const p of parts) p.update?.(camera);

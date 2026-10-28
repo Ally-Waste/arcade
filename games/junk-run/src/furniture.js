@@ -118,20 +118,20 @@ function instanced(geometry, spots, material, { shadow = false, scale = () => 1,
   return mesh;
 }
 
-export function createFurniture(d, scene, ground, { trees: withTrees = true } = {}) {
+export function createFurniture(d, scene, ground, { trees: withTrees = true, lights = true } = {}) {
   const name = (l) => d.names[l.name];
   const market = (l) => name(l) === "MARKET ST";
   const material = withHeightFog(new THREE.MeshLambertMaterial({ vertexColors: true }));
 
-  const golds = curbside(d, ground, { step: 32, inset: 0.7, keep: market });
-  const cobras = curbside(d, ground, { step: 44, inset: 0.6, keep: (l) => !market(l) && l.width >= 9 && name(l) !== "THE EMBARCADERO" });
+  const golds = lights ? curbside(d, ground, { step: 32, inset: 0.7, keep: market }) : [];
+  const cobras = lights ? curbside(d, ground, { step: 44, inset: 0.6, keep: (l) => !market(l) && l.width >= 9 && name(l) !== "THE EMBARCADERO" }) : [];
   const leafy = (l) => !market(l) && l.width >= 11 && ["soma", "tenderloin", "union-square"].includes(neighbourhood(l.pts[0], l.pts[1]));
   const trees = !withTrees ? [] : [
     ...curbside(d, ground, { step: 15, inset: 1.6, keep: market, phase: 0.5 }),
     ...curbside(d, ground, { step: 19, inset: 1.5, keep: leafy, phase: 0.3 }).filter((s) => hash(s.n * 7 + 1) < 0.55),
     ...parkTrees(d),
   ];
-  const palms = curbside(d, ground, { step: 16, inset: 2.4, keep: (l) => name(l) === "THE EMBARCADERO" });
+  const palms = withTrees ? curbside(d, ground, { step: 16, inset: 2.4, keep: (l) => name(l) === "THE EMBARCADERO" }) : [];
 
   const meshes = [
     instanced(pathOfGold(), golds, material),
@@ -142,7 +142,7 @@ export function createFurniture(d, scene, ground, { trees: withTrees = true } = 
       tint: (s, c) => c.setRGB(0.88 + 0.2 * hash(s.n), 0.92 + 0.14 * hash(s.n + 1), 0.85 + 0.15 * hash(s.n + 2)),
     }),
     instanced(palm(), palms, material, { shadow: true, scale: (s) => 0.9 + 0.25 * hash(s.n + 5) }),
-    wires(d, market, name),
+    ...(lights ? [wires(d, market, name)] : []),
   ];
   for (const m of meshes) scene.add(m);
   return { counts: { lights: golds.length + cobras.length, trees: trees.length, palms: palms.length } };

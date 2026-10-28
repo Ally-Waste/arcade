@@ -16,5 +16,6 @@ export default defineConfig({
   // Junk Run runs on a newer three.js than Breezeway Rush (WebGPURenderer, TSL, SunLight, SkyMesh, RenderPipeline),
   // installed as three-junk so Breezeway Rush's build stays on its own version.
   resolve: { alias: [{ find: /^three(\/.*)?$/, replacement: "three-junk$1" }] },
-  server: { host: "127.0.0.1", fs: { allow: [here("../..")] } },
+  // JUNK_RUN_NO_HMR=1 keeps pages from reloading while files change under them (scripted screenshots).
+  server: { host: "127.0.0.1", fs: { allow: [here("../..")] }, hmr: process.env.JUNK_RUN_NO_HMR ? false : undefined },
 });

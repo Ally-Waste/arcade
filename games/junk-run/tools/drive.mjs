@@ -3,7 +3,7 @@
 // along it with W/A/S/D, stopping in the ring and waiting for the crew), the transfer station when the box is
 // full, a pause, the clock running out, the result card, and Enter again to restart.
 //
-//   node games/junk-run/tools/drive.mjs [--stops 99] [--clock 60] [--pace 1.25] [--renderer webgl|webgpu|webgpu-gl]
+//   node games/junk-run/tools/drive.mjs [--stops 99] [--clock 60] [--pace 1.25] [--renderer webgl|webgpu|webgpu-gl] [--quality high|low]
 //        [--uncapped] [--url https://…/junk-run/] [--out dir] [--viewport 1920x1080] [--no-build] [--frames]
 //        [--no-bench] [--throttle]
 //
@@ -26,6 +26,7 @@ const flag = (name, fallback) => {
   return i === -1 ? fallback : args[i + 1];
 };
 const renderer = flag("renderer", "webgl");
+const quality = flag("quality", "");
 const stopsWanted = Number(flag("stops", 99));
 const clock = flag("clock");
 const pace = Number(flag("pace", 1.25));
@@ -70,7 +71,7 @@ cdp.on("Network.loadingFinished", (e) => {
   if (r) r.bytes = e.encodedDataLength;
 });
 
-const url = `${base}${base.includes("?") ? "&" : "?"}measure=1&renderer=${renderer}${clock ? `&clock=${clock}` : ""}`;
+const url = `${base}${base.includes("?") ? "&" : "?"}measure=1&renderer=${renderer}${clock ? `&clock=${clock}` : ""}${quality ? `&quality=${quality}` : ""}`;
 const t0 = Date.now();
 // --throttle slows the first load to 4 Mbit/s so the shell's loading bar can be seen filling.
 if (args.includes("--throttle")) await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 40, downloadThroughput: 500000, uploadThroughput: 500000 });
@@ -296,7 +297,7 @@ const result = {
   shots,
   errors,
 };
-await writeFile(path.join(out, `drive-${renderer}${uncapped ? "-uncapped" : ""}.json`), JSON.stringify(result, null, 2));
+await writeFile(path.join(out, `drive-${renderer}${quality ? `-${quality}` : ""}${uncapped ? "-uncapped" : ""}.json`), JSON.stringify(result, null, 2));
 console.log(JSON.stringify({ ...result, shots: shots.length }, null, 2));
 await browser.close();
 server?.kill();
