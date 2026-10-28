@@ -9,7 +9,7 @@
 // Phases, and what moves between them:
 //   title --start--> countdown --(3 s)--> driving --(clock 0)--> over --start--> countdown (a fresh run)
 //   countdown, driving --pause--> paused --resume--> back where it was
-// stepRun and press return the events they caused, for the HUD, the markers and the sound.
+// stepRun and press return the events they caused, for the HUD and the curbside.
 
 import { TRICKS, createCombo, createSense, detectTricks, stepCombo } from "./tricks.js";
 
