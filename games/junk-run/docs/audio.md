@@ -77,7 +77,7 @@ The thunks are timed by `curbside.js`, which reports what it sees land, so each 
 | Horn | 0.3 | Truck bus |
 | Effects | 0.6 | Each sound normalized to its peak in `sfx.js` |
 
-A limiter at -3 dBFS sits on the master. In the recorded minute (`tools/audio-demo.mjs`, Chrome on a Mac, 2026-10-27), driving above 25 mph measures a median -30 dBFS RMS of music and -27.5 dBFS RMS of truck. The minute integrates to -18.8 LUFS with a true peak of -2.7 dBTP and never clips. Those are meter readings. Nobody has judged the balance by ear yet.
+A limiter at -3 dBFS sits on the master. In the recorded minute (`tools/audio-demo.mjs`, Chrome on a Mac, 2026-10-27), driving above 25 mph measures a median -29.7 dBFS RMS of music and -27.3 dBFS RMS of truck. The minute integrates to -18.8 LUFS with a true peak of -4.0 dBTP and never clips. Three earlier recordings landed between -18.6 and -18.8 LUFS. Those are meter readings. Nobody has judged the balance by ear yet.
 
 ## Browser rules
 
