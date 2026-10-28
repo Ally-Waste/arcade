@@ -1,0 +1,1007 @@
+// Ported from slop-sanfrancisco js/tsl-materials.js (the facade varyings, evaluateApartmentInterior, facadeCell,
+// createCurtainWallMaterial, createPreWarBuildingMaterial, createFacadeBoxes) (MIT, see NOTICE.md). The facade
+// materials: box-local window bays that never straddle a corner, ray-marched rooms behind the glass, storefronts,
+// entrance doors, brick / siding / panel walls in each building's paint, curtain walls reflecting the sky and the
+// city. Changes from the source: ES module imports; WALL_KINDS comes from building-plan.js.
+import * as THREE from "three/webgpu";
+import {
+  Fn,
+  If,
+  abs,
+  attribute,
+  cameraPosition,
+  clamp,
+  color,
+  dot,
+  float,
+  floor,
+  fract,
+  fwidth,
+  length,
+  max,
+  min,
+  mix,
+  mod,
+  modelNormalMatrix,
+  normalGeometry,
+  normalLocal,
+  normalWorldGeometry,
+  normalize,
+  positionGeometry,
+  positionWorld,
+  pow,
+  reflect,
+  sign,
+  sin,
+  smoothstep,
+  step,
+  uniform,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from "three/tsl";
+import { WALL_KINDS } from "./building-plan.js";
+import { bumpNormal, canyonSkyAONode, cityUniforms, filteredPulse, gridLine, hash2D, lineAA, noise2D } from "./tsl-common.js";
+
+// Material caches to prevent duplicate WebGPU WGSL shader compilation across blocks & landmarks
+const _curtainWallCache = new Map();
+const _preWarCache = new Map();
+
+// Camera-independent facade frame: the view/world normal round trip can change the dominant axis on 45-degree
+// walls. Resolve near-ties in the vertex shader and keep that choice flat across each face.
+const facadeNormalVertex = normalize(modelNormalMatrix.mul(normalLocal));
+const facadeWorldNormal = varying(facadeNormalVertex, 'vFacadeWorldNormal').normalize();
+const facadeAlongZ = varying(
+  step(abs(facadeNormalVertex.z).sub(0.0001), abs(facadeNormalVertex.x)),
+  'vFacadeAlongZ'
+).setInterpolation(THREE.InterpolationSamplingType.FLAT, THREE.InterpolationSamplingMode.EITHER);
+
+/**
+ * Lightweight, Fast-Compiling 3D Parallax Apartment Interior Mapping (Upper Floors Only)
+ * Modelled directly after `interior()` in `three/addons/generators/city/SkyscraperGenerator.js`:
+ * - Evaluates `origin`, `dir`, `boxMin`, and `boxMax` in true world meters (isotropic 1:1:1 scale)
+ *   so 3D room perspective is accurate from all viewing angles.
+ * - Each apartment room spans 2.5 window bays wide (~6.8m) × 1 story tall (~3.5m) × ~5.2m deep,
+ *   set back behind the facade so neighbouring windows look into the same full-sized room.
+ * - Includes left & right fabric drapes hung just inside the window frame (`winUV`) from a 6-swatch
+ *   domestic palette that block interior glow (`emit = 0.20`) so drapes silhouette against lit rooms.
+ * - Once windows shrink to a pixel or two (`fwNode`: pixel footprint in cells) rooms glow at the mean lit level (with
+ *   a lit room's tint), drapes at their mean coverage & lamps fade out, so distant towers don't twinkle in motion.
+ * - Returns `vec4(roomColor, litEmit)`.
+ */
+const evaluateApartmentInterior = Fn(([uCoord, vCoord, winUV, cellId, winWNode, floorHNode, seedNode, warmthNode, litProbNode, fwNode]) => {
+  const u = float(uCoord).toVar();
+  const v = float(vCoord).toVar();
+  const wUV = vec2(winUV).toVar();
+  const cid = vec2(cellId).toVar();
+  const wW = float(winWNode).toVar();
+  const fH = float(floorHNode).toVar();
+
+  // Room module (SkyscraperGenerator.js lines 959-975):
+  // Each room spans an INTEGER 2 or 3 window bays wide (~5.4m - 8.1m) and an INTEGER bay phase
+  // offset per floor so partition walls ALWAYS land behind masonry piers/mullions, never mid-window!
+  const floorIdx = floor(v.div(fH)).toVar();
+  const fHash1 = fract(sin(floorIdx.mul(41.3).add(seedNode)).mul(43758.5453));
+  const fHash2 = fract(sin(floorIdx.mul(73.7).add(seedNode.mul(1.7))).mul(43758.5453));
+  const roomBays = mix(float(2.0), float(3.0), step(0.5, fHash1)).toVar();
+  const roomPhase = floor(fHash2.mul(roomBays)).toVar();
+
+  const gridU = u.div(wW);
+  const roomU = gridU.add(roomPhase).div(roomBays).toVar();
+  const roomIdx = floor(roomU).toVar();
+  const roomId = vec2(roomIdx, floorIdx).toVar();
+
+  const roomW = wW.mul(roomBays).toVar();
+  const roomH = fH.mul(0.92).toVar();
+  const setback = float(0.12);
+  const depth = roomH.mul(1.55).toVar();
+
+  // Pixel entry position `origin` in world meters relative to the multi-bay room center:
+  // Window sill (wUV.y=0) sits ~0.75m above the room floor; window lintel (wUV.y=1) sits ~0.58m below the ceiling
+  const originX = fract(roomU).sub(0.5).mul(roomW).toVar();
+  const originY = wUV.y.sub(0.46).mul(roomH.mul(0.62)).toVar();
+
+  // View ray `dir` in world meters in the room's (across, up, depth) frame. `across` runs along the wall's tangent
+  // (+x on walls facing ±z, +z on walls facing ±x, turning with walls that follow a non-grid street)
+  const rayWorld = normalize(positionWorld.sub(cameraPosition)).toVar();
+  const tSign = mix(sign(facadeWorldNormal.z).negate(), sign(facadeWorldNormal.x), facadeAlongZ);
+  const dirX = dot(rayWorld, vec3(facadeWorldNormal.z.negate(), 0.0, facadeWorldNormal.x).mul(tSign)).toVar();
+  const dirY = rayWorld.y.toVar();
+  const dirZ = max(abs(dot(rayWorld, facadeWorldNormal)), 0.05).toVar();
+
+  // Slab intersection with the far planes of the room box:
+  // [-halfW .. +halfW] x [-halfH .. +halfH] x [setback .. setback + depth]
+  const halfW = roomW.mul(0.5).toVar();
+  const halfH = roomH.mul(0.5).toVar();
+  const tFarX = halfW.sub(originX.mul(sign(dirX))).div(max(abs(dirX), 0.0001)).toVar();
+  const tFarY = halfH.sub(originY.mul(sign(dirY))).div(max(abs(dirY), 0.0001)).toVar();
+  const tFarZ = setback.add(depth).div(dirZ).toVar();
+  const t = min(min(tFarX, tFarY), tFarZ).toVar();
+  const hit = vec3(originX.add(dirX.mul(t)), originY.add(dirY.mul(t)), dirZ.mul(t)).toVar();
+
+  // Normalized 0..1 coordinates inside the room box (SkyscraperGenerator.js line 1150)
+  const q = clamp(
+    vec3(
+      hit.x.div(roomW).add(0.5),
+      hit.y.div(roomH).add(0.5),
+      hit.z.sub(setback).div(depth)
+    ),
+    vec3(0.0),
+    vec3(1.0)
+  ).toVar();
+
+  const onBack = step(tFarZ, tFarX).mul(step(tFarZ, tFarY)).toVar();
+  const isYPlane = step(tFarY, tFarX).mul(step(tFarY, tFarZ)).toVar();
+  const onCeil = isYPlane.mul(step(0.0, dirY)).toVar();
+  const onFloor = isYPlane.mul(float(1.0).sub(step(0.0, dirY))).toVar();
+
+  // Per-room hashes & bulb temperature (SkyscraperGenerator.js lines 1162-1171)
+  const seed1 = hash2D(roomId.add(vec2(seedNode, 19.4))).toVar();
+  const seed2 = hash2D(roomId.add(vec2(seedNode.mul(1.9), 83.1))).toVar();
+  const seed3 = hash2D(roomId.add(vec2(63.2, seedNode.mul(0.7)))).toVar();
+  const lod = smoothstep(0.3, 0.8, max(fwNode.x, fwNode.y)).toVar();
+  const litRoom = step(float(1.0).sub(litProbNode), seed3).toVar();
+  const lit = mix(litRoom, 1.0, lod).toVar();
+
+  const warmLight = mix(color(0xffb845), color(0xffe49c), seed1);
+  const coolLight = mix(color(0xdfe8ff), color(0x9fb6ff), seed2);
+  const lightCol = mix(coolLight, warmLight, step(float(1.0).sub(warmthNode), seed2)).toVar();
+
+  // Room shell: muted plaster walls with skirting board, wood floorboards + rug, ceiling lamp, back-wall door & art
+  const wallBase = mix(mix(color(0x9a8b73), color(0x6f7a82), seed1), color(0xb9ad97), seed2.mul(0.6)).toVar();
+  const wallCol = mix(wallBase, wallBase.mul(0.5), smoothstep(0.06, 0.04, q.y)).toVar();
+
+  const seam = step(0.92, fract(q.x.mul(7.0)));
+  const boards = mix(color(0x4a3320), color(0x6a4c30), seed1).mul(float(1.0).sub(seam.mul(0.3)));
+  const rug = mix(color(0x7a3b32), color(0x3a5760), seed2);
+  const inRug = step(abs(q.x.sub(0.5)), 0.28).mul(step(abs(q.z.sub(0.58)), 0.25));
+  const floorCol = mix(boards, rug, inRug.mul(0.88)).toVar();
+
+  const lamp = smoothstep(0.18, 0.11, length(vec2(q.x.sub(0.5), q.z.sub(0.5)))).mul(float(1.0).sub(lod));
+  const ceilBase = mix(wallBase, color(0xe8e2d5), 0.28);
+  const ceilCol = mix(ceilBase, lightCol.mul(mix(float(0.85), float(3.8), lit)), lamp).toVar();
+
+  const doorX = mix(float(0.24), float(0.76), seed1);
+  const doorCol = mix(color(0x5a4631), color(0x39383c), step(0.5, seed2));
+  const inDoor = step(abs(q.x.sub(doorX)), 0.09).mul(step(abs(q.y.sub(0.34)), 0.34));
+  const picX = mix(float(0.72), float(0.28), step(0.5, seed1));
+  const inPicFrame = step(abs(q.x.sub(picX)), 0.085).mul(step(abs(q.y.sub(0.56)), 0.095));
+  const inPicCanvas = step(abs(q.x.sub(picX)), 0.065).mul(step(abs(q.y.sub(0.56)), 0.075));
+  const picCol = mix(color(0x2c3a4a), color(0x7a5a3a), fract(seed1.add(seed2)));
+  const backWithDoor = mix(wallCol, doorCol, inDoor);
+  const backWithFrame = mix(backWithDoor, color(0x141210), inPicFrame);
+  const backCol = mix(backWithFrame, picCol, inPicCanvas).toVar();
+
+  const shellCol = mix(mix(mix(wallCol, floorCol, onFloor), ceilCol, onCeil), backCol, onBack).toVar();
+
+  // Soft 3D corner ambient occlusion & depth falloff (SkyscraperGenerator.js lines 1176 & 1213-1216)
+  const aoX = smoothstep(0.0, 0.16, q.x).mul(smoothstep(0.0, 0.16, float(1.0).sub(q.x))).toVar();
+  const aoY = smoothstep(0.0, 0.16, q.y).mul(smoothstep(0.0, 0.16, float(1.0).sub(q.y))).toVar();
+  const aoZ = smoothstep(0.0, 0.16, q.z).mul(smoothstep(0.0, 0.16, float(1.0).sub(q.z))).toVar();
+  const edgeAO = mix(mix(aoY.mul(aoZ), aoX.mul(aoZ), isYPlane), aoX.mul(aoY), onBack);
+  const shellAO = mix(float(0.66), float(1.0), edgeAO);
+  const falloff = mix(float(1.0), float(0.42), q.z);
+  const shadedRoom = shellCol.mul(shellAO).mul(falloff).toVar();
+
+  // Curtains hung just inside the glass of each window opening (SkyscraperGenerator.js lines 1274-1302)
+  // Parallax shift onto the curtain plane behind the glass
+  const cUVx = clamp(wUV.x.add(dirX.div(dirZ).mul(0.06)), 0.0, 1.0).toVar();
+  const wSeed1 = hash2D(cid.add(vec2(seedNode.mul(0.8), 41.2))).toVar();
+  const wSeed2 = hash2D(cid.add(vec2(17.9, seedNode.mul(1.3)))).toVar();
+
+  const sL = smoothstep(0.18, 1.0, wSeed1);
+  const sR = smoothstep(0.18, 1.0, wSeed2);
+  const lw = sL.mul(sL).mul(0.48); // Left drape width (0..48% of window width)
+  const rw = sR.mul(sR).mul(0.48); // Right drape width (0..48% of window width)
+  // Drape edges widen to the pixel footprint & pleats fade to their mean shade once they'd shrink below a few pixels
+  const cFw = fwidth(cUVx).toVar();
+  const drapeAA = cFw.add(0.015).toVar();
+  const inLeftDrape = smoothstep(lw.add(drapeAA), lw.sub(drapeAA), cUVx).mul(step(0.03, lw));
+  const inRightDrape = smoothstep(float(1.0).sub(rw).sub(drapeAA), float(1.0).sub(rw).add(drapeAA), cUVx).mul(step(0.03, rw));
+  const inDrape = mix(clamp(max(inLeftDrape, inRightDrape), 0.0, 1.0), 0.29, lod).toVar(); // 0.29: mean drape coverage
+
+  // Domestic curtain fabric palette (cream, taupe, warm grey, dusty blue, sage green, faded terracotta)
+  const pick = fract(seed1.mul(5.7)).mul(5.0);
+  const sw0 = mix(color(0xcabfa6), color(0xd8cdb8), seed2);
+  const sw1 = mix(color(0x8a7a64), color(0x9b8c72), seed2);
+  const sw2 = mix(color(0x5f7079), color(0x6f818b), seed2);
+  const sw3 = mix(color(0x6c7558), color(0x79835f), seed2);
+  const sw4 = mix(color(0x8c5a44), color(0x9a6a52), seed2);
+  const fabric = mix(
+    mix(mix(mix(sw0, sw1, step(1.0, pick)), sw2, step(2.0, pick)), sw3, step(3.0, pick)),
+    sw4,
+    step(4.0, pick)
+  );
+  const pleatWave = sin(cUVx.mul(48.0).add(wSeed1.mul(6.28))).mul(float(1.0).sub(smoothstep(0.6, 1.6, cFw.mul(48.0))));
+  const pleat = pleatWave.mul(0.205).add(0.945);
+  const drapeCol = fabric.mul(pleat).mul(0.92).toVar();
+
+  // A drape only transmits a little of the room's glow (0.20), never out-glowing the interior!
+  const bestCol = mix(shadedRoom, drapeCol, inDrape);
+  const bestEmit = mix(float(1.0), float(0.20), inDrape);
+  const roomWarmth = mix(vec3(1.0), lightCol, lit.mul(0.85));
+  const finalRoomCol = bestCol.mul(roomWarmth).mul(mix(float(0.85), float(1.35), lit));
+
+  return vec4(finalRoomCol, mix(litRoom, litProbNode, lod).mul(bestEmit));
+});
+
+/**
+ * Facade cell coordinates shared by the curtain-wall & pre-war materials: wall UV (u runs along whichever horizontal
+ * axis the wall faces, v is world height), window cell id/UV, bay width, pixel footprint in cells (`fw`, for
+ * filtering) and roof/ground-floor masks.
+ * World-space by default. With `boxLocal` the mesh must come from createFacadeBoxes: u then starts at each wall's
+ * corner and every wall fits a whole number of bays, so no window straddles a corner. `cornerPier` (m, box-local only)
+ * keeps a solid band of wall at both ends of every wall (masonry corners): the bays fill the width between the piers
+ * and `solid` is 1 inside the piers above the ground floor, where callers suppress windows, sills & AC units.
+ * Box-local walls also read their treatment from the per-instance `faces` attribute (see WALL_KINDS / createFacadeBoxes):
+ * `isGroundFloor` is 1 only on storefront ground floors, `door` marks the entrance bay of residential fronts, `back`
+ * the plain common-brick rear & lot-line walls (tinted by the building's `tone`) and `blank` the windowless ones
+ * (folded into `solid`); `wallS`, `wallW`, `wallH`, `fromTop` & `boxSeed` place things on the wall (painted signs).
+ * Plain JS (not Fn) so it inlines into each node graph exactly like hand-written code.
+ */
+function facadeCell(windowWidth, floorHeight, boxLocal, cornerPier = 0, groundBase = boxLocal) {
+  // Box-local walls are told apart by the box's own normals (createFacadeBoxes instances may be turned about +y to
+  // follow a non-grid street); world-space walls by the world normal
+  const nWall = boxLocal ? normalGeometry : facadeWorldNormal;
+  const nW = abs(nWall);
+  const isRoof = step(0.75, nW.y);
+  const alongZ = boxLocal ? step(nW.z, nW.x) : facadeAlongZ;
+  let uCoord = mix(positionWorld.x, positionWorld.z, alongZ);
+  let bayWidth = float(windowWidth);
+  let gridU = uCoord.div(bayWidth);
+  let inPier = float(0.0);
+  let kind = float(WALL_KINDS.shop);
+  let tone = float(0.5);
+  let bayIdx = float(0.0); // bay index along the wall (0 at its corner; -1 / bays inside the corner piers)
+  let bays = float(1.0);
+  // Box-local wall frame: metres along the wall (from its left end, seen facing it), its width & height, metres
+  // below the box's top
+  let wallS = float(0.0);
+  let wallW = float(1.0);
+  let wallH = float(1.0);
+  let fromTop = float(0.0);
+  let boxSeed = float(0.0);
+
+  if (boxLocal) {
+    const box = attribute('box', 'vec4'); // width, height, depth, seed (+ the building's tone in its fraction)
+    const faces = attribute('faces', 'vec4'); // WALL_KINDS of the -x, +x, -z & +z walls
+    const wallWidth = mix(box.x, box.z, alongZ);
+    // The box-local normal's sign tells which wall this is
+    kind = mix(
+      mix(faces.z, faces.w, step(0.0, nWall.z)),
+      mix(faces.x, faces.y, step(0.0, nWall.x)),
+      alongZ
+    );
+    // The seed's fraction (0.1..0.9, never near an integer so floor() is stable on inexact varyings) is the tone
+    tone = fract(box.w).sub(0.1).div(0.8);
+    boxSeed = floor(box.w);
+    // Whole-bay offset per wall so walls don't repeat each other's windows
+    const wallSeed = floor(box.w.add(dot(nWall, vec3(17.0, 0.0, 37.0))));
+    const along = mix(positionGeometry.x, positionGeometry.z, alongZ).add(0.5); // 0..1 from the wall's corner
+    wallW = wallWidth;
+    // Reading left to right for someone facing the wall
+    const flip = mix(step(nWall.z, 0.0), step(0.0, nWall.x), alongZ);
+    wallS = mix(along, float(1.0).sub(along), flip).mul(wallWidth);
+    wallH = box.y;
+    fromTop = float(0.5).sub(positionGeometry.y).mul(box.y);
+    if (cornerPier > 0) {
+      const pier = min(float(cornerPier), wallWidth.mul(0.2));
+      const inner = wallWidth.sub(pier.mul(2.0));
+      bays = max(floor(inner.div(windowWidth).add(0.5)), 1.0);
+      const s = along.mul(wallWidth); // metres from the wall's corner
+      bayWidth = inner.div(bays);
+      bayIdx = floor(s.sub(pier).div(bayWidth));
+      gridU = s.sub(pier).div(bayWidth).add(wallSeed);
+      inPier = float(1.0).sub(step(pier, s).mul(step(s, wallWidth.sub(pier))));
+    } else {
+      bays = max(floor(wallWidth.div(windowWidth).add(0.5)), 1.0);
+      bayWidth = wallWidth.div(bays);
+      bayIdx = floor(along.mul(bays));
+      gridU = along.mul(bays).add(wallSeed);
+    }
+    uCoord = gridU.mul(bayWidth);
+  }
+
+  // Height on the wall: above the building's ground (`boxBase`: x = its ground y, y = the plinth drop; floors count from
+  // x + y, the band below that is a solid plinth where the ground falls away downhill; z = its own storey height, 0 for
+  // the material's), or world y without groundBase
+  let vCoord = positionWorld.y;
+  let plinthBand = float(0.0);
+  if (groundBase) {
+    const boxBase = attribute('boxBase', 'vec3');
+    vCoord = positionWorld.y.sub(boxBase.x.add(boxBase.y));
+    plinthBand = float(1.0).sub(step(0.0, vCoord));
+    floorHeight = mix(floorHeight, boxBase.z, step(0.5, boxBase.z));
+  }
+  const gridV = vCoord.div(floorHeight);
+  const cellId = vec2(floor(gridU), floor(gridV));
+  const cellUV = vec2(fract(gridU), fract(gridV));
+  const fw = vec2(fwidth(gridU), fwidth(gridV));
+
+  // Ground floor is strictly floor index 0 (gridV < 1.0) so floor 1 is never sliced in half!
+  const floor0 = float(1.0).sub(step(1.0, gridV)).mul(float(1.0).sub(plinthBand));
+  const wall = float(1.0).sub(isRoof);
+  const isGroundFloor = floor0.mul(float(1.0).sub(step(WALL_KINDS.shop + 0.5, kind)));
+  const blank = step(WALL_KINDS.lotLine - 0.5, kind).mul(wall);
+  const back = step(WALL_KINDS.rear - 0.5, kind).mul(float(1.0).sub(step(WALL_KINDS.blankStone - 0.5, kind))).mul(wall);
+  // One entrance per residential front, in a bay picked by the building's tone
+  const isEntry = step(WALL_KINDS.entry - 0.5, kind).mul(float(1.0).sub(step(WALL_KINDS.entry + 0.5, kind)));
+  const door = floor0.mul(isEntry).mul(wall).mul(step(abs(bayIdx.sub(min(floor(tone.mul(bays)), bays.sub(1.0)))), 0.5));
+  // A box that isn't a whole number of storeys (landmark tiers) ends in a solid parapet instead of slicing a row of
+  // windows, and starts with one above the roof it stands on; every wall is capped by a coping at its top
+  let partial = float(0.0);
+  let coping = float(0.0);
+  if (boxLocal) {
+    const top = vCoord.add(fromTop);
+    const floorBase = floor(gridV).mul(floorHeight);
+    const whole = step(top.sub(wallH).sub(0.05), floorBase).mul(step(floorBase.add(floorHeight), top.add(0.05)));
+    partial = float(1.0).sub(whole).mul(wall);
+    coping = float(1.0).sub(step(0.32, fromTop)).mul(wall);
+  }
+  const solid = max(max(max(inPier.mul(float(1.0).sub(isGroundFloor)), blank), partial), plinthBand.mul(wall));
+  return {
+    isRoof, uCoord, vCoord, gridV, cellId, cellUV, fw, bayWidth, isGroundFloor, solid, floor0, back, blank, door, tone,
+    wallS, wallW, wallH, fromTop, boxSeed, partial, coping, floorH: floorHeight
+  };
+}
+
+/**
+ * Curtain-Wall Glass Skyscraper TSL Material
+ * Features:
+ * - Mikkelsen `bumpNormal` 3D Mullion Relief & Per-Pane Thermal Glass Warble
+ * - Fast 3D Apartment/Upper-Level Interior Mapping (2D Glazing on Ground-Floor Shops)
+ * - Urban Canyon Global Illumination (`aoNode` + warm bounce)
+ */
+function createCurtainWallMaterial(opts = {}) {
+  const {
+    glassTint = 0x162c42,
+    frameTint = 0x26323e,
+    windowWidth = 2.8,
+    floorHeight = 3.8,
+    mullionThickness = 0.075,
+    spandrelRatio = 0.20,
+    litProbability = 0.36,
+    warmth = 0.62,
+    reflectivity = 0.92,
+    seed = 1.0,
+    boxLocal = false,
+    groundBase = boxLocal // floors count from the per-vertex / per-instance `boxBase` (facadeCell)
+  } = opts;
+
+  const cacheKey = `${glassTint}_${frameTint}_${windowWidth}_${floorHeight}_${litProbability}_${warmth}_${reflectivity}_${seed}_${boxLocal}_${groundBase}`;
+  if (_curtainWallCache.has(cacheKey)) {
+    return _curtainWallCache.get(cacheKey);
+  }
+
+  const mat = new THREE.MeshStandardNodeMaterial({
+    metalness: 0.72,
+    roughness: 0.12
+  });
+
+  // The style's parameters are uniforms (not baked-in constants), so every curtain-wall style compiles to one shader
+  const cGlass = uniform(new THREE.Color(glassTint));
+  const cFrame = uniform(new THREE.Color(frameTint));
+  const uWindowWidth = uniform(windowWidth);
+  const uFloorHeight = uniform(floorHeight);
+  const uLitProbability = uniform(litProbability);
+  const uWarmth = uniform(warmth);
+  const uReflectivity = uniform(reflectivity);
+  const uSeed = uniform(seed);
+  const cWarmLight = color(0xffe1a6);
+  const cCanyonBounce = color(0xe89c68);
+
+  mat.aoNode = canyonSkyAONode();
+
+  // The facade cell and the apartment behind each pane are built once and shared by every output below, so the
+  // shader carries a single copy of them (and evaluates the interior mapping once per pixel)
+  const facade = facadeCell(uWindowWidth, uFloorHeight, boxLocal, 0, groundBase);
+  const { isRoof, uCoord, vCoord, gridV, cellId, cellUV, fw, bayWidth, isGroundFloor, blank, tone, partial, coping } = facade;
+  // Pane UV inside the mullions & spandrel, the 3D apartment behind it and whether the ground-floor shop is lit
+  const winUV = clamp(
+    vec2(
+      cellUV.x.sub(mullionThickness).div(max(0.01, 1.0 - 2.0 * mullionThickness)),
+      cellUV.y.sub(spandrelRatio).div(max(0.01, 1.0 - spandrelRatio - mullionThickness))
+    ),
+    vec2(0.0),
+    vec2(1.0)
+  );
+  const aptRoom = evaluateApartmentInterior(uCoord, vCoord, winUV, cellId, bayWidth, facade.floorH, uSeed, uWarmth, uLitProbability.mul(0.65), fw);
+  const shopLit = step(0.24, hash2D(cellId.add(vec2(uSeed, 19.4))));
+  const floorIdx = floor(gridV);
+  const isMechFloor = float(1.0).sub(step(1.0, mod(floorIdx.add(uSeed), 16.0))).mul(step(4.0, floorIdx));
+
+  mat.colorNode = Fn(() => {
+    // No glass in a storey the box cuts short (solid spandrel instead) nor behind the coping
+    const isGlassPane = filteredPulse(cellUV.x, mullionThickness * 0.5, 1.0 - mullionThickness * 0.5, fw.x)
+      .mul(filteredPulse(cellUV.y, spandrelRatio + 0.015, 1.0 - mullionThickness * 0.5, fw.y))
+      .mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(partial)).mul(float(1.0).sub(coping));
+
+    const louverStripes = sin(vCoord.mul(22.0)).mul(0.5).add(0.5);
+
+    // Per-Pane Thermal/Wind Glass Warble & Pillow Distortion
+    const paneRandX = hash2D(cellId.add(vec2(uSeed, 3.7))).sub(0.5);
+    const paneRandY = hash2D(cellId.add(vec2(11.3, uSeed))).sub(0.5);
+    const pillowBowX = cellUV.x.sub(0.5).mul(0.11).add(paneRandX.mul(0.09));
+    const pillowBowY = cellUV.y.sub(0.55).mul(0.11).add(paneRandY.mul(0.09));
+
+    const sunDir = normalize(cityUniforms.uSkySunDir);
+    const viewDir = normalize(cameraPosition.sub(positionWorld));
+    const nPane = normalize(normalWorldGeometry.add(vec3(pillowBowX, pillowBowY, pillowBowX.negate())));
+    const reflectDir = reflect(viewDir.negate(), nPane);
+
+    const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, nPane))), 0.0, 1.0), 2.1);
+    const reflectElev = clamp(reflectDir.y.mul(0.65).add(0.38), 0.0, 1.0);
+
+    // Reflected neighboring Manhattan skyscrapers silhouette, its edge & window grid filtered by their screen footprint
+    const refAzimuth = uCoord.mul(0.045).add(reflectDir.x.mul(3.8)).add(reflectDir.z.mul(3.8));
+    const neighborTowerH = hash2D(vec2(floor(refAzimuth.mul(2.4)), uSeed)).mul(0.46).add(0.16);
+    const elevAA = fwidth(reflectElev).add(0.004);
+    const inReflectedTower = smoothstep(neighborTowerH.add(elevAA), neighborTowerH.sub(elevAA), reflectElev);
+    const refCols = refAzimuth.mul(15.0);
+    const refRows = reflectElev.mul(30.0);
+    const refWinGrid = filteredPulse(fract(refCols), 0.32, 1.0, fwidth(refCols))
+      .mul(filteredPulse(fract(refRows), 0.32, 1.0, fwidth(refRows)));
+    const reflectedBuildingCol = mix(
+      color(0x0c1420),
+      color(0xffd494),
+      refWinGrid.mul(0.42).mul(cityUniforms.uInteriorGlow)
+    );
+
+    const skyReflect = mix(cityUniforms.uSkyHorizonColor, cityUniforms.uSkyTopColor, clamp(reflectElev.mul(1.4), 0.0, 1.0));
+    const envReflection = mix(skyReflect, reflectedBuildingCol, inReflectedTower.mul(0.62));
+    const sunSpec = pow(max(dot(reflectDir, sunDir), 0.0), 48.0).mul(1.25);
+
+    // Upper levels use 3D apartment interior mapping; ground-floor shops use 2D glass
+    const pooledDirt = float(1.0).sub(smoothstep(spandrelRatio, spandrelRatio + 0.22, cellUV.y)).mul(0.32);
+    const grime = float(0.56).add(pooledDirt).clamp(0.0, 0.92);
+    const shopShelves = float(1.0).sub(step(0.78, fract(winUV.y.mul(3.0))).mul(0.35));
+    const shopTransomGlow = step(0.76, winUV.y).mul(0.35).add(0.65);
+    const shopInterior = cWarmLight.mul(shopShelves).mul(shopTransomGlow).mul(mix(float(0.28), float(0.88), shopLit));
+    const shopBase = mix(cGlass, shopInterior, float(0.56).mul(float(1.0).sub(pooledDirt)));
+    const upperGlazed = mix(aptRoom.xyz.mul(color(0xb6c6bf)), cGlass, grime);
+    const glazedBase = mix(upperGlazed, shopBase, isGroundFloor);
+
+    const glassColor = mix(glazedBase, envReflection, fresnel.mul(uReflectivity).add(0.18))
+      .add(cityUniforms.uSunColor.mul(sunSpec));
+
+    const spandrelDark = cFrame.mul(0.52);
+    const frameBase = mix(cFrame, spandrelDark, filteredPulse(cellUV.y, 0.0, spandrelRatio, fw.y));
+
+    const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
+    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.16));
+
+    const roofNoise = noise2D(positionWorld.xz.mul(0.35));
+    const roofColor = mix(color(0x202429), color(0x3b4149), roofNoise);
+
+    const facadeCol = mix(frameBase, glassColor, isGlassPane.mul(float(1.0).sub(isMechFloor))).add(canyonGlow);
+    const mechCol = mix(cFrame.mul(0.36), cFrame.mul(0.76), louverStripes);
+    const finalWall = mix(facadeCol, mechCol, isMechFloor.mul(float(1.0).sub(isRoof)));
+
+    // Windowless lot-line walls: weathered precast concrete panels, a panel per bay & storey
+    const panelJoint = max(filteredPulse(cellUV.x, 0.0, 0.025, fw.x), filteredPulse(cellUV.y, 0.0, 0.03, fw.y));
+    const panelStain = noise2D(vec2(uCoord.mul(0.9), vCoord.mul(0.04))).mul(float(1.0).sub(smoothstep(0.4, 1.2, fwidth(uCoord))));
+    const panelCol = mix(color(0x8a867e), color(0xaaa59b), tone).mul(panelStain.mul(0.16).add(0.9)).mul(float(1.0).sub(panelJoint.mul(0.3)));
+    const withBlank = mix(finalWall, panelCol.add(canyonGlow), blank);
+    // Brushed-aluminium coping capping every wall
+    const withCap = mix(withBlank, mix(cFrame, color(0xc9ced3), 0.45), coping);
+
+    return mix(withCap, roofColor, isRoof);
+  })();
+
+  mat.roughnessNode = Fn(() => {
+    const isFrame = float(1.0).sub(
+      filteredPulse(cellUV.x, mullionThickness, 1.0 - mullionThickness, fw.x).mul(filteredPulse(cellUV.y, spandrelRatio, 1.0, fw.y))
+    );
+    const sillDirt = float(1.0).sub(smoothstep(spandrelRatio, spandrelRatio + 0.18, cellUV.y)).mul(0.18);
+    const glassOrFrame = mix(float(0.05).add(sillDirt), float(0.54), max(max(isFrame, isRoof), partial));
+    return mix(mix(glassOrFrame, float(0.36), coping), float(0.88), blank);
+  })();
+
+  // Glass & metal, but the concrete lot-line walls aren't
+  mat.metalnessNode = mix(float(0.72), float(0.0), blank);
+
+  // Hardware derivative bumpNormal for raised curtain-wall mullions & spandrel channels (ramps >= 2px, see pre-war)
+  mat.normalNode = Fn(() => {
+    const camDist = length(positionWorld.sub(cameraPosition));
+    const detailFade = float(1.0).sub(smoothstep(18.0, 140.0, camDist)).mul(float(1.0).sub(isRoof))
+      .mul(float(1.0).sub(smoothstep(0.03, 0.1, max(fw.x, fw.y))));
+
+    const ramp = fw.mul(2.0).max(0.02);
+    const inPane = filteredPulse(cellUV.x, mullionThickness + 0.01, 0.99 - mullionThickness, ramp.x)
+      .mul(filteredPulse(cellUV.y, spandrelRatio + 0.01, 0.99 - mullionThickness, ramp.y))
+      .mul(float(1.0).sub(partial)).mul(float(1.0).sub(coping));
+    const mullionRelief = float(1.0).sub(inPane).mul(0.014).mul(float(1.0).sub(blank)).add(coping.mul(0.01));
+
+    return bumpNormal(mullionRelief.mul(detailFade));
+  })();
+
+  mat.emissiveNode = Fn(() => {
+    const inPane = filteredPulse(cellUV.x, mullionThickness + 0.015, 1.0 - mullionThickness - 0.015, fw.x)
+      .mul(filteredPulse(cellUV.y, spandrelRatio + 0.02, 1.0 - mullionThickness * 0.5, fw.y));
+    const paneMask = inPane.mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(isMechFloor)).mul(float(1.0).sub(blank))
+      .mul(float(1.0).sub(partial)).mul(float(1.0).sub(coping));
+
+    const shopShelves = float(1.0).sub(step(0.78, fract(winUV.y.mul(3.0))).mul(0.32));
+    const shopEmit = cWarmLight.mul(shopLit).mul(shopShelves).mul(0.62);
+    const emitCol = mix(aptRoom.xyz.mul(aptRoom.w), shopEmit, isGroundFloor);
+
+    const viewDir = normalize(cameraPosition.sub(positionWorld));
+    const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, normalWorldGeometry))), 0.0, 1.0), 2.0);
+    const transmission = float(1.0).sub(fresnel.mul(0.75));
+
+    return emitCol
+      .mul(transmission)
+      .mul(paneMask)
+      .mul(cityUniforms.uInteriorGlow)
+      .mul(0.72);
+  })();
+
+  _curtainWallCache.set(cacheKey, mat);
+  return mat;
+}
+
+/**
+ * Pre-War Limestone, Terra Cotta, Running-Bond Brick & Brownstone TSL Material
+ * Features (ported from SkyscraperGenerator.js):
+ * - Anti-Aliased Running-Bond Brickwork with Domed Brick Face Relief (`bumpNormal`)
+ * - Fast 3D Apartment Interior Mapping on Upper Floors (2D Glazing on Ground-Floor Shops)
+ * - Protruding Window Air-Conditioner Units (`acUnits`) with Louver Relief & Condensate Grime
+ * - Grimy Soda-Lime Window Glazing (pooled sill dirt + vertical rain streaks)
+ * - Urban Canyon Global Illumination (`aoNode` + warm terracotta bounce)
+ */
+function createPreWarBuildingMaterial(opts = {}) {
+  const {
+    stoneColor = 0xd8ceb8,
+    trimColor = 0x9e937f,
+    windowGlassColor = 0x162432,
+    windowWidth = 2.7,
+    floorHeight = 3.8,
+    windowRatioX = 0.50,
+    windowRatioY = 0.58,
+    litProbability = 0.36,
+    warmth = 0.82,
+    crownGlowHeight = 9999.0,
+    crownGlowColor = 0xffe0a3,
+    seed = 42.0,
+    boxLocal = false,
+    cornerPier = 1.2, // solid masonry at both ends of every wall above the shopfronts (box-local mode)
+    groundBase = boxLocal, // floors count from the per-vertex / per-instance `boxBase` (facadeCell)
+    // San Francisco (P4.2): wall & trim colours per building from the `paintWall` (rgb, surface: 0 brick, 1 stucco,
+    // 2 painted wood siding, 3 stone / concrete panels) and `paintTrim` (rgb, lit-window share) attributes instead of
+    // stoneColor / trimColor; every wall is the building's paint (party walls blank), no window AC units, no ghost signs
+    paint = false,
+    muntins = false // multi-pane industrial sash (4 x 3 lights) on the upper floors (P4.3 warehouses)
+  } = opts;
+
+  const cacheKey = `${stoneColor}_${trimColor}_${windowWidth}_${floorHeight}_${litProbability}_${warmth}_${crownGlowHeight}_${seed}_${boxLocal}_${cornerPier}_${groundBase}_${paint}_${windowRatioX}_${windowRatioY}_${muntins}`;
+  if (_preWarCache.has(cacheKey)) {
+    return _preWarCache.get(cacheKey);
+  }
+
+  const mat = new THREE.MeshStandardNodeMaterial({
+    metalness: 0.06,
+    roughness: 0.76
+  });
+
+  // The style's parameters are uniforms (not baked-in constants), so every masonry style compiles to one shader
+  const paintWall = paint ? attribute('paintWall', 'vec4') : null;
+  const paintTrim = paint ? attribute('paintTrim', 'vec4') : null;
+  const cStone = paint ? paintWall.xyz : uniform(new THREE.Color(stoneColor));
+  const cTrim = paint ? paintTrim.xyz : uniform(new THREE.Color(trimColor));
+  // surface masks (paint mode): brick coursing, painted siding boards, stone / concrete panel joints; stucco has none
+  const surf = paint ? paintWall.w : float(0.0);
+  const isBrick = paint ? float(1.0).sub(step(0.5, surf)) : float(1.0);
+  const isSiding = paint ? step(1.5, surf).mul(float(1.0).sub(step(2.5, surf))) : float(0.0);
+  const isPanel = paint ? step(2.5, surf) : float(0.0);
+  const cGlass = uniform(new THREE.Color(windowGlassColor));
+  const cCrown = uniform(new THREE.Color(crownGlowColor));
+  const uWindowWidth = uniform(windowWidth);
+  const uFloorHeight = uniform(floorHeight);
+  const uLitProbability = uniform(litProbability);
+  const uWarmth = uniform(warmth);
+  const uCrownGlowHeight = uniform(crownGlowHeight);
+  const uSeed = uniform(seed);
+  const cSoot = color(0x4a4236);
+  const cWarmWindow = color(0xffcf86);
+  const cCoolWindow = color(0xcfe2ff);
+  const cCanyonBounce = color(0xe89c68);
+
+  const halfWinX = (1.0 - windowRatioX) * 0.5;
+  const halfWinY = (1.0 - windowRatioY) * 0.5;
+
+  mat.aoNode = canyonSkyAONode();
+
+  // The facade cell, the window opening and the apartment behind it are built once and shared by every output below,
+  // so the shader carries a single copy of them (and evaluates the interior mapping once per pixel)
+  const facade = facadeCell(uWindowWidth, uFloorHeight, boxLocal, cornerPier, groundBase);
+  const { isRoof, uCoord, vCoord, gridV, cellId, cellUV, fw, bayWidth, isGroundFloor, solid, back, blank, door, tone } = facade;
+  const { wallS, wallW, wallH, fromTop, boxSeed, coping } = facade;
+  const open = float(1.0).sub(solid).mul(float(1.0).sub(door)); // 0 in the corner piers, blank walls & doorways
+  const front = float(1.0).sub(back).sub(blank).max(0.0); // street fronts (band courses, sills under the band...)
+  const effHalfX = mix(float(halfWinX), float(0.11), isGroundFloor);
+  const effHalfY = mix(float(halfWinY), float(0.10), isGroundFloor);
+  // Glazing UV inside the window opening, the 3D apartment behind it and the storefront lighting
+  const winUV = clamp(
+    vec2(
+      cellUV.x.sub(effHalfX).div(max(0.01, float(1.0).sub(effHalfX.mul(2.0)))),
+      cellUV.y.sub(effHalfY).div(max(0.01, float(1.0).sub(effHalfY.mul(2.0))))
+    ),
+    vec2(0.0),
+    vec2(1.0)
+  );
+  const aptRoom = evaluateApartmentInterior(uCoord, vCoord, winUV, cellId, bayWidth, facade.floorH, uSeed, uWarmth, paint ? paintTrim.w.mul(0.62) : uLitProbability.mul(0.62), fw);
+  const shopLit = step(0.24, hash2D(cellId.add(vec2(uSeed, 19.4))));
+  const bulbCol = mix(cCoolWindow, cWarmWindow, step(float(1.0).sub(uWarmth), hash2D(cellId.add(vec2(uSeed.mul(1.9), 83.1)))));
+  // Window AC units (~12% of upper-floor windows), none in the floor the band course covers
+  const beltFloor = step(5.0, mod(floor(gridV), 6.0)).mul(front);
+  const acRand = hash2D(cellId.add(vec2(uSeed.mul(1.3).add(7.1), 91.7)));
+  const hasAC = paint ? float(0.0) : step(0.88, acRand).mul(float(1.0).sub(isGroundFloor)).mul(float(1.0).sub(isRoof)).mul(open).mul(float(1.0).sub(beltFloor));
+
+  mat.colorNode = Fn(() => {
+    const oneMinusEffX = float(1.0).sub(effHalfX);
+    const oneMinusEffY = float(1.0).sub(effHalfY);
+
+    const inX = filteredPulse(cellUV.x, effHalfX, oneMinusEffX, fw.x).mul(open);
+    const inY = filteredPulse(cellUV.y, effHalfY, oneMinusEffY, fw.y);
+
+    // Horizontal cornice belt every 6 floors (street fronts only) + ground floor storefront fascia at top of floor 0
+    const cornicePhase = fract(gridV.div(6.0));
+    const isCornice = max(
+      filteredPulse(cornicePhase, 0.86, 1.0, fw.y.div(6.0)).mul(front),
+      isGroundFloor.mul(filteredPulse(cellUV.y, 0.86, 1.0, fw.y))
+    );
+
+    // Double-hung meeting rail on upper floors + storefront transom & mullions on ground floor
+    const sashBarY = lineAA(cellUV.y.sub(0.52), 0.012).mul(float(1.0).sub(isGroundFloor));
+    const sashBarX = lineAA(cellUV.x.sub(0.50), 0.009).mul(float(1.0).sub(isGroundFloor)).mul(0.55);
+    const storeTransom = lineAA(cellUV.y.sub(0.70), 0.015).mul(isGroundFloor);
+    const storeMullion = lineAA(fract(cellUV.x.mul(2.0)).sub(0.5), 0.018).mul(isGroundFloor);
+    const panes = muntins ? max(lineAA(fract(winUV.x.mul(4.0).add(0.5)).sub(0.5), 0.02), lineAA(fract(winUV.y.mul(3.0).add(0.5)).sub(0.5), 0.025)).mul(float(1.0).sub(isGroundFloor)) : float(0.0);
+    const sashMask = clamp(max(max(max(sashBarY, sashBarX), max(storeTransom, storeMullion)), panes), 0.0, 1.0);
+
+    // Protruding Window Air-Conditioner Unit, sitting on the sill (see hasAC)
+    const acMinX = float(0.31);
+    const acMaxX = float(0.69);
+    const acMinY = effHalfY;
+    const acMaxY = effHalfY.add(0.22);
+    const inACBox = filteredPulse(cellUV.x, acMinX, acMaxX, fw.x)
+      .mul(filteredPulse(cellUV.y, acMinY, acMaxY, fw.y))
+      .mul(hasAC);
+    const acUV = clamp(
+      vec2(cellUV.x.sub(acMinX).div(0.38), cellUV.y.sub(acMinY).div(0.22)),
+      vec2(0.0),
+      vec2(1.0)
+    );
+    const acGrille = smoothstep(0.08, 0.16, acUV.x).mul(float(1.0).sub(smoothstep(0.84, 0.92, acUV.x)))
+      .mul(smoothstep(0.14, 0.22, acUV.y)).mul(float(1.0).sub(smoothstep(0.84, 0.92, acUV.y)));
+    const acSlats = fract(acUV.y.mul(6.0));
+    const acPlastic = mix(color(0xf0eee8), color(0xcac6bc), fract(acRand.mul(7.3)));
+    const acColor = acPlastic.mul(mix(float(1.0), mix(float(0.38), float(0.75), acSlats), acGrille));
+    const acUnderShadow = filteredPulse(cellUV.x, acMinX.sub(0.02), acMaxX.add(0.02), fw.x)
+      .mul(filteredPulse(cellUV.y, effHalfY.sub(0.09), effHalfY, fw.y))
+      .mul(hasAC).mul(0.42);
+
+    const isWindowOpening = inX.mul(inY).mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(isCornice));
+    const isWindowGlass = isWindowOpening.mul(float(1.0).sub(sashMask)).mul(float(1.0).sub(inACBox));
+
+    // Anti-Aliased Running-Bond Brickwork & Ashlar Stone Coursing
+    const brickH = 0.24;
+    const brickL = 0.56;
+    const rowCoord = vCoord.div(brickH);
+    const courseRow = floor(rowCoord);
+    const colCoord = uCoord.div(brickL).add(mod(courseRow, 2.0).mul(0.5));
+    // Rear, court & lot-line walls are plain common brick (red-brown or buff by building); lot-line walls weather in
+    // patches of grey parging (worked out on those walls only), some are parged all over
+    const backBrick = mix(
+      mix(color(0x6c3d30), color(0x8a503e), fract(tone.mul(7.31))),
+      mix(color(0x9a8669), color(0xb09a7a), fract(tone.mul(5.17))),
+      step(0.58, tone)
+    );
+    const parged = float(0.0).toVar();
+    If(blank.mul(back).greaterThan(0.5), () => {
+      const pargePatch = smoothstep(0.6, 0.76, noise2D(vec2(uCoord.mul(0.11), vCoord.mul(0.07)).add(tone.mul(37.0))));
+      parged.assign(max(step(0.74, fract(tone.mul(3.7))), pargePatch.mul(0.85)));
+    });
+    const backTint = paint ? cStone.mul(0.9) : mix(backBrick, color(0x8f8b84), parged);
+    const brickJoint = max(
+      gridLine(colCoord.mul(brickL), brickL, 0.016),
+      gridLine(vCoord, brickH, 0.016)
+    );
+    const surfaceJoint = paint
+      ? max(max(brickJoint.mul(isBrick), gridLine(vCoord, 0.16, 0.012).mul(isSiding)), max(gridLine(uCoord, 1.5, 0.01), gridLine(vCoord, 0.75, 0.01)).mul(isPanel))
+      : brickJoint;
+    const mortarJoint = surfaceJoint.mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(parged)).mul(float(1.0).sub(coping));
+
+    // Per-brick tint fades out once bricks shrink to a pixel (and soot streaks once they do), so neither can shimmer
+    const uFw = fwidth(uCoord);
+    const brickVar = float(1.0).sub(smoothstep(0.5, 1.0, max(uFw.div(brickL), fwidth(rowCoord))));
+    const brickCell = vec2(floor(colCoord), courseRow);
+    const brickRnd = hash2D(brickCell.add(vec2(uSeed, 5.3))).sub(0.5).mul(brickVar).mul(isBrick);
+    const brickWarmShift = hash2D(brickCell.add(vec2(17.1, uSeed))).sub(0.5).mul(0.12).mul(brickVar).mul(isBrick);
+    const brickShiftVec = vec3(float(1.0).add(brickWarmShift), float(1.0), float(1.0).sub(brickWarmShift));
+
+    const streakNoise = mix(float(0.5), noise2D(vec2(uCoord.mul(1.4), vCoord.mul(0.05))), float(1.0).sub(smoothstep(0.5, 1.0, uFw.mul(1.4))));
+    const sootDirt = smoothstep(0.25, 0.78, streakNoise).mul(float(1.0).sub(smoothstep(0.0, 180.0, vCoord))).mul(paint ? 0.12 : 0.36);
+
+    const lintelShadow = smoothstep(oneMinusEffY.sub(0.14), oneMinusEffY, cellUV.y).mul(0.58);
+    const jambShadow = float(1.0).sub(smoothstep(effHalfX, effHalfX.add(0.08), cellUV.x)).mul(0.42);
+    // No sills in the floor the band course covers
+    const sillSpan = filteredPulse(cellUV.x, effHalfX.sub(0.045), oneMinusEffX.add(0.045), fw.x).mul(open).mul(float(1.0).sub(beltFloor));
+    const isSillTop = filteredPulse(cellUV.y, effHalfY.sub(0.032), effHalfY, fw.y).mul(sillSpan);
+    const isSillUnderShadow = filteredPulse(cellUV.y, effHalfY.sub(0.075), effHalfY.sub(0.032), fw.y).mul(sillSpan);
+
+    const corniceShadow = smoothstep(0.76, 0.86, cornicePhase).mul(0.32).mul(front);
+
+    const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
+    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.22));
+
+    // Faded painted advertisement ("ghost sign") high on some lot-line walls: a panel with a line of tall block letters
+    // over a smaller one, flaking off the brick. The lettering is only worked out inside the panel.
+    const signW = min(wallW.sub(3.0), 18.0);
+    const signH = min(min(wallH.mul(0.3), signW.mul(0.42)), 6.5);
+    const hasSign = blank.mul(back).mul(paint ? 0.0 : 1.0).mul(float(1.0).sub(step(0.74, fract(tone.mul(3.7)))))
+      .mul(step(0.8, fract(tone.mul(13.7).add(boxSeed.mul(0.618)))))
+      .mul(step(5.0, signW)).mul(step(2.6, signH));
+    const su = wallS.sub(wallW.sub(signW).mul(0.5)).div(signW); // 0..1 across the panel
+    const sv = fromTop.sub(1.2).div(signH); // 0..1 down the panel
+    const signFw = vec2(fwidth(su), fwidth(sv));
+    const signPaint = vec4(0.0).toVar();
+    If(hasSign.mul(step(0.0, su)).mul(step(su, 1.0)).mul(step(0.0, sv)).mul(step(sv, 1.0)).greaterThan(0.5), () => {
+      const pal = fract(tone.mul(29.3));
+      const ground = mix(mix(color(0xd3c9ae), color(0x86392b), step(0.5, pal)), color(0x2b3340), step(0.8, pal));
+      const ink = mix(mix(color(0x6b2a20), color(0xddd2b6), step(0.5, pal)), color(0xd5c086), step(0.8, pal));
+      const border = float(1.0).sub(filteredPulse(su, 0.02, 0.98, signFw.x).mul(filteredPulse(sv, 0.045, 0.955, signFw.y)));
+      // Block letters: a vertical at the left (or middle) and maybe the right, bars at the top / middle / bottom
+      const lettering = (v0, v1, line) => {
+        const glyphW = signH.mul((v1 - v0) * 0.64);
+        const n = floor(signW.mul(0.86).div(glyphW));
+        const gx = su.mul(signW).sub(signW.sub(n.mul(glyphW)).mul(0.5)).div(glyphW);
+        const fy = sv.sub(v0).div(v1 - v0);
+        const wx = signFw.x.mul(signW).div(glyphW);
+        const wy = signFw.y.div(v1 - v0);
+        const fx = fract(gx);
+        const h1 = hash2D(vec2(floor(gx).add(line * 31.0), tone.mul(91.0)));
+        const h2 = hash2D(vec2(floor(gx).add(line * 31.0 + 7.0), tone.mul(53.0)));
+        const verticals = max(
+          max(filteredPulse(fx, 0.1, 0.28, wx).mul(step(0.22, h1)), filteredPulse(fx, 0.41, 0.59, wx).mul(step(h1, 0.22))),
+          filteredPulse(fx, 0.72, 0.9, wx).mul(step(0.45, h2))
+        );
+        const bars = max(
+          max(filteredPulse(fy, 0.0, 0.17, wy).mul(step(0.35, fract(h1.mul(7.0)))), filteredPulse(fy, 0.42, 0.58, wy).mul(step(0.5, fract(h2.mul(5.0))))),
+          filteredPulse(fy, 0.83, 1.0, wy).mul(step(0.4, fract(h1.mul(3.0))))
+        ).mul(filteredPulse(fx, 0.1, 0.9, wx));
+        const inText = step(0.0, gx).mul(step(gx, n)).mul(step(0.0, fy)).mul(step(fy, 1.0)).mul(step(0.1, fract(h2.mul(11.0))));
+        return max(verticals, bars).mul(inText);
+      };
+      const letters = max(lettering(0.14, 0.56, 0), lettering(0.66, 0.86, 1));
+      const flake = smoothstep(0.5, 0.74, noise2D(vec2(wallS.mul(0.7), fromTop.mul(1.1)).add(tone.mul(31.0))));
+      const cover = mix(float(0.34), float(0.66), fract(tone.mul(7.7))).mul(float(1.0).sub(flake.mul(0.9)));
+      signPaint.assign(vec4(mix(ground, ink, max(letters, border)), cover));
+    });
+
+    const wallTint = mix(mix(cStone, backTint, back), signPaint.xyz, signPaint.w);
+    // Trim stone on the band courses, the storefront fascia and the coping capping every wall
+    const trimMix = max(isCornice.mul(0.62).add(isGroundFloor.mul(0.28)), coping.mul(0.8));
+    const masonryTint = mix(wallTint, cTrim, trimMix)
+      .mul(brickRnd.mul(0.14).add(1.0))
+      .mul(brickShiftVec);
+    const masonryWithMortar = mix(masonryTint, masonryTint.mul(paint ? mix(float(0.62), float(0.8), isSiding) : 0.62), mortarJoint);
+    const masonryWeathered = mix(masonryWithMortar, cSoot, sootDirt)
+      .mul(float(1.0).sub(corniceShadow))
+      .mul(float(1.0).sub(isSillUnderShadow.mul(0.42)))
+      .mul(float(1.0).sub(acUnderShadow))
+      .add(cityUniforms.uSunColor.mul(isSillTop.mul(0.24)))
+      .add(canyonGlow);
+
+    // Upper apartment floors use 3D interior mapping behind grimy soda-lime glazing;
+    // ground-floor shops use 2D reflective storefront glass
+    const pooledDirt = float(1.0).sub(smoothstep(0.0, 0.32, winUV.y)).mul(0.36);
+    // Grimy soda-lime glazing film (SkyscraperGenerator.js line 1688): baseline haze so panes read as glass, not open holes
+    const upperGrime = float(0.52).add(sootDirt.mul(0.35)).add(pooledDirt).clamp(0.0, 0.90);
+
+    const viewDir = normalize(cameraPosition.sub(positionWorld));
+    const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, normalWorldGeometry))), 0.0, 1.0), 2.0);
+    const recessShade = float(1.0).sub(max(lintelShadow, jambShadow));
+
+    const upperGlassBase = mix(aptRoom.xyz.mul(color(0xb6c6bf)), cGlass, upperGrime);
+    const shopShelves = float(1.0).sub(step(0.76, fract(winUV.y.mul(3.0))).mul(0.34));
+    const shopInterior = bulbCol.mul(smoothstep(0.05, 0.92, winUV.y).mul(0.48).add(0.24)).mul(shopShelves).mul(shopLit);
+    const shopGlassBase = mix(cGlass, shopInterior, float(0.62).mul(float(1.0).sub(pooledDirt)));
+    const glassBase = mix(upperGlassBase, shopGlassBase, isGroundFloor);
+    const glassCol = mix(glassBase, cityUniforms.uSkyHorizonColor, fresnel.mul(0.52).add(0.08)).mul(recessShade);
+
+    const frameCol = masonryTint.mul(0.46).mul(recessShade);
+    const roofNoise = noise2D(positionWorld.xz.mul(0.35));
+    const roofCol = paint ? mix(color(0x5f5c58), color(0x7d7973), roofNoise) : mix(cTrim.mul(0.42), cTrim.mul(0.62), roofNoise);
+
+    const wallOrRoof = mix(masonryWeathered, roofCol, isRoof);
+    const withFrames = mix(wallOrRoof, frameCol, isWindowOpening.mul(sashMask));
+    const withGlass = mix(withFrames, glassCol, isWindowGlass);
+    const withAC = mix(withGlass, acColor, inACBox);
+
+    // Entrance of a residential front: painted panel door under a glazed transom, in a stone surround (door bay only)
+    const finalCol = withAC.toVar();
+    If(door.greaterThan(0.5), () => {
+      const inDoorway = filteredPulse(cellUV.x, 0.27, 0.73, fw.x).mul(filteredPulse(cellUV.y, 0.065, 0.8, fw.y));
+      const surround = filteredPulse(cellUV.x, 0.21, 0.79, fw.x).mul(filteredPulse(cellUV.y, 0.0, 0.86, fw.y));
+      const transom = filteredPulse(cellUV.y, 0.67, 0.78, fw.y);
+      const doorRnd = fract(tone.mul(11.3));
+      const doorPaint = mix(
+        mix(color(0x1c1b1a), color(0x4c2018), step(0.35, doorRnd)),
+        mix(color(0x203528), color(0x6a4628), step(0.8, doorRnd)),
+        step(0.6, doorRnd)
+      );
+      // Meeting stiles & lock rail (box-filtered with the cell footprint: no derivatives in this branch)
+      const doorPanels = max(filteredPulse(cellUV.x, 0.494, 0.506, fw.x), filteredPulse(cellUV.y, 0.39, 0.41, fw.y));
+      const doorCol = mix(doorPaint.mul(float(1.0).sub(doorPanels.mul(0.5))), mix(cGlass, cityUniforms.uSkyHorizonColor, 0.18), transom);
+      finalCol.assign(mix(mix(withAC, cTrim.mul(0.85), surround), doorCol, inDoorway));
+    });
+    return finalCol;
+  })();
+
+  mat.roughnessNode = Fn(() => {
+    const belt = filteredPulse(gridV.div(6.0), 0.86, 1.0, fw.y.div(6.0)).mul(front);
+    const inX = filteredPulse(cellUV.x, halfWinX, 1.0 - halfWinX, fw.x).mul(open).mul(float(1.0).sub(belt));
+    const inY = filteredPulse(cellUV.y, halfWinY, 1.0 - halfWinY, fw.y);
+    const isWindow = inX.mul(inY).mul(float(1.0).sub(isRoof));
+
+    const winY = clamp(cellUV.y.sub(halfWinY).div(max(0.01, 1.0 - 2.0 * halfWinY)), 0.0, 1.0);
+    const pooledRough = float(1.0).sub(smoothstep(0.0, 0.32, winY)).mul(0.38);
+    const glassRough = float(0.14).add(pooledRough);
+
+    const stoneGrain = noise2D(vec2(uCoord.mul(8.0), vCoord.mul(8.0))).mul(0.12);
+    return mix(float(0.78).add(stoneGrain), glassRough, isWindow);
+  })();
+
+  // Hardware derivative bumpNormal for domed brickwork, stone courses, recessed windows & AC louvers. Edges ramp over
+  // >= 2px and the fine brick & louver relief fades before it shrinks to pixels: sharper height steps turn into
+  // derivative sparkles that crawl along every mortar joint & sill as the camera moves
+  mat.normalNode = Fn(() => {
+    const camDist = length(positionWorld.sub(cameraPosition));
+    const detailFade = float(1.0).sub(smoothstep(16.0, 150.0, camDist)).mul(float(1.0).sub(isRoof))
+      .mul(float(1.0).sub(smoothstep(0.03, 0.1, max(fw.x, fw.y))));
+    const ramp = fw.mul(2.0);
+    const footprint = max(fwidth(uCoord), fwidth(vCoord)); // Meters per pixel
+
+    // Stone band course every 6 floors on street fronts: no window recesses, sills or AC units in it
+    const belt = filteredPulse(gridV.div(6.0), 0.86, 1.0, ramp.y.div(6.0)).mul(front);
+    const inX = filteredPulse(cellUV.x, effHalfX, float(1.0).sub(effHalfX), ramp.x).mul(open).mul(float(1.0).sub(belt));
+    const inY = filteredPulse(cellUV.y, effHalfY, float(1.0).sub(effHalfY), ramp.y);
+    const isWindow = inX.mul(inY);
+
+    const brickH = 0.24;
+    const brickL = 0.56;
+    const rowCoord = vCoord.div(brickH);
+    const courseRow = floor(rowCoord);
+    const colCoord = uCoord.div(brickL).add(mod(courseRow, 2.0).mul(0.5));
+    const distU = float(0.5).sub(abs(fract(colCoord).sub(0.5))).mul(brickL);
+    const distV = float(0.5).sub(abs(fract(rowCoord).sub(0.5))).mul(brickH);
+    const brickDome = smoothstep(0.0, 0.018, distU).mul(smoothstep(0.0, 0.018, distV)).mul(0.0045)
+      .mul(float(1.0).sub(smoothstep(0.006, 0.012, footprint))).mul(isBrick);
+
+    const sillLedge = filteredPulse(cellUV.y, effHalfY.sub(0.032), effHalfY, ramp.y).mul(inX).mul(0.016);
+    const corniceLedge = belt.mul(0.022);
+
+    const inACBox = filteredPulse(cellUV.x, 0.31, 0.69, ramp.x)
+      .mul(filteredPulse(cellUV.y, effHalfY, effHalfY.add(0.22), ramp.y))
+      .mul(hasAC);
+    const acLouverHeight = fract(cellUV.y.sub(effHalfY).div(0.22).mul(6.0)).mul(0.012)
+      .mul(float(1.0).sub(smoothstep(0.012, 0.025, footprint)));
+
+    const wallHeight = brickDome.mul(float(1.0).sub(coping)).add(sillLedge).add(corniceLedge).add(coping.mul(0.024));
+    const totalHeight = mix(wallHeight, acLouverHeight.mul(inACBox), isWindow);
+
+    return bumpNormal(totalHeight.mul(detailFade));
+  })();
+
+  mat.emissiveNode = Fn(() => {
+    // The glow stays a hair inside the glazing
+    const glowHalfX = mix(float(halfWinX + 0.015), float(0.12), isGroundFloor);
+    const glowHalfY = mix(float(halfWinY + 0.015), float(0.11), isGroundFloor);
+
+    const inX = filteredPulse(cellUV.x, glowHalfX, float(1.0).sub(glowHalfX), fw.x).mul(open);
+    const inY = filteredPulse(cellUV.y, glowHalfY, float(1.0).sub(glowHalfY), fw.y);
+    const isCornice = max(
+      filteredPulse(fract(gridV.div(6.0)), 0.86, 1.0, fw.y.div(6.0)).mul(front),
+      isGroundFloor.mul(filteredPulse(cellUV.y, 0.86, 1.0, fw.y))
+    );
+
+    const sashBarY = lineAA(cellUV.y.sub(0.52), 0.014).mul(float(1.0).sub(isGroundFloor));
+    const sashBarX = lineAA(cellUV.x.sub(0.50), 0.010).mul(float(1.0).sub(isGroundFloor)).mul(0.55);
+    const storeTransom = lineAA(cellUV.y.sub(0.70), 0.016).mul(isGroundFloor);
+    const storeMullion = lineAA(fract(cellUV.x.mul(2.0)).sub(0.5), 0.020).mul(isGroundFloor);
+    const panes = muntins ? max(lineAA(fract(winUV.x.mul(4.0).add(0.5)).sub(0.5), 0.02), lineAA(fract(winUV.y.mul(3.0).add(0.5)).sub(0.5), 0.025)).mul(float(1.0).sub(isGroundFloor)) : float(0.0);
+    const sashMask = clamp(max(max(max(sashBarY, sashBarX), max(storeTransom, storeMullion)), panes), 0.0, 1.0);
+
+    const inACBox = filteredPulse(cellUV.x, 0.31, 0.69, fw.x)
+      .mul(filteredPulse(cellUV.y, glowHalfY, glowHalfY.add(0.22), fw.y))
+      .mul(hasAC);
+
+    const isWindow = inX.mul(inY)
+      .mul(float(1.0).sub(isRoof))
+      .mul(float(1.0).sub(isCornice))
+      .mul(float(1.0).sub(sashMask))
+      .mul(float(1.0).sub(inACBox));
+
+    const shopShelves = float(1.0).sub(step(0.76, fract(winUV.y.mul(3.0))).mul(0.32));
+    const vertGrad = smoothstep(0.08, 0.92, winUV.y).mul(0.62).add(0.28);
+    const shopEmit = bulbCol.mul(shopLit).mul(vertGrad).mul(shopShelves).mul(0.58);
+
+    const viewDir = normalize(cameraPosition.sub(positionWorld));
+    const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, normalWorldGeometry))), 0.0, 1.0), 1.8);
+    const transmission = float(1.0).sub(fresnel.mul(0.82));
+
+    const winEmit = mix(aptRoom.xyz.mul(aptRoom.w).mul(0.76), shopEmit, isGroundFloor)
+      .mul(transmission)
+      .mul(isWindow)
+      .mul(cityUniforms.uInteriorGlow);
+
+    const crownMask = smoothstep(uCrownGlowHeight, uCrownGlowHeight.add(26.0), vCoord).mul(float(1.0).sub(isRoof.mul(0.5)));
+    const crownFlood = cCrown.mul(crownMask).mul(cityUniforms.uInteriorGlow).mul(0.55);
+
+    // Lit hallway behind the entrance transom
+    const transomGlow = door.mul(filteredPulse(cellUV.x, 0.27, 0.73, fw.x)).mul(filteredPulse(cellUV.y, 0.67, 0.78, fw.y));
+    const doorEmit = cWarmWindow.mul(transomGlow).mul(cityUniforms.uInteriorGlow).mul(0.32);
+
+    return winEmit.add(crownFlood).add(doorEmit);
+  })();
+
+  _preWarCache.set(cacheKey, mat);
+  return mat;
+}
+
+/**
+ * Instanced unit boxes for the facade materials' `boxLocal` mode, one per { x, y, z, w, h, d, faces?, tone?, ry? }
+ * (y = centre; ry: turn about +y, for blocks laid out along a non-grid street), with the per-instance `box` attribute
+ * (size + a spread seed carrying the building's tone in its fraction) that lays each wall out in whole window bays,
+ * and `faces`: the WALL_KINDS of the box's -x, +x, -z & +z walls (storefront fronts all round when omitted).
+ * `base` (the building's ground y, default 0), `plinth` (metres of solid plinth above it, default 0) and `storeyH` (its
+ * own storey height, default 0: the material's) go to the `boxBase` attribute: floors count from base + plinth, wherever
+ * the box stands (facadeCell). Boxes for a `paint` material carry `paint: [wallHex, trimHex, surface, litShare]`.
+ */
+function createFacadeBoxes(material, boxes) {
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const box = new THREE.InstancedBufferAttribute(new Float32Array(boxes.length * 4), 4);
+  const faces = new THREE.InstancedBufferAttribute(new Float32Array(boxes.length * 4), 4);
+  const boxBase = new THREE.InstancedBufferAttribute(new Float32Array(boxes.length * 3), 3);
+  geometry.setAttribute('box', box);
+  geometry.setAttribute('faces', faces);
+  geometry.setAttribute('boxBase', boxBase);
+  const painted = boxes.some((b) => b.paint);
+  const paintWall = painted ? new THREE.InstancedBufferAttribute(new Float32Array(boxes.length * 4), 4) : null;
+  const paintTrim = painted ? new THREE.InstancedBufferAttribute(new Float32Array(boxes.length * 4), 4) : null;
+  if (painted) {
+    geometry.setAttribute('paintWall', paintWall);
+    geometry.setAttribute('paintTrim', paintTrim);
+  }
+  const col = new THREE.Color();
+
+  const mesh = new THREE.InstancedMesh(geometry, material, boxes.length);
+  const matrix = new THREE.Matrix4();
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  boxes.forEach((b, i) => {
+    if (b.ry) mesh.setMatrixAt(i, matrix.compose(pos.set(b.x, b.y, b.z), quat.setFromAxisAngle(up, b.ry), scale.set(b.w, b.h, b.d)));
+    else mesh.setMatrixAt(i, matrix.makeScale(b.w, b.h, b.d).setPosition(b.x, b.y, b.z));
+    box.setXYZW(i, b.w, b.h, b.d, ((i * 29) % 1000) + 0.1 + 0.8 * (b.tone ?? 0.5));
+    if (b.faces) faces.setXYZW(i, b.faces[0], b.faces[1], b.faces[2], b.faces[3]);
+    boxBase.setXYZ(i, b.base ?? 0, b.plinth ?? 0, b.storeyH ?? 0);
+    if (painted) {
+      const [wall, trim, surface, lit] = b.paint || [0xd8cdb8, 0xf2efe6, 1, 0.4];
+      col.setHex(wall);
+      paintWall.setXYZW(i, col.r, col.g, col.b, surface);
+      col.setHex(trim);
+      paintTrim.setXYZW(i, col.r, col.g, col.b, lit);
+    }
+  });
+  return mesh;
+}
+
+/**
+ * Chrysler Building & Architectural Stainless-Steel Crown TSL Material
+ */
+
+export { createCurtainWallMaterial, createPreWarBuildingMaterial, createFacadeBoxes, facadeCell };
