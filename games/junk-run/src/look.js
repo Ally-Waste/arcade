@@ -34,8 +34,8 @@ export const PALETTE = {
   water: "#5f8ea0",
   yellow: "#e9bd3a",
   white: "#f2ede4",
-  rail: "#8c8a86",
-  trackBed: "#a29c95",
+  rail: "#b3aea6",
+  trackBed: "#4b4744",
   roofTar: "#7c7671",
   roofGravel: "#a39b90",
 };

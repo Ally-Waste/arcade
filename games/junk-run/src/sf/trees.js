@@ -14,6 +14,7 @@ import * as THREE from "three/webgpu";
 import { createTreeMaterial } from "./tree-materials.js";
 import { roofParkSites } from "./landmark-sites.js";
 import { blockLocator, treeSites } from "./tree-sites.js";
+import { gpu } from "../gpu.js";
 
 const V3 = THREE.Vector3;
 
@@ -869,6 +870,8 @@ const RELEVEL_STEP = 10;
 // LOW_CUTOFF is behind the buildings anyway
 const MAX_DIST = [3000, 1600, 950];
 const LOW_CUTOFF = 1150;
+// The low quality tier draws no trees past this, whatever the height.
+const LOW_TIER_REACH = 480;
 const FOG_MARGIN = 40;
 // Beyond the sun's shadow reach, trees outside a cone round the view direction are not drawn (the view is 46 degrees
 // either side at 16:9); the levels are worked out again whenever the view turns RELEVEL_TURN
@@ -1008,7 +1011,7 @@ function createTreeField(scene, sites, groundAt) {
     lastFx.x = fx;
     lastFx.z = fz;
     const low = above < 40;
-    const fogFar = scene.fog?.far ? scene.fog.far + FOG_MARGIN : Infinity;
+    const fogFar = Math.min(scene.fog?.far ? scene.fog.far + FOG_MARGIN : Infinity, gpu.tier === "low" ? LOW_TIER_REACH : Infinity);
     let changed = false;
     for (let i = 0; i < N; i++) {
       const dx = px[i] - cam.x;

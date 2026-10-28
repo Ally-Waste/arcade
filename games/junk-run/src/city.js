@@ -13,7 +13,7 @@ import { FOG, PALETTE, STYLES, facadeFor, hash } from "./look.js";
 import { ROOF, createTiles, look } from "./mesh-builder.js";
 import { offsetLine, trimLine } from "./lines.js";
 import { createScenery } from "./scenery.js";
-import { buildStreets } from "./streets.js";
+import { buildStreets, createBlockLookup } from "./streets.js";
 import { buildBuildings } from "./sf/buildings.js";
 import { buildGround } from "./sf/ground.js";
 import { buildLandmarks } from "./sf/landmarks.js";
@@ -52,8 +52,10 @@ export function buildCity(district, scene) {
     }
   }
 
-  const sfLandmarks = art ? buildLandmarks(art, scene, { groundAt }) : { drawn: false, covers: new Set() };
-  const sfBuildings = art ? buildBuildings(art, scene, { groundAt, covers: sfLandmarks.covers }) : { drawn: false };
+  // Everything stands on the ground as drawn, which leans the art's ground onto the district's at its edge.
+  const placeAt = sfGround.heightAt ?? groundAt;
+  const sfLandmarks = art ? buildLandmarks(art, scene, { groundAt: placeAt }) : { drawn: false, covers: new Set() };
+  const sfBuildings = art ? buildBuildings(art, scene, { groundAt: placeAt, covers: sfLandmarks.covers }) : { drawn: false };
   parts.push(sfLandmarks, sfBuildings);
 
   const built = createTiles(district.bounds.x0, district.bounds.z0, TILE);
@@ -69,7 +71,10 @@ export function buildCity(district, scene) {
   }
   const looks = new Map();
   const lookOf = (colour) => looks.get(colour) ?? looks.set(colour, look(colour)).get(colour);
-  for (const m of [...markings(district), ...trackStrips(district)]) paint(m, district.terrain, built.at, lookOf(m.colour), m.clip === false ? null : ground.onRoad);
+  // Paint stays off the curb islands that are drawn: the art's when the ported ground draws them.
+  const blockAt = art && sfGround.drawn ? createBlockLookup(art.blocks) : null;
+  const onRoad = blockAt ? (x, z) => !blockAt(x, z) : ground.onRoad;
+  for (const m of [...markings(district), ...trackStrips(district)]) paint(m, district.terrain, built.at, lookOf(m.colour), m.clip === false ? null : onRoad);
 
   const facades = buildingMaterial();
   let triangles = 0;
@@ -83,9 +88,9 @@ export function buildCity(district, scene) {
   }
 
   if (!sfGround.drawn) createScenery(district, scene);
-  const sfTrees = art ? buildTrees(art, scene, { groundAt, district }) : { drawn: false };
+  const sfTrees = art ? buildTrees(art, scene, { groundAt: placeAt, district }) : { drawn: false };
   parts.push(sfTrees);
-  const streets = art ? buildStreets(art, scene, { groundAt, district }) : { drawn: false };
+  const streets = art ? buildStreets(art, scene, { groundAt: placeAt, district }) : { drawn: false };
   const furniture = createFurniture(district, scene, ground, { trees: !sfTrees.drawn, lights: !streets.drawn });
 
   // A tile shows while the fog at its highest point has not yet hidden it.
@@ -102,7 +107,7 @@ export function buildCity(district, scene) {
     furniture: furniture.counts,
     art: { ground: sfGround.stats, buildings: sfBuildings.stats, landmarks: sfLandmarks.stats, trees: sfTrees.stats, streets: streets.stats },
     update(camera) {
-      lighting.update(camera, groundAt);
+      lighting.update(camera, placeAt);
       for (const p of parts) p.update?.(camera);
       for (let k = 0; k < tiles.length; k++) {
         const { sphere, far } = reach[k];
@@ -392,8 +397,8 @@ function paint({ pts, width, dash, lift = 0.04 }, terrain, at, paintLook, onRoad
     while (s < len - 1e-6) {
       const drawing = phase < on;
       const step = Math.min(len - s, drawing ? Math.min(3, on - phase) : on + off - phase);
-      const mid = s + step / 2;
-      if (drawing && (!onRoad || onRoad(ax + ux * mid, az + uz * mid))) {
+      const clear = (t) => onRoad(ax + ux * t, az + uz * t);
+      if (drawing && (!onRoad || (clear(s) && clear(s + step / 2) && clear(s + step)))) {
         const [p0, p1, q0, q1] = [s, s + step].flatMap((t) => {
           const x = ax + ux * t, z = az + uz * t;
           return [
