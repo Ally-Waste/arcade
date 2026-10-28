@@ -1,15 +1,17 @@
-import "./style.css";
 import * as THREE from "three";
 import districtUrl from "./data/district.bin.gz?url";
 import { createChaseCamera } from "./chase-camera.js";
 import { buildCity } from "./city.js";
+import { createCurbside } from "./curbside.js";
+import { createDispatch } from "./dispatch.js";
 import { decodeDistrict } from "./district-format.js";
 import { createHud } from "./hud.js";
 import { createInput } from "./input.js";
 import { createMarkers } from "./markers.js";
 import { createMeasure } from "./measure.js";
 import { RENDERERS, createRenderer } from "./renderer.js";
-import { RULES, createRun, distanceToTarget, stepRun } from "./run.js";
+import { loading, title } from "./shell.js";
+import { RULES, boxUnits, crash, createRun, distanceToTarget, press, stepRun } from "./run.js";
 import { STEP, createTruck, forwardSpeed, speedOf, stepTruck } from "./truck.js";
 import { buildTruck } from "./truck-model.js";
 import { createWorld, nearestRoad } from "./world.js";
@@ -19,16 +21,40 @@ const kind = RENDERERS.includes(params.get("renderer")) ? params.get("renderer")
 // ?clock=600 gives scripted drives a longer shift.
 const rules = { ...RULES, clock: Number(params.get("clock")) || RULES.clock };
 
-async function loadDistrict() {
+loading.source("code")(1);
+
+async function loadDistrict(onProgress) {
   const res = await fetch(districtUrl);
   if (!res.ok) throw new Error(`district: HTTP ${res.status}`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
+  // A host that decodes the gzip on the way sends more bytes than Content-Length says; the bar just tops out early.
+  const length = Number(res.headers.get("content-length")) || 0;
+  const reader = res.body.getReader();
+  const chunks = [];
+  let received = 0;
+  for (let r = await reader.read(); !r.done; r = await reader.read()) {
+    chunks.push(r.value);
+    received += r.value.length;
+    if (length) onProgress(received / length);
+  }
+  const bytes = new Uint8Array(received);
+  let at = 0;
+  for (const c of chunks) {
+    bytes.set(c, at);
+    at += c.length;
+  }
+  onProgress(1);
   // Served as raw gzip; a host that decodes it on the way leaves the JRD1 bytes, so check before inflating.
   if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
 }
 
-const [district, gfx] = await Promise.all([loadDistrict().then(decodeDistrict), createRenderer(kind)]);
+// The art pass's models may need loading; the placeholder's do not.
+const loadArt = (art) => (art.loadArt ? art.loadArt(loading.source("art")) : loading.source("art")(1));
+const [district, gfx] = await Promise.all([
+  loadDistrict(loading.source("data")).then(decodeDistrict),
+  createRenderer(kind),
+  import("./junk-models.js").then(loadArt),
+]);
 const world = createWorld(district);
 const { renderer } = gfx;
 const app = document.querySelector("#app");
@@ -38,33 +64,55 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 6000);
 
 const city = buildCity(district, scene);
+loading.source("scene")(1);
 const model = buildTruck();
 scene.add(model.root);
+const dispatch = createDispatch(district);
 const markers = createMarkers(scene, world);
+const curbside = createCurbside(scene, world);
 const chase = createChaseCamera(camera, world);
 const hud = createHud(app);
 const measure = params.has("measure") ? createMeasure(gfx, { draw: () => gfx.render(scene, camera), frame }) : null;
 
+const BEST_KEY = "junk-run-best";
+let best = 0;
+try {
+  best = Number(localStorage.getItem(BEST_KEY)) || 0;
+} catch {}
+title.best(best);
+
 let truck;
 let run;
 let prev;
-function startShift() {
+let events = [];
+function startShift(phase) {
   truck = createTruck(district.start, world);
-  run = createRun(district.stops, district.start, rules);
+  run = createRun(dispatch, district.start, rules, phase);
   prev = { ...truck };
+  events = [];
   chase.snap();
   hud.hideResult();
 }
-startShift();
+startShift("title");
 
+const act = (action) => events.push(...press(run, action));
 const input = createInput((code) => {
-  if (code === "Enter" && run.phase === "over") startShift();
+  if (code === "Enter") {
+    if (run.phase === "title") act("start");
+    else if (run.phase === "over") startShift("countdown");
+    else if (run.phase === "paused") act("resume");
+  }
+  if (code === "Escape") act(run.phase === "paused" ? "resume" : "pause");
   if (code === "KeyR" && run.phase === "driving") {
     const p = nearestRoad(district, truck.x, truck.z, truck.heading);
     Object.assign(truck, createTruck(p, world));
     prev = { ...truck };
+    events.push(...crash(run));
   }
 });
+title.onStart(() => run.phase === "title" && act("start"));
+addEventListener("blur", () => act("pause"));
+document.addEventListener("visibilitychange", () => document.hidden && act("pause"));
 const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: true };
 
 addEventListener("resize", resize);
@@ -112,6 +160,13 @@ function poseTruck(alpha, dt) {
   return Object.assign(pose, truck, { x, y, z, heading });
 }
 
+// The title circles the parked truck slowly; Enter hands over to the chase camera.
+function orbit(time) {
+  const a = time * 0.12 + 2.2;
+  camera.position.set(truck.x + Math.sin(a) * 15, truck.y + 5.5, truck.z + Math.cos(a) * 15);
+  camera.lookAt(truck.x, truck.y + 2.2, truck.z);
+}
+
 let last = 0;
 let acc = 0;
 function frame(now) {
@@ -119,25 +174,44 @@ function frame(now) {
   const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
   last = now;
   const controls = input.update(dt);
-  acc += dt;
+  const moving = run.phase === "driving" || run.phase === "over";
+  acc = run.phase === "paused" ? 0 : acc + dt;
   while (acc >= STEP) {
     prev.x = truck.x;
     prev.y = truck.y;
     prev.z = truck.z;
     prev.heading = truck.heading;
-    if (run.phase !== "countdown") stepTruck(truck, run.phase === "driving" ? controls : IDLE, STEP, world);
-    for (const e of stepRun(run, truck, STEP)) {
-      if (e.type === "go") hud.say("Go", now, 0.8);
-      if (e.type === "loaded") hud.say(`${e.rank} +${e.bonus}`, now);
-      if (e.type === "dumped") hud.say(`+${e.bonus}`, now);
-      if (e.type === "over") hud.showResult(run);
-    }
+    if (moving) stepTruck(truck, run.phase === "driving" ? controls : IDLE, STEP, world);
+    events.push(...stepRun(run, truck, STEP));
     acc -= STEP;
   }
-  chase.update(poseTruck(acc / STEP, dt), dt);
-  model.setLoad(run.load);
+  for (const e of events) {
+    if (e.type === "go") hud.say("Go", now, 0.8);
+    if (e.type === "loaded") {
+      hud.say(`${e.rank} +${e.bonus}`, now);
+      hud.bump("score");
+    }
+    if (e.type === "dumped") hud.say(`+${e.bonus}`, now);
+    if (e.type === "combo" && e.change === "up") hud.bump("combo");
+    if (e.type === "over") {
+      if (run.score > best) {
+        best = run.score;
+        try {
+          localStorage.setItem(BEST_KEY, String(best));
+        } catch {}
+      }
+      hud.showResult(run);
+      title.best(best);
+    }
+  }
+  chase.update(poseTruck(run.phase === "paused" ? 1 : acc / STEP, run.phase === "paused" ? 0 : dt), dt);
+  if (run.phase === "title") orbit(now / 1000);
+  title.show(run.phase === "title");
+  model.setLoad(boxUnits(run));
   city.update(camera);
   markers.update(run, truck, now / 1000);
+  curbside.update(run, truck, events, now / 1000);
+  events = [];
   hud.update(run, distanceToTarget(run, truck.x, truck.z), speedOf(truck), now);
   gfx.render(scene, camera);
   measure?.frame(now, performance.now() - t0);
@@ -155,6 +229,7 @@ window.__junk = {
   get run() {
     return run;
   },
+  dispatch,
   renderer: { kind, backend: gfx.backend, device: gfx.device() },
   city: { buildMs: city.buildMs, tiles: city.tiles, tileTriangles: city.tileTriangles },
   ready: true,

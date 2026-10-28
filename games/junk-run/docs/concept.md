@@ -27,7 +27,7 @@ Four rules carry Crazy Taxi and they carry this. The clock is the only resource,
 
 ## What a player learns without reading
 
-After one run a player knows that Ally sends a truck to apartment communities, hauls the bulk items residents leave, and takes them to the transfer station, so the property stays clean. The game shows it: a manager waves beside the pile, the curb is clean when you pass it again, the box fills and empties at the station, the Ally mark rides on the box, and the result card reads pounds hauled, stops and communities served. The only words in a run are the rank word at a stop, the HUD digits and the result card. Test: ask a cold tester what the truck does. Pass when four of five say some version of "picks up furniture people leave at apartments and takes it to the dump".
+After one run a player knows that Ally sends a truck to apartment communities, hauls the bulk items residents leave, and takes them to the transfer station, so the property stays clean. The game shows it: a big pile waits at the curb, the curb is clean when you pass it again, the box fills and empties at the station, the Ally mark rides on the box, and the result card reads pounds hauled, stops and communities served. The only words in a run are the rank word at a stop, the HUD digits and the result card. Test: ask a cold tester what the truck does. Pass when four of five say some version of "picks up furniture people leave at apartments and takes it to the dump".
 
 ## Controls, camera, feel
 
@@ -90,3 +90,20 @@ Nick approved the concept on 2026-10-27 and took the recommended answers:
 3. Careless driving costs speed and the multiplier, nothing more. The game never scolds.
 
 Distances in the HUD are in feet and miles. The name stays Junk Run until one of the names above clears a trademark search.
+
+Nick changed two things on 2026-10-27, during the loop build:
+
+4. No one waits at a stop. Each stop is a large junk pile on the curb, several pieces (a couch, a mattress, boxes, bags), and the heavier stops have the bigger piles. The pile's weight and box units are its pieces' added up. The whole pile goes in the box, and a stop is only dispatched when its pile fits; otherwise the arrow goes to the transfer station first.
+5. The game is desktop only for now, so it can be heavy and loads lazily. The title, the font and a loading bar come up first; three.js, the district and the art load after them, and Enter starts once everything has arrived.
+
+## Changes from the concept
+
+Made while building the loop on 2026-10-27. Run lengths come from `node games/junk-run/tools/simulate.mjs`, which plays whole shifts with the autopilot at several paces under the real rules.
+
+1. **The ranks buy back +20, +12 and +5 s instead of +8, +4 and +1, and the run to the transfer station is ranked too**, on top of its 2 s a unit. With the concept's numbers every simulated shift ended between 76 and 112 s, whatever the pace, because a stop takes 12 to 40 s to reach in this district and +8 s gives back too little of it. With the new numbers a shift lasts 140, 173 and 236 s at the autopilot's paces 0.8, 1 and 1.25, and 256 s at 1.7: legs lengthen through the ramp, so even a fast driver's shift ends. Bonuses as a share of par were tried and dropped, because a driver quicker than the share never runs out of time.
+2. **Stops are curb lanes on real blocks, not intersections.** Each stop is written as a block of a named street and a curb side, and resolves at load against the district's centrelines, curb outlines and building fronts to a ring 3 m off the curb, with the pile on the sidewalk behind it. The transfer station is on Harrison St between 4th and 3rd, the block beside the I-80 viaduct. Freeways are not in the district file, so the viaduct's place is from the real map, not the data.
+3. **Item weights and units:** couch 150 lb and 3 units, fridge 250 and 3, mattress 60 and 2, armchair 70 and 2, dresser 120 and 2, TV 40 and 1, boxes 30 and 1, bags 20 and 1. The concept's one-unit pile of bags and boxes is now two pieces. The art pass owns these numbers in `src/junk-models.js`.
+4. **The ramp is four boxes of two or three piles.** Box one runs down Market into SoMa, box two stays near the station, box three climbs Powell, box four climbs California to the top of Nob Hill. Each box's piles fill the 8 units exactly, so the arrow turns to the station only with a full box, and each box ends in SoMa. After box four the list loops from box two. Three of the eleven stops after the second are up a hill, not one in three spread evenly, and legs after the first box average about 30 s rather than 20 s, because the station sits at the district's south edge.
+5. **The multiplier falls one step for every 4 s without a trick,** rather than all at once. A drift is the nose more than 0.25 rad off the direction of travel for a second, which grip alone never reaches. A reset with R counts as a collision.
+6. **Near misses are built and tested but never fire yet.** No traffic or street furniture exists to pass, so the game hands the detector an empty list until traffic lands.
+7. **The result card shows the score, pounds hauled, communities served (one per stop) and the best multiplier.** The title shows the key row and the personal best, as Breezeway Rush's does. The game pauses itself when the window loses focus.

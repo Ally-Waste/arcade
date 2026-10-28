@@ -1,11 +1,15 @@
-// Drives Junk Run in headed Chrome with real key presses and measures it. It plans a route on the district's road
-// graph to each stop, steers along it with W/A/S/D, stops in the ring, waits for the load, and moves on.
+// Plays Junk Run in headed Chrome with real key presses and measures it: the title, Enter, the countdown, then
+// stop after stop on the real 60 s clock (planning a route on the district's road graph to each stop, steering
+// along it with W/A/S/D, stopping in the ring and waiting for the crew), the transfer station when the box is
+// full, a pause, the clock running out, the result card, and Enter again to restart.
 //
-//   node games/junk-run/tools/drive.mjs [--stops 2] [--renderer webgl|webgpu|webgpu-gl] [--uncapped]
-//        [--url https://…/junk-run/] [--out dir] [--viewport 1920x1080] [--no-build] [--frames]
+//   node games/junk-run/tools/drive.mjs [--stops 99] [--clock 60] [--pace 1.25] [--renderer webgl|webgpu|webgpu-gl]
+//        [--uncapped] [--url https://…/junk-run/] [--out dir] [--viewport 1920x1080] [--no-build] [--frames]
+//        [--no-bench] [--throttle]
 //
-// Without --url it builds and serves dist/ with vite preview. --uncapped turns off vsync and the frame-rate limit
-// so frame times show headroom instead of the display's refresh. Prints one JSON summary; screenshots go to --out.
+// --stops ends the drive early after that many pickups. Without --url it builds and serves dist/ with vite
+// preview. --uncapped turns off vsync and the frame-rate limit so frame times show headroom instead of the
+// display's refresh. Prints one JSON summary; screenshots go to --out.
 
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -22,7 +26,9 @@ const flag = (name, fallback) => {
   return i === -1 ? fallback : args[i + 1];
 };
 const renderer = flag("renderer", "webgl");
-const stopsWanted = Number(flag("stops", 2));
+const stopsWanted = Number(flag("stops", 99));
+const clock = flag("clock");
+const pace = Number(flag("pace", 1.25));
 const uncapped = args.includes("--uncapped");
 const [width, height] = flag("viewport", "1920x1080").split("x").map(Number);
 const out = path.resolve(flag("out", "tools/.cache/junk-run-drive"));
@@ -64,27 +70,57 @@ cdp.on("Network.loadingFinished", (e) => {
   if (r) r.bytes = e.encodedDataLength;
 });
 
-const url = `${base}${base.includes("?") ? "&" : "?"}measure=1&clock=600&renderer=${renderer}`;
+const url = `${base}${base.includes("?") ? "&" : "?"}measure=1&renderer=${renderer}${clock ? `&clock=${clock}` : ""}`;
 const t0 = Date.now();
+// --throttle slows the first load to 4 Mbit/s so the shell's loading bar can be seen filling.
+if (args.includes("--throttle")) await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 40, downloadThroughput: 500000, uploadThroughput: 500000 });
 await page.goto(url);
+await page.waitForSelector("[data-title] .lockup");
+const shell = await page.evaluate(() => ({
+  ms: Math.round(performance.now()),
+  game: Boolean(window.__junk),
+  start: !document.querySelector("[data-start]").hidden,
+  percent: document.querySelector("[data-loading] span").textContent,
+}));
+await page.screenshot({ path: path.join(out, "00-loading.png") });
 await page.waitForFunction(() => window.__junk?.ready, null, { timeout: 90000 });
 const readyMs = Date.now() - t0;
-const firstLoad = { wireKB: Math.round(wireBytes / 1024), readyMs, files: [...responses.values()].map((r) => ({ file: r.url.split("/").pop().split("?")[0], kb: Math.round((r.bytes ?? 0) / 1024), encoding: r.encoding })) };
+await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+const firstLoad = { wireKB: Math.round(wireBytes / 1024), readyMs, shell, files: [...responses.values()].map((r) => ({ file: r.url.split("/").pop().split("?")[0], kb: Math.round((r.bytes ?? 0) / 1024), encoding: r.encoding })) };
 await cdp.send("Network.setCacheDisabled", { cacheDisabled: false });
 
 const info = await page.evaluate(() => ({ renderer: __junk.renderer, city: __junk.city }));
 const graph = await page.evaluate(() => {
   const d = __junk.district;
-  return { nodes: Array.from(d.roads.nodes), links: d.roads.links.map((l) => ({ a: l.a, b: l.b, pts: Array.from(l.pts) })), stops: d.stops };
+  return { nodes: Array.from(d.roads.nodes), links: d.roads.links.map((l) => ({ a: l.a, b: l.b, pts: Array.from(l.pts) })), stops: [...__junk.dispatch.jobs, __junk.dispatch.transfer] };
 });
 const truck = () =>
   page.evaluate(() => {
     const t = __junk.truck;
     const r = __junk.run;
-    return { x: t.x, z: t.z, y: t.y, heading: t.heading, vx: t.vx, vz: t.vz, grounded: t.grounded, airTime: t.airTime, bump: t.bump, phase: r.phase, stops: r.stops, target: r.target.name, inRing: r.inRing, clock: r.clock };
+    return {
+      x: t.x, z: t.z, y: t.y, heading: t.heading, vx: t.vx, vz: t.vz, grounded: t.grounded, airTime: t.airTime, bump: t.bump,
+      phase: r.phase, stops: r.stops, target: { name: r.target.name, kind: r.target.kind, x: r.target.x, z: r.target.z },
+      inRing: r.inRing, progress: r.progress, clock: r.clock, score: r.score, units: r.box.reduce((n, i) => n + i.units, 0), combo: r.combo.level,
+    };
   });
+const phase = () => page.evaluate(() => __junk.run.phase);
+const shot = (name) => page.screenshot({ path: path.join(out, name) });
+const checks = [];
+const check = (ok, what) => {
+  checks.push({ ok: Boolean(ok), what });
+  if (!ok) console.error(`FAILED: ${what}`);
+};
 
-await page.screenshot({ path: path.join(out, "00-countdown.png") });
+check(!shell.game && !shell.start, `the shell's title is up before the game, with Enter held back (${shell.ms} ms, ${shell.percent}%)`);
+await page.waitForTimeout(1500);
+check((await phase()) === "title", "opens on the title");
+check(await page.evaluate(() => !document.querySelector("[data-start]").hidden), "Enter shows once everything has loaded");
+await shot("00-title.png");
+await page.keyboard.press("Enter");
+await page.waitForTimeout(400);
+check((await phase()) === "countdown", "Enter starts the countdown");
+await shot("01-countdown.png");
 await page.waitForFunction(() => __junk.run.phase === "driving", null, { timeout: 10000 });
 await page.evaluate(() => __junkMeasure.reset());
 
@@ -104,18 +140,28 @@ let bumps = 0;
 let minY = Infinity;
 let maxY = -Infinity;
 const driveStart = Date.now();
-for (let s = 0; s < stopsWanted; s++) {
+let loaded = 0;
+let dumps = 0;
+let paused = false;
+let slid = false;
+let midLoadShot = false;
+for (let leg = 0; leg < 60; leg++) {
   let t = await truck();
-  const stop = graph.stops.find((x) => x.name === t.target);
+  if (t.phase !== "driving" || loaded >= stopsWanted) break;
+  const stop = t.target;
   const route = plan(graph, t, stop);
-  const pilot = createPilot(route);
-  const loadedBefore = t.stops;
+  const pilot = createPilot(route, pace);
+  const before = { stops: t.stops, units: t.units, clock: t.clock };
   let stuckSince = 0;
   let lastShot = 0;
   const legStart = Date.now();
+  let done = false;
   while (Date.now() - legStart < 90000) {
     t = await truck();
-    if (t.stops > loadedBefore || t.phase !== "driving") break;
+    if (t.phase !== "driving" || t.target.name !== stop.name) {
+      done = t.target.name !== stop.name || t.stops > before.stops;
+      break;
+    }
     const speed = Math.hypot(t.vx, t.vz);
     minY = Math.min(minY, t.y);
     maxY = Math.max(maxY, t.y);
@@ -127,36 +173,101 @@ for (let s = 0; s < stopsWanted; s++) {
     await hold("KeyD", keys.right);
     await hold("KeyW", keys.gas);
     await hold("KeyS", keys.brake);
-    if (speed < 0.8 && toStop > 9) {
+    if (speed < 2.5 && toStop > 9) {
       stuckSince ||= Date.now();
       if (Date.now() - stuckSince > 2500) {
         await page.keyboard.press("KeyR");
-        log.push({ event: "reset", x: t.x, z: t.z });
+        log.push({ event: "reset", x: Math.round(t.x), z: Math.round(t.z) });
         stuckSince = 0;
       }
     } else stuckSince = 0;
+    if (loaded === 0 && toStop < 30 && !log.some((l) => l.event === "arrival-shot")) {
+      log.push({ event: "arrival-shot" });
+      await shot("03-arriving.png");
+    }
+    if (!midLoadShot && t.progress > 0.45 && stop.kind === "pickup") {
+      midLoadShot = true;
+      await shot("03-loading.png");
+    }
+    // On the long straight down Market: a handbrake slide, steered into and held past a second.
+    if (!slid && loaded === 1 && toStop > 130 && speed > 18) {
+      slid = true;
+      const before = await truck();
+      for (const k of [...held]) await hold(k, false);
+      await page.keyboard.down("Space");
+      await page.keyboard.down("KeyD");
+      await page.waitForTimeout(500);
+      await page.keyboard.up("KeyD");
+      await page.waitForTimeout(1000);
+      await page.keyboard.up("Space");
+      const after = await truck();
+      check(after.combo > before.combo, `a held handbrake slide raises the multiplier (×${before.combo} → ×${after.combo})`);
+      await shot("02-slide.png");
+      continue;
+    }
+    if (!paused && loaded === 1 && slid && toStop < 150 && speed > 8) {
+      paused = true;
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      const a = await truck();
+      await page.waitForTimeout(1500);
+      const b = await truck();
+      check(a.phase === "paused" && b.clock === a.clock && b.x === a.x, "Esc pauses: the clock and the truck hold still");
+      await shot("04-paused.png");
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(200);
+      check((await phase()) === "driving", "Esc again resumes");
+    }
     if (Date.now() - lastShot > 1500) {
       lastShot = Date.now();
-      const name = `leg${s + 1}-${String(frame++).padStart(3, "0")}.png`;
-      if (keepFrames) await page.screenshot({ path: path.join(out, "frames", name) });
+      const name = `leg${leg + 1}-${String(frame++).padStart(3, "0")}.png`;
+      if (keepFrames) await shot(path.join("frames", name));
       shots.push({ name, x: Math.round(t.x), z: Math.round(t.z), y: Math.round(t.y * 10) / 10, mph: Math.round(speed * 2.237), air: t.grounded ? 0 : 1 });
     }
     if (!t.grounded && t.airTime > 0.25 && !log.some((l) => l.event === "air-shot")) {
-      await page.screenshot({ path: path.join(out, "02-airborne.png") });
-      log.push({ event: "air-shot", x: t.x, z: t.z, y: t.y, mph: Math.round(speed * 2.237) });
+      await shot("02-airborne.png");
+      log.push({ event: "air-shot", x: Math.round(t.x), z: Math.round(t.z), mph: Math.round(speed * 2.237) });
     }
   }
   for (const k of [...held]) await hold(k, false);
-  t = await truck();
-  log.push({ event: t.stops > loadedBefore ? "loaded" : "gave-up", stop: stop.name, seconds: (Date.now() - legStart) / 1000, routeNodes: route.length / 2 });
-  await page.screenshot({ path: path.join(out, `01-stop-${s + 1}.png`) });
+  const after = await truck();
+  const seconds = (Date.now() - legStart) / 1000;
+  if (!done) {
+    log.push({ event: after.phase === "over" ? "clock-ran-out" : "gave-up", stop: stop.name, seconds });
+    break;
+  }
+  if (stop.kind === "transfer") {
+    dumps++;
+    check(before.units === 8 && after.units === 0, `the transfer station empties a full box (${before.units} → ${after.units})`);
+    await page.waitForTimeout(250);
+    await shot(`05-dump-${dumps}.png`);
+  } else {
+    loaded++;
+    if (loaded <= 4 || loaded % 3 === 0) await shot(`06-stop-${String(loaded).padStart(2, "0")}.png`);
+  }
+  log.push({ event: stop.kind === "transfer" ? "dumped" : "loaded", stop: stop.name, seconds, clock: Math.round(after.clock), score: after.score, units: after.units, next: after.target.kind });
+}
+for (const k of [...held]) await hold(k, false);
+const shift = await truck();
+let card = null;
+if (loaded < stopsWanted) {
+  await page.waitForFunction(() => __junk.run.phase === "over", null, { timeout: 200000 });
+  await page.waitForTimeout(800);
+  card = await page.evaluate(() => ({ text: document.querySelector("[data-card]").innerText, hidden: document.querySelector("[data-card]").hidden, score: __junk.run.score, stops: __junk.run.stops, best: __junk.run.combo.best, lb: __junk.run.hauled }));
+  check(!card.hidden && card.text.includes(card.score.toLocaleString("en-US")), "the result card shows the score");
+  await shot("07-result.png");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(500);
+  const again = await truck();
+  check(again.phase === "countdown" && again.score === 0 && again.stops === 0 && again.clock === 60, "Enter restarts a fresh shift");
+  await shot("08-restart.png");
 }
 const measure = await page.evaluate(() => __junkMeasure.summary());
 
 // The same ten views for every renderer: parked at each stop, facing the next one. Each view renders 30 times,
 // each render waited on until the GPU is done.
 const bench = [];
-for (let i = 0; i < graph.stops.length; i++) {
+for (let i = 0; i < (args.includes("--no-bench") ? 0 : graph.stops.length); i++) {
   const here = graph.stops[i];
   const next = graph.stops[(i + 1) % graph.stops.length];
   const heading = Math.atan2(next.x - here.x, next.z - here.z);
@@ -177,9 +288,11 @@ const result = {
   uncapped,
   ...info,
   firstLoad,
+  shift: { pace, loaded, dumps, seconds: (Date.now() - driveStart) / 1000, score: shift.score, card },
+  checks,
   drive: { seconds: (Date.now() - driveStart) / 1000, log, maxAirSeconds: Math.round(maxAir * 100) / 100, climbMetres: Math.round((maxY - minY) * 10) / 10, wallBumps: bumps },
   measure,
-  bench: { medianOfViewP50: all[Math.floor(all.length / 2)], worstViewP95: Math.max(...bench.map((b) => b.gpuMsP95)), views: bench },
+  bench: bench.length ? { medianOfViewP50: all[Math.floor(all.length / 2)], worstViewP95: Math.max(...bench.map((b) => b.gpuMsP95)), views: bench } : null,
   shots,
   errors,
 };
