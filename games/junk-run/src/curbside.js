@@ -45,7 +45,7 @@ export function createCurbside(scene, world) {
     const made = s.pile.items.map((kind) => {
       const object = createJunkItem(kind);
       box.setFromObject(object).getSize(size);
-      return { object, length: size.x, depth: size.z, height: size.y, small: JUNK_KINDS[kind].units < 2 };
+      return { object, kind, length: size.x, depth: size.z, height: size.y, small: JUNK_KINDS[kind].units < 2 };
     });
     const base = made.filter((p) => !p.small);
     const heap = made.filter((p) => p.small);
@@ -59,7 +59,7 @@ export function createCurbside(scene, world) {
       p.object.position.copy(home);
       p.object.rotation.set(0, yaw, 0);
       scene.add(p.object);
-      return { object: p.object, home, yaw };
+      return { object: p.object, home, yaw, kind: p.kind, landed: false };
     };
     let along = -total / 2;
     const laid = base.map((p, i) => {
@@ -80,11 +80,13 @@ export function createCurbside(scene, world) {
   }
 
   return {
-    // events: what stepRun returned since the last frame. time in seconds.
+    // events: what stepRun returned since the last frame. time in seconds. Returns what landed this frame, for the
+    // sound: [{ kind }] for a piece reaching the box, [{ station: i }] for the i-th piece out at the station.
     update(run, truck, events, time) {
+      const landed = [];
       for (const e of events) {
         if (e.type === "loaded") clear();
-        if (e.type === "dumped") flight = { start: time, count: Math.min(FLYERS, e.units), x: truck.x, y: truck.y, z: truck.z, heading: truck.heading };
+        if (e.type === "dumped") flight = { start: time, count: Math.min(FLYERS, e.units), down: 0, x: truck.x, y: truck.y, z: truck.z, heading: truck.heading };
       }
       const target = run.target.kind === "pickup" && run.phase !== "over" ? run.target : null;
       if ((target?.name ?? null) !== (stop?.name ?? null)) {
@@ -101,6 +103,8 @@ export function createCurbside(scene, world) {
           const t = Math.min(1, Math.max(0, (run.progress - begin) / (1 - STAGGER)));
           const e = 1 - (1 - t) * (1 - t);
           p.object.visible = t < 1;
+          if (t >= 1 && !p.landed) landed.push({ kind: p.kind });
+          p.landed = t >= 1;
           p.object.position.lerpVectors(p.home, into, e);
           p.object.position.y += Math.sin(Math.PI * e) * ARC;
           p.object.rotation.set(0, p.yaw + e * (truck.heading - p.yaw), Math.sin(Math.PI * e) * 0.3);
@@ -112,6 +116,8 @@ export function createCurbside(scene, world) {
         const t = time - flight.start;
         if (t > 1.4) flight = null;
         else {
+          // A piece is down in the bay as its arc falls back through the height it left at.
+          while (flight.down < flight.count && t - flight.down * 0.06 >= 0.9) landed.push({ station: flight.down++ });
           const fx = Math.sin(flight.heading);
           const fz = Math.cos(flight.heading);
           for (let i = 0; i < FLYERS; i++) {
@@ -129,6 +135,7 @@ export function createCurbside(scene, world) {
           flyers.instanceMatrix.needsUpdate = true;
         }
       }
+      return landed;
     },
   };
 }

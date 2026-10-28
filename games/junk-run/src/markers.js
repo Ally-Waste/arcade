@@ -45,7 +45,7 @@ export function createMarkers(scene, world) {
   shape.lineTo(-0.45, 0);
   shape.lineTo(-1.25, 0);
   shape.closePath();
-  const arrowGeometry = new THREE.ExtrudeGeometry(shape, { depth: 0.45, bevelEnabled: false }).rotateX(-Math.PI / 2);
+  const arrowGeometry = new THREE.ExtrudeGeometry(shape, { depth: 0.45, bevelEnabled: false }).rotateX(Math.PI / 2);
   const arrowMaterial = new THREE.MeshLambertMaterial({ color: COLOURS.pickup, emissive: COLOURS.pickup, emissiveIntensity: 0.35 });
   const arrow = new THREE.Mesh(arrowGeometry, arrowMaterial);
 
@@ -88,7 +88,7 @@ export function createMarkers(scene, world) {
       const yaw = Math.atan2(run.target.x - truck.x, run.target.z - truck.z);
       // Above the cab, tipped toward the camera behind so it reads as a shape, not an edge.
       arrow.position.set(truck.x + Math.sin(truck.heading) * 2, truck.y + 4.7 + Math.sin(time * 3) * 0.1, truck.z + Math.cos(truck.heading) * 2);
-      arrow.rotation.set(0.35, yaw, 0, "YXZ");
+      arrow.rotation.set(-0.35, yaw, 0, "YXZ");
       arrow.visible = run.phase === "driving" || run.phase === "countdown" || run.phase === "paused";
     },
   };

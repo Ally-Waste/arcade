@@ -11,7 +11,7 @@ app.insertAdjacentHTML(
       <h1 class="lockup pixel">Junk<span>Run</span></h1>
       <div class="loading" data-loading><i></i><span class="pixel">0</span></div>
       <button class="key pixel" data-start hidden>Enter</button>
-      <div class="keys"><kbd>W A S D</kbd> drive <kbd>Space</kbd> slide <kbd>R</kbd> reset <kbd>Esc</kbd> pause</div>
+      <div class="keys"><kbd>W A S D</kbd> drive <kbd>Space</kbd> slide <kbd>R</kbd> reset <kbd>H</kbd> horn <kbd>M</kbd> sound <kbd>Esc</kbd> pause</div>
       <div class="best pixel" data-best></div>
     </div>
   </div>`,

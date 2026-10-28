@@ -3,7 +3,8 @@ import districtUrl from "./data/district.bin.gz?url";
 import { createChaseCamera } from "./chase-camera.js";
 import { buildCity } from "./city.js";
 import { createCurbside } from "./curbside.js";
-import { createDispatch } from "./dispatch.js";
+import { createAudio } from "./audio/index.js";
+import { createDispatch, intersection } from "./dispatch.js";
 import { decodeDistrict } from "./district-format.js";
 import { createHud } from "./hud.js";
 import { createInput } from "./input.js";
@@ -72,6 +73,13 @@ const markers = createMarkers(scene, world);
 const curbside = createCurbside(scene, world);
 const chase = createChaseCamera(camera, world);
 const hud = createHud(app);
+// Cable car bells where the lines cross the district: the Powell turntable at Market, Powell's crossings, and
+// California St over the hill.
+const BELLS = [["POWELL ST", "MARKET ST"], ["POWELL ST", "SUTTER ST"], ["POWELL ST", "CALIFORNIA ST"], ["CALIFORNIA ST", "MASON ST"], ["CALIFORNIA ST", "JONES ST"], ["CALIFORNIA ST", "KEARNY ST"]]
+  .map(([a, b]) => intersection(district, a, b))
+  .filter(Boolean)
+  .map((p) => ({ ...p, y: world.heightAt(p.x, p.z) }));
+const audio = createAudio({ bells: BELLS });
 const measure = params.has("measure") ? createMeasure(gfx, { draw: () => gfx.render(scene, camera), frame }) : null;
 
 const BEST_KEY = "junk-run-best";
@@ -97,6 +105,8 @@ startShift("title");
 
 const act = (action) => events.push(...press(run, action));
 const input = createInput((code) => {
+  audio.unlock(`key ${code}`);
+  if (code === "KeyM") audio.toggleMute();
   if (code === "Enter") {
     if (run.phase === "title") act("start");
     else if (run.phase === "over") startShift("countdown");
@@ -110,9 +120,16 @@ const input = createInput((code) => {
     events.push(...crash(run));
   }
 });
-title.onStart(() => run.phase === "title" && act("start"));
+title.onStart(() => {
+  audio.unlock("click");
+  if (run.phase === "title") act("start");
+});
+addEventListener("pointerdown", () => audio.unlock("pointer"));
 addEventListener("blur", () => act("pause"));
-document.addEventListener("visibilitychange", () => document.hidden && act("pause"));
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) act("pause");
+  audio.setHidden(document.hidden);
+});
 const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: true };
 
 addEventListener("resize", resize);
@@ -181,7 +198,9 @@ function frame(now) {
     prev.y = truck.y;
     prev.z = truck.z;
     prev.heading = truck.heading;
-    if (moving) stepTruck(truck, run.phase === "driving" ? controls : IDLE, STEP, world);
+    const drive = run.phase === "driving" ? controls : IDLE;
+    if (moving) stepTruck(truck, drive, STEP, world);
+    if (run.phase !== "paused") audio.step(truck, drive, world, STEP);
     events.push(...stepRun(run, truck, STEP));
     acc -= STEP;
   }
@@ -210,7 +229,8 @@ function frame(now) {
   model.setLoad(boxUnits(run));
   city.update(camera);
   markers.update(run, truck, now / 1000);
-  curbside.update(run, truck, events, now / 1000);
+  const landings = curbside.update(run, truck, events, now / 1000);
+  audio.frame({ run, events, landings, controls, dt, camera, truck });
   events = [];
   hud.update(run, distanceToTarget(run, truck.x, truck.z), speedOf(truck), now);
   gfx.render(scene, camera);
@@ -230,6 +250,7 @@ window.__junk = {
     return run;
   },
   dispatch,
+  audio,
   renderer: { kind, backend: gfx.backend, device: gfx.device() },
   city: { buildMs: city.buildMs, tiles: city.tiles, tileTriangles: city.tileTriangles },
   ready: true,
