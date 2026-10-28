@@ -12,6 +12,8 @@ import { buildStation } from "./station.js";
 import { decodeDistrict } from "./district-format.js";
 import { createHud } from "./hud.js";
 import { createImpactFx } from "./impact-fx.js";
+import { createCallouts } from "./callouts.js";
+import { createCalloutView } from "./callout-view.js";
 import { createInput } from "./input.js";
 import { createMarkers } from "./markers.js";
 import { createMeasure } from "./measure.js";
@@ -84,6 +86,11 @@ const curbside = createCurbside(scene, world, piles, site.floor);
 const chase = createChaseCamera(camera, world);
 const hud = createHud(app);
 const impacts = createImpactFx(scene, app);
+const callouts = createCallouts();
+const calloutView = createCalloutView(app);
+const burst = {};
+const burstAnchor = new THREE.Vector3();
+const burstTarget = new THREE.Vector3();
 const traffic = createTraffic(district, { heightAt: world.heightAt, walls: world.walls, signalNodes: signalNodes(artData()?.streets) });
 const trafficView = createTrafficView(scene, traffic);
 // The cable cars ring their bells as they go.
@@ -278,13 +285,25 @@ function frame(now) {
     if (moving) stepTruck(truck, drive, STEP, world);
     if (run.phase === "driving") shiftTime += STEP;
     traffic.step(STEP, truck, { view: inView, elapsed: shiftTime });
-    if (truck.hit) impacts.hit(truck.hit, truck.y);
+    if (truck.hit) {
+      impacts.hit(truck.hit, truck.y);
+      callouts.offer("hit", 0, truck.hit.speed);
+    }
     if (run.phase !== "paused") audio.step(truck, drive, world, STEP);
     events.push(...stepRun(run, truck, STEP, traffic.obstacles(truck, 16, near), world.onSidewalk));
     acc -= STEP;
   }
   for (const e of events) {
     if (e.type === "go") hud.say("Go", now, 0.8);
+    if (e.type === "trick") callouts.offer(e.kind);
+    if (e.type === "turn") callouts.offer("turn");
+    if (e.type === "loaded" || e.type === "dumped") {
+      if (e.awards.some((a) => a.kind === "clean")) callouts.offer("clean");
+      if (e.rank === "Fast") callouts.offer("speedy");
+      if (e.awards.some((a) => a.kind === "smooth")) callouts.offer("nailed");
+      if (e.multiplier > 1) callouts.offer("bank", e.multiplier);
+      if (e.type === "dumped") callouts.offer("finale");
+    }
     if (e.type === "loaded") {
       hud.say(`${e.rank} +${e.bonus}`, now);
       hud.award(payoutLines(e));
@@ -308,6 +327,7 @@ function frame(now) {
       title.best(best);
     }
   }
+  if (callouts.take(now / 1000, finale !== null && slowMotion, burst)) calloutView.show(burst, now / 1000);
   if (resultAt !== null && now >= resultAt) {
     resultAt = null;
     hud.showResult(run, { best: newBest, aside: run.finished });
@@ -324,6 +344,7 @@ function frame(now) {
   city.update(camera);
   trafficView.update(camera, world.heightAt, run.phase === "paused" ? 0 : dt);
   markers.update(run, truck, clock, camera);
+  calloutView.update(now / 1000, camera, burstAnchor.set(truck.x, truck.y + 4.2, truck.z), burstTarget.set(run.target.x, truck.y, run.target.z));
   const landings = curbside.update(run, truck, events, clock);
   for (const land of landings) {
     if (land.station !== undefined && finale) hud.tally((finale.lb += JUNK_KINDS[land.kind].lb));
@@ -352,6 +373,8 @@ window.__junk = {
   dispatch,
   audio,
   traffic,
+  // For scripted screenshots: offer a call-out as if its moment happened.
+  callout: (kind, n = 2, speed = 8) => callouts.offer(kind, n, speed),
   renderer: { kind, backend: gfx.backend, device: gfx.device() },
   city: { buildMs: city.buildMs, tiles: city.tiles, tileTriangles: city.tileTriangles },
   ready: true,

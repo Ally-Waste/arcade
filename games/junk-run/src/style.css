@@ -523,3 +523,91 @@ button.key:focus-visible {
 .tally.pop {
   animation: bump 220ms var(--ease-out);
 }
+
+/* A comic call-out: popped in at a tilt with a little overshoot, held, then gone. */
+.burst {
+  position: fixed;
+  left: -170px;
+  top: -105px;
+  width: 340px;
+  height: 210px;
+  pointer-events: none;
+  --fill: var(--accent);
+}
+.burst[data-tone="hit"] {
+  --fill: #ff7a3c;
+}
+.burst-in {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transform: rotate(var(--tilt)) scale(var(--scale));
+  opacity: 0;
+}
+.burst.on .burst-in {
+  animation: burst 850ms var(--ease-out) both;
+}
+.burst svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.burst .burst-fill {
+  fill: var(--fill);
+}
+.burst .burst-line {
+  fill: none;
+  stroke: #17191a;
+  stroke-width: 7;
+  stroke-linejoin: round;
+}
+.burst b {
+  position: relative;
+  font-size: 30px;
+  line-height: 1;
+  color: #17191a;
+  text-shadow: none;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+@keyframes burst {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--tilt)) scale(calc(var(--scale) * 0.6));
+  }
+  18% {
+    opacity: 1;
+    transform: rotate(var(--tilt)) scale(calc(var(--scale) * 1.1));
+  }
+  30% {
+    transform: rotate(var(--tilt)) scale(var(--scale));
+  }
+  76% {
+    opacity: 1;
+    transform: rotate(var(--tilt)) scale(var(--scale));
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--tilt)) scale(calc(var(--scale) * 0.7));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .burst.on .burst-in {
+    animation-name: burst-fade;
+  }
+  @keyframes burst-fade {
+    0%,
+    100% {
+      opacity: 0;
+      transform: scale(var(--scale));
+    }
+    15%,
+    80% {
+      opacity: 1;
+      transform: scale(var(--scale));
+    }
+  }
+}

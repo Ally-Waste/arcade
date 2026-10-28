@@ -114,6 +114,10 @@ Nick took three from the engagement research on 2026-10-27, so that stylish and 
 13. The pickup beat. Within 60 m the beacon fades to a thin line. While the crew loads, the camera swings 15° toward the curb so the pile is in view, the rear squats a little as each piece lands, and the last piece lands with a 90 ms hit stop and a ding. The curb is left bare.
 14. The dump finale. At the station the camera cuts to a wide shot of the shed and the load cascades onto the heap at half speed while the pounds count up with each landing. The card stands to one side so the heap stays in shot, a new personal best gets its own line and chime, and the station shows no rank, because the dump buys no time: the time left is the finish bonus. With reduced motion there is no cut and no slow motion.
 
+And one more from Nick:
+
+15. Comic call-outs. When something happens a burst pops up near the truck, a jagged starburst with a dark outline and a halftone fill around one word in the pixel face: BONK!, CLANG! or CRUNCH! for a hit (bigger for a harder one; a scrape gets nothing), SKRRT! or SWOOSH! for a drift or a clean turn, WHOOSH! or AIR! for air, CLOSE ONE! or ZOOM! for a near miss, NAILED IT! or BULLSEYE! for a smooth stop, SPEEDY! for a Fast one, CLEAN! for a clean leg, BANKED ×N! for a banked multiplier and KA-BLAM! for the dump. One at a time, the most important first (bank, stop, hit, air, drift, near miss), at least 0.8 s apart, and only the dump's during the finale. A hit's word is play, not blame: never a scolding word or a penalty banner. Accent fills for good moments, warm orange for hits. With reduced motion it fades instead of popping.
+
 ## Changes from the concept
 
 Made while building the loop on 2026-10-27. Run lengths come from `node games/junk-run/tools/simulate.mjs`, which plays whole shifts with the autopilot at several paces under the real rules.

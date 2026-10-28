@@ -176,9 +176,10 @@ for (let leg = 0; leg < 60; leg++) {
     await hold("KeyD", keys.right);
     await hold("KeyW", keys.gas);
     await hold("KeyS", keys.brake);
-    if (speed < 2.5 && toStop > 9 && !keys.waiting) {
+    // Pinned for 2.5 s, or held up behind traffic for 8 s: press R, as a player would.
+    if (speed < 2.5 && toStop > 9) {
       stuckSince ||= Date.now();
-      if (Date.now() - stuckSince > 2500) {
+      if (Date.now() - stuckSince > (keys.waiting ? 8000 : 2500)) {
         await page.keyboard.press("KeyR");
         log.push({ event: "reset", x: Math.round(t.x), z: Math.round(t.z) });
         stuckSince = 0;
@@ -256,7 +257,7 @@ for (const k of [...held]) await hold(k, false);
 const shift = await truck();
 let card = null;
 if (loaded < stopsWanted) {
-  await page.waitForFunction(() => __junk.run.phase === "over", null, { timeout: 200000 });
+  await page.waitForFunction(() => __junk.run.phase === "over", null, { timeout: 1000 * (Number(clock ?? 60) + 300) });
   await page.waitForFunction(() => !document.querySelector("[data-card]").hidden, null, { timeout: 10000 });
   card = await page.evaluate(() => ({ text: document.querySelector("[data-card]").innerText, hidden: document.querySelector("[data-card]").hidden, score: __junk.run.score, stops: __junk.run.stops, best: __junk.run.combo.best, lb: __junk.run.hauled }));
   check(!card.hidden && card.text.includes(card.score.toLocaleString("en-US")), "the result card shows the score");
@@ -267,7 +268,7 @@ if (loaded < stopsWanted) {
   check(again.phase === "countdown" && again.score === 0 && again.stops === 0 && again.clock === 60, "Enter restarts a fresh shift");
   await shot("08-restart.png");
 
-  // Up Mason St from Geary at full throttle, over the crossings toward California: air worth a trick.
+  // Up Mason St from Geary at full throttle, over the crossings toward Sutter: air worth a trick.
   await page.waitForFunction(() => __junk.run.phase === "driving", null, { timeout: 10000 });
   await page.evaluate(() => {
     const d = __junk.district;
@@ -282,7 +283,9 @@ if (loaded < stopsWanted) {
     };
     const from = node("MASON ST", "GEARY ST"), to = node("MASON ST", "SUTTER ST");
     const t = __junk.truck;
-    Object.assign(t, { x: from.x, z: from.z, heading: Math.atan2(to.x - from.x, to.z - from.z), vx: 0, vz: 0, vy: 0, yawRate: 0 });
+    // A rolling start at 36 mph, as a driver coming up from O'Farrell would have.
+    const heading = Math.atan2(to.x - from.x, to.z - from.z);
+    Object.assign(t, { x: from.x, z: from.z, heading, vx: Math.sin(heading) * 16, vz: Math.cos(heading) * 16, vy: 0, yawRate: 0 });
     t.y = t.groundY = __junk.world.heightAt(t.x, t.z);
   });
   const crest = { air: 0, combo: 1, shot: false };
