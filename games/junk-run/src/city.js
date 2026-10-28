@@ -27,7 +27,8 @@ const TILE = 275;
 const TERRAIN_TILES = 4;
 const REFLECT = { glass: 1, ribbon: 0.55, salesforce: 1, pyramid: 0.3 };
 
-export function buildCity(district, scene) {
+// station: the transfer station's site (dispatch.js stationSite); the buildings and street furniture there give way.
+export function buildCity(district, scene, { station = null } = {}) {
   const t0 = performance.now();
   const art = artData();
   const lighting = createLighting(scene);
@@ -55,7 +56,9 @@ export function buildCity(district, scene) {
   // Everything stands on the ground as drawn, which leans the art's ground onto the district's at its edge.
   const placeAt = sfGround.heightAt ?? groundAt;
   const sfLandmarks = art ? buildLandmarks(art, scene, { groundAt: placeAt }) : { drawn: false, covers: new Set() };
-  const sfBuildings = art ? buildBuildings(art, scene, { groundAt: placeAt, covers: sfLandmarks.covers }) : { drawn: false };
+  const covers = new Set(sfLandmarks.covers);
+  art?.buildings.forEach((b, i) => station?.covers(b.ring) && covers.add(i));
+  const sfBuildings = art ? buildBuildings(art, scene, { groundAt: placeAt, covers }) : { drawn: false };
   parts.push(sfLandmarks, sfBuildings);
 
   const built = createTiles(district.bounds.x0, district.bounds.z0, TILE);
@@ -90,7 +93,7 @@ export function buildCity(district, scene) {
   if (!sfGround.drawn) createScenery(district, scene);
   const sfTrees = art ? buildTrees(art, scene, { groundAt: placeAt, district }) : { drawn: false };
   parts.push(sfTrees);
-  const streets = art ? buildStreets(art, scene, { groundAt: placeAt, district }) : { drawn: false };
+  const streets = art ? buildStreets(art, scene, { groundAt: placeAt, district, keepOut: station?.inside }) : { drawn: false };
   const furniture = createFurniture(district, scene, ground, { trees: !sfTrees.drawn, lights: !streets.drawn });
 
   // A tile shows while the fog at its highest point has not yet hidden it.

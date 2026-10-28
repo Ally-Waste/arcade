@@ -1,7 +1,7 @@
 // Everything drawn over the scene. While driving: the clock, the score and multiplier, the distance to the stop in
-// feet or miles, the 8-cell box meter and the mph, plus the countdown and the rank word at a stop. Around a run:
+// feet or miles, how full the box is and the mph, plus the countdown and the rank word at a stop. Around a run:
 // the pause and the result card; the title is the shell's (shell.js). The map credit stays on at all times (ODbL).
-import { RULES, boxUnits } from "./run.js";
+import { boxUnits } from "./run.js";
 
 const FT_PER_M = 3.28084;
 const MPH_PER_MS = 2.23694;
@@ -21,7 +21,7 @@ export function createHud(root) {
       <div class="score"><b class="pixel" data-score>0</b><span class="combo pixel" data-combo>×1<i></i></span></div>
       <div class="clock pixel" data-clock>60</div>
       <div class="distance pixel" data-distance></div>
-      <div class="meter" data-meter>${"<i></i>".repeat(RULES.capacity)}</div>
+      <div class="meter" data-meter><i></i></div>
       <div class="speed pixel"><span data-speed>0</span><small>mph</small></div>
       <div class="callout pixel" data-callout></div>
     </div>
@@ -35,7 +35,7 @@ export function createHud(root) {
   const combo = $("combo");
   const comboBar = combo.querySelector("i");
   const clock = $("clock");
-  const cells = [...$("meter").children];
+  const fill = $("meter").firstElementChild;
   const distance = $("distance");
   const speed = $("speed");
   const callout = $("callout");
@@ -79,8 +79,11 @@ export function createHud(root) {
       set(distance, "distance", run.phase === "over" ? "" : formatDistance(metresToStop));
       distance.classList.toggle("transfer", run.target.kind === "transfer");
       set(speed, "speed", formatSpeed(ms));
-      const units = boxUnits(run);
-      cells.forEach((c, i) => c.classList.toggle("full", i < units));
+      const full = String(boxUnits(run) / run.capacity);
+      if (last.full !== full) {
+        fill.style.transform = `scaleX(${full})`;
+        last.full = full;
+      }
     },
     showResult(run) {
       card.innerHTML = `<div class="pixel big">${formatNumber(run.score)}</div>
@@ -88,6 +91,7 @@ export function createHud(root) {
           <div><b class="pixel">${formatNumber(run.hauled)}</b><span>lb hauled</span></div>
           <div><b class="pixel">${run.stops}</b><span>communities served</span></div>
           <div><b class="pixel">×${run.combo.best}</b><span>best multiplier</span></div>
+          ${run.finished ? `<div><b class="pixel">+${formatNumber(run.finish)}</b><span>time left</span></div>` : ""}
         </div>
         <div class="key pixel">Enter</div>`;
       card.hidden = false;

@@ -1,5 +1,6 @@
-// Plays whole shifts in node with the autopilot under the real rules, to see how long a run lasts. Each pace is a
-// stand-in driver: the same route-following keys with every target speed scaled.
+// Plays whole shifts in node with the autopilot under the real rules: whether each stand-in driver reaches the dump
+// before the clock runs out, and how long it takes. Each pace is a driver: the same route-following keys with every
+// target speed scaled.
 //
 //   node games/junk-run/tools/simulate.mjs [--paces 0.8,1,1.25] [--json out.json]
 
@@ -17,8 +18,8 @@ const flag = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf
 const paces = flag("paces", "0.8,1,1.25").split(",").map(Number);
 
 const district = decodeDistrict(gunzipSync(readFileSync(new URL("../src/data/district.bin.gz", import.meta.url))));
-const world = createWorld(district);
 const dispatch = createDispatch(district);
+const world = createWorld(district, { station: dispatch.transfer.station });
 const graph = { nodes: Array.from(district.roads.nodes), links: district.roads.links.map((l) => ({ a: l.a, b: l.b, pts: Array.from(l.pts) })) };
 
 export function simulate(pace, rules = RULES, limit = 600) {
@@ -59,18 +60,18 @@ export function simulate(pace, rules = RULES, limit = 600) {
     }
     for (const e of stepRun(run, truck, STEP)) {
       if (e.type === "loaded") legs.push({ to: e.stop.name, s: +(t - legStart).toFixed(1), rank: e.rank, bonus: e.bonus, clock: +run.clock.toFixed(1) });
-      if (e.type === "dumped") legs.push({ to: "transfer", s: +(t - legStart).toFixed(1), bonus: e.bonus, clock: +run.clock.toFixed(1) });
+      if (e.type === "dumped") legs.push({ to: "transfer", s: +(t - legStart).toFixed(1), rank: e.rank, finish: e.finish, clock: +run.clock.toFixed(1) });
       if (e.type === "loaded" || e.type === "dumped") legStart = lastReset = t;
     }
   }
-  return { pace, seconds: Math.round(t), stops: run.stops, dumps: legs.filter((l) => l.to === "transfer").length, lb: run.hauled, score: run.score, resets, legs };
+  return { pace, seconds: Math.round(t), stops: run.stops, finished: run.finished, clockLeft: +run.clock.toFixed(1), lb: run.hauled, score: run.score, resets, legs };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const results = paces.map((p) => simulate(p));
   for (const r of results) {
-    console.log(`pace ${r.pace}: ${r.seconds} s, ${r.stops} stops, ${r.dumps} dumps, ${r.lb} lb, ${r.resets} resets`);
-    console.log("  " + r.legs.map((l) => `${l.to} ${l.s}s ${l.rank ?? ""}+${l.bonus}`).join(" | "));
+    console.log(`pace ${r.pace}: ${r.seconds} s, ${r.stops} stops, ${r.finished ? `dumped with ${r.clockLeft} s left` : "out of time"}, ${r.score} points, ${r.resets} resets`);
+    console.log("  " + r.legs.map((l) => `${l.to} ${l.s}s ${l.rank} clock ${l.clock}`).join(" | "));
   }
   if (flag("json")) writeFileSync(flag("json"), JSON.stringify(results, null, 2));
 }

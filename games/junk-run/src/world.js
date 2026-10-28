@@ -3,9 +3,11 @@
 import { createWalls } from "./collision.js";
 import { sampleGradient, sampleHeight } from "./ground.js";
 
-export function createWorld(district) {
+// station: the transfer station's site (dispatch.js stationSite). The buildings it replaces give way to its own walls.
+export function createWorld(district, { station = null } = {}) {
   const walls = createWalls(district.bounds);
-  for (const b of district.buildings) walls.addRing(b.ring, b.base + b.height);
+  for (const b of district.buildings) if (!station?.covers(b.ring)) walls.addRing(b.ring, b.base + b.height);
+  for (const ring of station?.walls ?? []) walls.addRing(ring, 1e4);
   return {
     district,
     walls,

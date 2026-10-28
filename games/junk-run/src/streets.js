@@ -72,7 +72,8 @@ function edgesOf(streets, keep) {
   return out;
 }
 
-export function buildStreets(art, scene, { groundAt, district }) {
+// keepOut(x, z): true where nothing may stand (the station's driveway).
+export function buildStreets(art, scene, { groundAt, district, keepOut = () => false }) {
   const d = district.bounds;
   const region = { x0: d.x0 - MARGIN, z0: d.z0 - MARGIN, x1: d.x1 + MARGIN, z1: d.z1 + MARGIN };
   const inRegion = (x, z) => x >= region.x0 && x <= region.x1 && z >= region.z0 && z <= region.z1;
@@ -92,6 +93,7 @@ export function buildStreets(art, scene, { groundAt, district }) {
   const kinds = Object.fromEntries(Object.keys(MODELS).map((k) => [k, []]));
   const dummy = new THREE.Object3D();
   const put = (kind, x, y, z, ry = 0, sx = 1, sy = 1, sz = 1) => {
+    if (keepOut(x, z)) return;
     dummy.position.set(x, y, z);
     dummy.rotation.set(0, ry, 0);
     dummy.scale.set(sx, sy, sz);

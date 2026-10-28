@@ -16,10 +16,11 @@ export const TUNING = {
   drag: 0.0012, // per metre: aero loss is drag * v²
   slopeGravity: 9.8, // m/s² pulled down a 1:1 grade along the truck
   // Gravity is weaker while the wheels touch, so the road lets go over a crest sooner (launch when v² × curvature
-  // beats it): on Powell St's stepped blocks that is about 45 mph, and 0.5 s of air at 54 mph
-  // (games/junk-run/docs/spike.md). In the air it is real gravity.
-  groundGravity: 5,
-  gravity: 10,
+  // beats it), and lighter than real in the air, so a crest gives hang time: off the steep blocks of Mason, Jones and
+  // Taylor St, 0.4 to 0.7 s of air at 35 mph and up to a second at 45; Powell, the gentlest, 0.35 to 0.5 s at 40
+  // (tests/air.test.js). The flats stay on the ground.
+  groundGravity: 3,
+  gravity: 7.5,
   grip: 9, // per second: lateral slip decays this fast
   driftGrip: 1.4, // with the handbrake held
   gripCarry: 0.55, // share of the slip lost to grip that turns back into forward speed

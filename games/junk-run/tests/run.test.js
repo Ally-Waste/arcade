@@ -3,15 +3,13 @@ import assert from "node:assert/strict";
 import { pileOf } from "../src/dispatch.js";
 import { RULES, boxUnits, crash, createRun, press, ringCover, stepRun } from "../src/run.js";
 
-// Box one is 3 + 2 + 3 = 8 units; then 1, 3 and 1 more. The list loops back to D.
+// Three stops, then the station: 3 + 2 + 3 = 8 units.
 const couch = pileOf(["couch"]); // 3 units, 150 lb
 const mattress = pileOf(["mattress"]); // 2, 60 lb
 const fridge = pileOf(["fridge"]); // 3, 250 lb
-const bags = pileOf(["bags"]); // 1
 const job = (name, x, z, pile) => ({ name, x, z, pile });
 const dispatch = {
-  jobs: [job("A", 0, 100, couch), job("B", 100, 0, mattress), job("C", 0, -100, fridge), job("D", 100, 100, bags), job("E", -50, 50, couch), job("F", 50, -50, bags)],
-  loopFrom: 3,
+  jobs: [job("A", 0, 100, couch), job("B", 100, 0, mattress), job("C", 0, -100, fridge)],
   transfer: { name: "Station", x: -100, z: 0 },
 };
 const start = { x: 0, z: 0 };
@@ -90,47 +88,31 @@ test("the rank compares the time taken with par, the straight line at 30 mph", (
     const loaded = wait(run, at(dispatch.jobs[0]), RULES.loadFull + 0.02).find((e) => e.type === "loaded");
     return [loaded.rank, loaded.bonus];
   };
-  assert.deepEqual(rankAfter(par - 0.5), ["Fast", 20]);
-  assert.deepEqual(rankAfter(par * 1.3), ["OK", 12]);
-  assert.deepEqual(rankAfter(par * 2), ["Slow", 5]);
+  assert.deepEqual(rankAfter(par - 0.5), ["Fast", 30]);
+  assert.deepEqual(rankAfter(par * 1.3), ["OK", 20]);
+  assert.deepEqual(rankAfter(par * 2), ["Slow", 8]);
 });
 
-test("a full box sends the truck to the transfer station, which empties it for its rank and 2 s a unit", () => {
+test("after the last stop the box is full and the arrow turns to the station, where the dump ends the shift", () => {
   const run = driving();
   for (const name of ["A", "B", "C"]) {
     assert.equal(run.target.name, name);
     assert.deepEqual(serve(run), ["loaded"]);
   }
-  assert.equal(boxUnits(run), 8);
+  assert.equal(boxUnits(run), run.capacity);
   assert.equal(run.target.kind, "transfer");
+  const score = run.score;
   const clock = run.clock;
-  const dumped = wait(run, at(dispatch.transfer), RULES.loadFull + 0.02).find((e) => e.type === "dumped");
+  const events = wait(run, at(dispatch.transfer), RULES.loadFull + 0.02);
+  assert.deepEqual(types(events), ["dumped", "over"]);
+  const dumped = events[0];
   assert.equal(dumped.units, 8);
-  assert.equal(dumped.rank, "Fast", "parked straight in the bay");
-  assert.equal(dumped.bonus, 20 + 16);
-  assert.equal(boxUnits(run), 0);
-  assert.ok(Math.abs(run.clock - (clock + 36 - RULES.loadFull)) < 0.05);
-  assert.equal(run.target.name, "D");
+  assert.equal(dumped.finish, Math.ceil(clock - RULES.loadFull) * RULES.finishBonus, "a bonus for every second left");
+  assert.equal(run.score, score + dumped.finish);
+  assert.ok(run.finished && events[1].finished);
+  assert.equal(run.phase, "over");
   assert.equal(run.stops, 3);
   assert.equal(run.hauled, couch.lb + mattress.lb + fridge.lb);
-});
-
-test("a pile that will not fit sends the truck to the station first, and the list loops past the teaching stops", () => {
-  const run = driving({ ...RULES, capacity: 6 });
-  serve(run); // couch, 3
-  serve(run); // mattress, 5: the 3-unit fridge will not fit in 6
-  assert.equal(run.target.kind, "transfer");
-  serve(run);
-  assert.equal(run.target.name, "C");
-  for (const name of ["C", "D"]) {
-    assert.equal(run.target.name, name);
-    serve(run);
-  }
-  assert.equal(run.target.kind, "transfer", "4 units in, the couch would make 7");
-  serve(run);
-  serve(run); // E
-  serve(run); // F, the last job
-  assert.equal(run.target.name, "D", "after F the list loops to D");
 });
 
 test("each pile scores its weight times the multiplier", () => {
@@ -157,10 +139,13 @@ test("a hard hit or a reset to the road drops the multiplier to ×1; a scrape do
   assert.equal(run.combo.level, 1);
 });
 
-test("the shift ends when the clock runs out", () => {
+test("the shift ends early when the clock runs out", () => {
   const run = driving();
-  assert.deepEqual(types(wait(run, at(dispatch.transfer, { speed: 9, heading: Math.PI / 2 }), 61)), ["over"]);
+  const events = wait(run, at(dispatch.transfer, { speed: 9, heading: Math.PI / 2 }), 61);
+  assert.deepEqual(types(events), ["over"]);
+  assert.equal(events[0].finished, false, "short of the dump");
   assert.equal(run.phase, "over");
+  assert.equal(run.finished, false);
   assert.equal(run.clock, 0);
   assert.deepEqual(press(run, "pause"), []);
 });

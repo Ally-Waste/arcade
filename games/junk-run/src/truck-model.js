@@ -1,17 +1,17 @@
 // A generic cab-over box truck, 7.2 m long and 3.5 m (11.5 ft) tall: a rounded charcoal cab with a raked
-// windscreen, an Ally Green box with the Ally lockup on a charcoal band, a yellow-green pinstripe, and the roll-up
-// door rolled up so the load shows. No maker's marks. Nose along +z, wheels on y = 0.
+// windscreen, a ribbed Ally Green box with the Ally lockup on a charcoal band down each side and on the roof, a
+// yellow-green pinstripe, a translucent white roof, and the roll-up door closed with the lockup on it, which the
+// chase camera sees all the time. The door rolls up while the crew loads and at the station. No maker's marks. Nose
+// along +z, wheels on y = 0.
 //
-// Parts are vertex coloured and merged by material, so the truck is a handful of draws. `bay` is the load space:
-// an empty group whose origin is the middle of the box floor, x across (±BAY.width / 2), y up (0 to BAY.height),
-// z along (±BAY.length / 2, +z toward the cab). Anything added to it rides the body's squat and roll.
+// Parts are vertex coloured and merged by material, so the truck is a handful of draws.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import logoSvg from "../../../public/ally-logo.svg?raw";
 
 export const COLOURS = {
-  box: "#7eb141",
+  box: "#5f9a2e",
   accent: "#d6e21e",
   charcoal: "#2f3432",
   trim: "#1d201f",
@@ -22,7 +22,6 @@ export const COLOURS = {
   wood: "#b08c62",
   floor: "#7d6044",
 };
-export const BAY = { width: 2.3, length: 5.1, height: 2.28 };
 const BOX = { x: 1.225, y0: 1.02, y1: 3.45, z0: -3.55, z1: 1.72 };
 const WHEEL_R = 0.46;
 
@@ -91,7 +90,8 @@ export function buildTruck() {
     cabShell(),
     box(0.05, y1 - y0, len, -bx, hy, zc, COLOURS.box),
     box(0.05, y1 - y0, len, bx, hy, zc, COLOURS.box),
-    paint(new RoundedBoxGeometry(2 * bx + 0.04, 0.1, len + 0.02, 2, 0.04).translate(0, y1 - 0.02, zc), COLOURS.box),
+    // Proud vertical ribs down the box sides.
+    ...[-1, 1].flatMap((s) => Array.from({ length: 12 }, (_, k) => box(0.012, y1 - y0 - 0.3, 0.05, s * (bx + 0.03), hy + 0.05, z0 + 0.25 + k * 0.42, COLOURS.box))),
     box(2 * bx, y1 - y0, 0.06, 0, hy, z1, COLOURS.box),
     ...[-1, 1].flatMap((s) => [
       box(0.012, 0.05, len - 0.3, s * (bx + 0.035), y0 + 0.3, zc, COLOURS.accent),
@@ -105,6 +105,7 @@ export function buildTruck() {
       paint(new RoundedBoxGeometry(0.11, y1 - y0 + 0.05, 0.11, 2, 0.03).translate(s * (bx + 0.01), hy, z1 - 0.05), A),
       box(0.08, 0.1, len, s * (bx + 0.02), y1 - 0.04, zc, A),
       box(0.1, 0.16, len, s * (bx + 0.02), y0 + 0.08, zc, A),
+      box(0.05, 0.08, len - 0.2, s * (bx + 0.045), hy - 0.55, zc, COLOURS.charcoal), // rub rail
       box(0.5, 0.05, 0.36, s * 1.0, 0.5, 1.95, A),
       box(0.06, y1 - y0 - 0.4, 0.05, s * (bx - 0.1), hy - 0.1, z0 + 0.06, "#8e9496"),
     ]),
@@ -170,25 +171,14 @@ export function buildTruck() {
   shadowed(metal, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85 }));
   shadowed(matte, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }));
   shadowed(glass, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.04, metalness: 0.1, clearcoat: 1, envMapIntensity: 1.4 }));
+  // The roof: translucent white fibreglass, as box trucks have.
+  shadowed(new RoundedBoxGeometry(2 * bx + 0.04, 0.1, len + 0.02, 3, 0.05).translate(0, y1 - 0.02, zc), new THREE.MeshStandardMaterial({ color: "#e8eae4", roughness: 0.55 }));
   body.add(new THREE.Mesh(lamps, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true })));
   body.add(logoPanels(len, zc));
+  body.add(roofLockup(zc));
   body.add(rearDecal(z0));
-
-  const bay = new THREE.Group();
-  bay.position.set(0, y0 + 0.095, zc - 0.03);
-  body.add(bay);
-  // Placeholder load: one crate per box unit, stacked from the cab end, until the loop places real items in `bay`.
-  const cargo = new THREE.InstancedMesh(new THREE.BoxGeometry(1.0, 0.95, 1.15), new THREE.MeshStandardMaterial({ color: "#a8825a", roughness: 0.9 }), 8);
-  const slot = new THREE.Object3D();
-  for (let i = 0; i < 8; i++) {
-    slot.position.set(i % 2 ? 0.56 : -0.56, 0.48, BAY.length / 2 - 0.7 - Math.floor(i / 2) * 1.3);
-    slot.rotation.y = ((i * 0.37) % 0.3) - 0.15;
-    slot.updateMatrix();
-    cargo.setMatrixAt(i, slot.matrix);
-  }
-  cargo.count = 0;
-  cargo.castShadow = true;
-  bay.add(cargo);
+  const door = rollUpDoor(z0);
+  body.add(door);
 
   // Wheels: two steerable fronts and one spinning set of rear duals, each a tyre with a steel rim and hub.
   const wheelGeo = (outer) =>
@@ -214,12 +204,14 @@ export function buildTruck() {
   root.add(rear);
 
   let spin = 0;
+  let open = 0;
   return {
     root,
     body,
-    bay,
-    setLoad(units) {
-      cargo.count = Math.min(8, units);
+    // want 0 (closed) to 1 (rolled up); the door takes about half a second either way.
+    setDoor(want, dt) {
+      open += Math.max(-dt * 2.2, Math.min(dt * 2.2, want - open));
+      door.scale.y = 1 - 0.9 * open;
     },
     // steer -1..1, distance rolled this frame in metres
     animate(steer, rolled) {
@@ -235,16 +227,19 @@ export function buildTruck() {
 
 // The Ally lockup, leaf mark in Ally Green and wordmark in white, on a charcoal band edged in yellow-green down
 // each side of the box, and the same lockup small on the door header at the back, where the chase camera sees it.
-function lockup(width, height, band) {
+// ground: the band's colour, or null for the lockup alone on a transparent ground.
+function lockup(width, height, band, ground = "#2b2f2c") {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#2b2f2c";
-  ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = COLOURS.accent;
-  ctx.fillRect(0, 0, width, band);
-  ctx.fillRect(0, height - band, width, band);
+  if (ground) {
+    ctx.fillStyle = ground;
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = COLOURS.accent;
+    ctx.fillRect(0, 0, width, band);
+    ctx.fillRect(0, height - band, width, band);
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
@@ -256,7 +251,7 @@ function lockup(width, height, band) {
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     return img.decode().then(() => img);
   };
-  Promise.all([image([mark], "#7eb141"), image(word, "#ffffff")]).then((imgs) => {
+  Promise.all([image([mark], "#7eb141"), image(word, ground ? "#ffffff" : COLOURS.charcoal)]).then((imgs) => {
     const h = height * 0.56;
     const w = (h * 955) / 178;
     for (const img of imgs) ctx.drawImage(img, (width - w) / 2, (height - h) / 2, w, h);
@@ -275,6 +270,35 @@ function logoPanels(len, zc) {
     m.rotation.y = side * (Math.PI / 2);
     group.add(m);
   }
+  return group;
+}
+
+// The lockup on the roof, leaf and wordmark on the white, for the chase camera above and behind.
+function roofLockup(zc) {
+  const material = lockup(2048, 640, 0, null);
+  material.transparent = true;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.12), material);
+  m.position.set(0, BOX.y1 + 0.035, zc);
+  m.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
+  return m;
+}
+
+// The roll-up door: ribbed panels in Ally Green with the lockup big across them. Its group hangs from the header,
+// so scaling it in y rolls it up.
+function rollUpDoor(z0) {
+  const top = BOX.y1 - 0.42;
+  const h = top - BOX.y0 - 0.06;
+  const w = 2 * BOX.x - 0.12;
+  const group = new THREE.Group();
+  group.position.set(0, top, z0 - 0.03);
+  const panels = mergeGeometries([box(w, h, 0.04, 0, -h / 2, 0, COLOURS.box), ...Array.from({ length: 9 }, (_, k) => box(w, 0.025, 0.05, 0, -0.1 - k * (h / 9), -0.005, "#4f8226"))]);
+  const mesh = new THREE.Mesh(panels, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }));
+  mesh.castShadow = true;
+  group.add(mesh);
+  const decal = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.2, (w - 0.2) * 0.3), lockup(1024, 307, 10));
+  decal.position.set(0, -h * 0.42, -0.035);
+  decal.rotation.y = Math.PI;
+  group.add(decal);
   return group;
 }
 

@@ -1,138 +1,160 @@
-// The pile waiting at the curb for the assigned stop, built from the junk models and heaped on the sidewalk edge. While the crew loads, the pile clears into the open back of the box one piece after another,
-// each on an arc. At the transfer station the load flies out.
+// The junk at the curb and at the station. The assigned stop's pile (built at load, piles.js) waits on the sidewalk;
+// while the crew loads, it clears into the back of the truck one piece after another, the top of the heap first,
+// each on an arc. At the transfer station, the finale, everything hauled tumbles out of the back onto the tipping
+// floor and stays there in a heap.
 import * as THREE from "three";
-import { JUNK_KINDS, createJunkItem } from "./junk-models.js";
 
-const GAP = 0.25; // m between pieces along the curb
-const BACK = 0.6; // m from the curb line to the near edge of the pile
-const ARC = 2.2; // m a piece rises on its way into the box
+const ARC = 2.4; // m a piece rises on its way into the box
 const STAGGER = 0.6; // share of the load over which the pieces set off, one after another
-const FLYERS = 8;
+const DUMP_GAP = 0.08; // s between pieces leaving the box at the station
+const DUMP_FLIGHT = 0.95; // s each is in the air
+const HEAP_CELL = 0.3; // m: the grid the station heap settles on
 
-export function createCurbside(scene, world) {
-  let stop = null; // the pickup whose pile is at the curb
-  let pieces = []; // [{ object, home: Vector3, yaw }]
-  let flight = null;
-  const into = new THREE.Vector3();
-  const box = new THREE.Box3();
-  const size = new THREE.Vector3();
+// piles from piles.js; floor {x, z, yaw, width, depth}: the station's tipping floor, where the dump lands.
+export function createCurbside(scene, world, piles, floor) {
+  for (const pile of piles)
+    for (const p of pile.pieces) {
+      p.mesh.matrixAutoUpdate = false;
+      p.mesh.visible = false;
+      p.size = new THREE.Box3().setFromBufferAttribute(p.mesh.geometry.attributes.position).getSize(new THREE.Vector3());
+      scene.add(p.mesh);
+    }
+  let run = null;
+  let shown = null; // the pile at the curb now
+  let dump = null; // { start, pieces: [{ piece, from, to, spin, scored }] }
 
-  const flyers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.6, 0.7), new THREE.MeshLambertMaterial({ color: "#a67b48" }), FLYERS);
-  flyers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  flyers.frustumCulled = false;
-  flyers.visible = false;
-  scene.add(flyers);
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const at = new THREE.Vector3();
-  const one = new THREE.Vector3(1, 1, 1);
-  const none = new THREE.Vector3(0, 0, 0);
-  const spin = new THREE.Vector3(1, 1, 0).normalize();
+  const door = new THREE.Vector3();
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  const homeQuat = new THREE.Quaternion();
+  const homePos = new THREE.Vector3();
+  const homeScale = new THREE.Vector3();
+  const truckQuat = new THREE.Quaternion();
+  const UP = new THREE.Vector3(0, 1, 0);
 
-  function clear() {
-    for (const p of pieces) scene.remove(p.object);
-    pieces = [];
-    stop = null;
+  const place = (p, matrix) => {
+    p.mesh.matrix.copy(matrix);
+    p.mesh.matrixWorldNeedsUpdate = true;
+    p.mesh.visible = true;
+  };
+  const hide = (pile) => pile.pieces.forEach((p) => (p.mesh.visible = false));
+  const pileOf = (target) => piles.find((p) => p.job.name === target?.name) ?? null;
+  const doorOf = (truck, out) => out.set(truck.x - Math.sin(truck.heading) * 3.7, truck.y + 1.7, truck.z - Math.cos(truck.heading) * 3.7);
+
+  // Settles the pieces on a heap in the middle of the tipping floor: each takes the lowest of a few spots near the
+  // middle, so the heap rises there and spreads.
+  function heapOn(pieces) {
+    const nx = Math.ceil(floor.width / HEAP_CELL), nz = Math.ceil(floor.depth / HEAP_CELL);
+    const height = new Float32Array(nx * nz);
+    let r = 7;
+    const rand = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    const cos = Math.cos(floor.yaw), sin = Math.sin(floor.yaw);
+    return pieces.map((p) => {
+      const cw = Math.min(nx, Math.ceil(p.size.x / HEAP_CELL)), cd = Math.min(nz, Math.ceil(p.size.z / HEAP_CELL));
+      let best = null;
+      for (let k = 0; k < 14; k++) {
+        const i = Math.max(0, Math.min(nx - cw, Math.round(nx / 2 - cw / 2 + (rand() + rand() - 1) * nx * 0.35)));
+        const j = Math.max(0, Math.min(nz - cd, Math.round(nz / 2 - cd / 2 + (rand() + rand() - 1) * nz * 0.35)));
+        let base = 0;
+        for (let a = i; a < i + cw; a++) for (let b = j; b < j + cd; b++) base = Math.max(base, height[b * nx + a]);
+        if (!best || base < best.base) best = { i, j, base };
+      }
+      for (let a = best.i; a < best.i + cw; a++) for (let b = best.j; b < best.j + cd; b++) height[b * nx + a] = best.base + p.size.y * 0.8;
+      const lx = (best.i + cw / 2) * HEAP_CELL - floor.width / 2, lz = (best.j + cd / 2) * HEAP_CELL - floor.depth / 2;
+      const x = floor.x + lx * cos + lz * sin, z = floor.z - lx * sin + lz * cos;
+      const yaw = floor.yaw + (rand() - 0.5) * 1.2;
+      return new THREE.Matrix4().compose(new THREE.Vector3(x, world.heightAt(x, z) + best.base, z), new THREE.Quaternion().setFromAxisAngle(UP, yaw), new THREE.Vector3(1, 1, 1));
+    });
   }
 
-  // Lays the pile along the curb, the street direction each model's long side: the big pieces in a row on the
-  // sidewalk, the one-unit pieces (bags, boxes, a TV) heaped on top of them, so a stop reads as one mound.
-  function lay(s) {
-    clear();
-    stop = s;
-    const fx = Math.sin(s.heading);
-    const fz = Math.cos(s.heading);
-    const made = s.pile.items.map((kind) => {
-      const object = createJunkItem(kind);
-      box.setFromObject(object).getSize(size);
-      return { object, kind, length: size.x, depth: size.z, height: size.y, small: JUNK_KINDS[kind].units < 2 };
-    });
-    const base = made.filter((p) => !p.small);
-    const heap = made.filter((p) => p.small);
-    if (!base.length) base.push(heap.shift());
-    const total = base.reduce((n, p) => n + p.length, 0) + GAP * (base.length - 1);
-    const place = (p, centre, out, lift, i) => {
-      const x = s.curb.x + s.out.x * out + fx * centre;
-      const z = s.curb.z + s.out.z * out + fz * centre;
-      const home = new THREE.Vector3(x, world.heightAt(x, z) + 0.15 + lift, z);
-      const yaw = s.heading - Math.PI / 2 + (i % 2 ? 0.12 : -0.08);
-      p.object.position.copy(home);
-      p.object.rotation.set(0, yaw, 0);
-      scene.add(p.object);
-      return { object: p.object, home, yaw, kind: p.kind, landed: false };
+  function startDump(e, time, truck) {
+    const loaded = e.piles.map((pile) => piles.find((p) => p.job.pile === pile)).filter(Boolean);
+    const pieces = loaded.flatMap((p) => p.pieces);
+    const ends = heapOn(pieces);
+    let scoredIndex = 0;
+    dump = {
+      start: time,
+      from: doorOf(truck, new THREE.Vector3()),
+      pieces: pieces.map((piece, i) => ({ piece, to: ends[i], spin: new THREE.Vector3(Math.sin(i * 7.1), 0.6, Math.cos(i * 3.3)).normalize(), turns: 1.5 + (i % 3), station: piece.scored ? scoredIndex++ : null, down: false })),
     };
-    let along = -total / 2;
-    const laid = base.map((p, i) => {
-      const piece = place(p, along + p.length / 2, BACK + p.depth / 2, 0, i);
-      piece.centre = along + p.length / 2;
-      piece.top = p.height;
-      piece.out = BACK + p.depth / 2;
-      along += p.length + GAP;
-      return piece;
-    });
-    const heaped = heap.map((p, i) => {
-      const under = laid[i % laid.length];
-      const piece = place(p, under.centre + (i % 2 ? 0.3 : -0.3), under.out, under.top, i + 1);
-      under.top += p.height * 0.8;
-      return piece;
-    });
-    pieces = [...heaped.reverse(), ...laid]; // the top of the heap goes first
   }
 
   return {
-    // events: what stepRun returned since the last frame. time in seconds. Returns what landed this frame, for the
-    // sound: [{ kind }] for a piece reaching the box, [{ station: i }] for the i-th piece out at the station.
-    update(run, truck, events, time) {
+    get dumping() {
+      return Boolean(dump && dump.pieces.some((p) => !p.down));
+    },
+    // events: what stepRun returned since the last frame; time in seconds. Returns what landed this frame, for the
+    // sound: [{ kind }] for a scored piece reaching the box, [{ station: i }] for the i-th scored piece landing on
+    // the tipping floor.
+    update(r, truck, events, time) {
       const landed = [];
+      if (r !== run) {
+        run = r;
+        for (const pile of piles) hide(pile);
+        shown = null;
+        dump = null;
+      }
       for (const e of events) {
-        if (e.type === "loaded") clear();
-        if (e.type === "dumped") flight = { start: time, count: Math.min(FLYERS, e.units), down: 0, x: truck.x, y: truck.y, z: truck.z, heading: truck.heading };
+        if (e.type === "loaded") {
+          const pile = pileOf(e.stop);
+          if (pile) hide(pile);
+          if (pile === shown) shown = null;
+        }
+        if (e.type === "dumped") startDump(e, time, truck);
       }
-      const target = run.target.kind === "pickup" && run.phase !== "over" ? run.target : null;
-      if ((target?.name ?? null) !== (stop?.name ?? null)) {
-        if (target) lay(target);
-        else clear();
+
+      // The assigned stop's pile, waiting or flying into the box as the crew loads.
+      const want = run.target.kind === "pickup" && run.phase !== "over" ? pileOf(run.target) : null;
+      if (want !== shown) {
+        if (shown) hide(shown);
+        shown = want;
+        if (shown) for (const p of shown.pieces) place(p, p.home);
       }
-      if (stop) {
-        const fx = Math.sin(truck.heading);
-        const fz = Math.cos(truck.heading);
-        into.set(truck.x - fx * 3.4, truck.y + 1.4, truck.z - fz * 3.4);
-        const n = pieces.length;
-        pieces.forEach((p, i) => {
+      if (shown) {
+        doorOf(truck, door);
+        truckQuat.setFromAxisAngle(UP, truck.heading);
+        const n = shown.pieces.length;
+        shown.pieces.forEach((p, i) => {
           const begin = (i / n) * STAGGER;
           const t = Math.min(1, Math.max(0, (run.progress - begin) / (1 - STAGGER)));
+          if (t >= 1) {
+            if (p.mesh.visible && p.scored) landed.push({ kind: p.kind });
+            p.mesh.visible = false;
+            return;
+          }
+          p.home.decompose(homePos, homeQuat, homeScale);
           const e = 1 - (1 - t) * (1 - t);
-          p.object.visible = t < 1;
-          if (t >= 1 && !p.landed) landed.push({ kind: p.kind });
-          p.landed = t >= 1;
-          p.object.position.lerpVectors(p.home, into, e);
-          p.object.position.y += Math.sin(Math.PI * e) * ARC;
-          p.object.rotation.set(0, p.yaw + e * (truck.heading - p.yaw), Math.sin(Math.PI * e) * 0.3);
+          pos.lerpVectors(homePos, door, e);
+          pos.y += Math.sin(Math.PI * e) * ARC;
+          quat.slerpQuaternions(homeQuat, truckQuat, e);
+          // Into the door: the piece shrinks as it goes in, rather than passing through the box.
+          scale.setScalar(1 - 0.65 * Math.max(0, (e - 0.7) / 0.3));
+          p.mesh.matrix.compose(pos, quat, scale);
+          p.mesh.matrixWorldNeedsUpdate = true;
+          p.mesh.visible = true;
         });
       }
 
-      flyers.visible = Boolean(flight);
-      if (flight) {
-        const t = time - flight.start;
-        if (t > 1.4) flight = null;
-        else {
-          // A piece is down in the bay as its arc falls back through the height it left at.
-          while (flight.down < flight.count && t - flight.down * 0.06 >= 0.9) landed.push({ station: flight.down++ });
-          const fx = Math.sin(flight.heading);
-          const fz = Math.cos(flight.heading);
-          for (let i = 0; i < FLYERS; i++) {
-            const delay = i * 0.06;
-            const s = Math.max(0, t - delay);
-            const spread = (i / (FLYERS - 1) - 0.5) * 1.6;
-            const back = 3.6 + s * 6;
-            const x = flight.x - fx * back - fz * spread * s * 3;
-            const z = flight.z - fz * back + fx * spread * s * 3;
-            const y = flight.y + 1.6 + s * 5 - 5 * s * s;
-            q.setFromAxisAngle(spin, s * 6 + i);
-            m.compose(at.set(x, y, z), q, i < flight.count && t > delay ? one : none);
-            flyers.setMatrixAt(i, m);
+      // The dump: out of the door, over, and down onto the heap.
+      if (dump) {
+        for (const [i, d] of dump.pieces.entries()) {
+          const t = (time - dump.start - i * DUMP_GAP) / DUMP_FLIGHT;
+          if (t < 0) continue;
+          if (t >= 1) {
+            if (!d.down) {
+              d.down = true;
+              place(d.piece, d.to);
+              if (d.station !== null) landed.push({ station: d.station });
+            }
+            continue;
           }
-          flyers.instanceMatrix.needsUpdate = true;
+          d.to.decompose(homePos, homeQuat, homeScale);
+          pos.lerpVectors(dump.from, homePos, t);
+          pos.y += Math.sin(Math.PI * t) * 3 * (1 - t * 0.3);
+          quat.setFromAxisAngle(d.spin, (1 - t) * d.turns * Math.PI).premultiply(homeQuat);
+          scale.setScalar(0.4 + 0.6 * Math.min(1, t * 4));
+          place(d.piece, d.piece.mesh.matrix.compose(pos, quat, scale));
         }
       }
       return landed;

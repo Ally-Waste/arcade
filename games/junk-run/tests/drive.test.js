@@ -11,7 +11,8 @@ import { createPilot, plan } from "../tools/autopilot.mjs";
 import { simulate } from "../tools/simulate.mjs";
 
 const district = decodeDistrict(gunzipSync(readFileSync(new URL("../src/data/district.bin.gz", import.meta.url))));
-const world = createWorld(district);
+const dispatch = createDispatch(district);
+const world = createWorld(district, { station: dispatch.transfer.station });
 const graph = { nodes: Array.from(district.roads.nodes), links: district.roads.links.map((l) => ({ a: l.a, b: l.b, pts: Array.from(l.pts) })) };
 
 const insideRing = (ring, x, z) => {
@@ -22,8 +23,9 @@ const insideRing = (ring, x, z) => {
   }
   return inside;
 };
+const standing = district.buildings.filter((b) => !dispatch.transfer.station.covers(b.ring));
 const insideBuilding = (x, z) =>
-  district.buildings.some((b) => {
+  standing.some((b) => {
     const r = b.ring;
     let near = false;
     for (let k = 0; k < r.length && !near; k += 2) near = Math.abs(r[k] - x) < 80 && Math.abs(r[k + 1] - z) < 80;
@@ -36,9 +38,9 @@ test("the committed district holds the box and the hills", () => {
   assert.ok(top > 100, `Nob Hill reaches ${top} m`);
 });
 
-test("on real streets, key-press steering serves two boxes, up Powell and back down to Market, never inside a building", () => {
+test("on real streets, key-press steering drives the whole shift, up Powell and back down to the dump, never inside a building", () => {
   const truck = createTruck(district.start, world);
-  const run = createRun(createDispatch(district), district.start, { ...RULES, clock: 600 }, "countdown");
+  const run = createRun(dispatch, district.start, { ...RULES, clock: 600 }, "countdown");
   while (run.phase === "countdown") stepRun(run, truck, STEP);
   const controls = { throttle: 0, brake: 0, steer: 0, handbrake: false };
   let pilot = null;
@@ -46,8 +48,7 @@ test("on real streets, key-press steering serves two boxes, up Powell and back d
   let keys = {};
   let minY = Infinity;
   let maxY = -Infinity;
-  let air = 0;
-  for (let i = 0; i < 360 / STEP && run.stops < 8; i++) {
+  for (let i = 0; i < 360 / STEP && run.phase === "driving"; i++) {
     if (run.target !== target) {
       target = run.target;
       pilot = createPilot(plan(graph, truck, target));
@@ -61,20 +62,18 @@ test("on real streets, key-press steering serves two boxes, up Powell and back d
     stepRun(run, truck, STEP);
     minY = Math.min(minY, truck.y);
     maxY = Math.max(maxY, truck.y);
-    air = Math.max(air, truck.airTime);
     if (i % 60 === 0) assert.ok(!insideBuilding(truck.x, truck.z), `inside a building at ${truck.x}, ${truck.z}`);
   }
-  assert.equal(run.stops, 8);
-  assert.ok(maxY - minY > 25, `climbed ${maxY - minY} m`);
-  assert.ok(air > 0.3, `longest air ${air} s`);
+  assert.equal(run.stops, 5);
+  assert.ok(run.finished, "it dumped at the station");
+  assert.ok(maxY - minY > 20, `climbed ${maxY - minY} m`);
 });
 
-test("the clock economy: the autopilot's shift lasts two to four minutes at pace 1, and no pace runs away", () => {
+test("the clock economy: a steady driver just makes the dump, a bold one has time to spare, a careful one runs out", () => {
   const steady = simulate(1);
-  assert.ok(steady.seconds >= 120 && steady.seconds <= 240, `pace 1: ${steady.seconds} s`);
-  assert.ok(steady.dumps >= 1, "it reaches the transfer station");
+  assert.ok(steady.finished && steady.clockLeft < 30, `pace 1: ${steady.seconds} s, ${steady.clockLeft} s left`);
+  const bold = simulate(1.25);
+  assert.ok(bold.finished && bold.seconds >= 90 && bold.seconds <= 160, `pace 1.25: ${bold.seconds} s`);
   const careful = simulate(0.8);
-  assert.ok(careful.seconds >= 90 && careful.seconds <= steady.seconds, `pace 0.8: ${careful.seconds} s`);
-  const quick = simulate(1.7);
-  assert.ok(quick.seconds <= 360, `pace 1.7: ${quick.seconds} s`);
+  assert.ok(!careful.finished, `pace 0.8 reached the dump in ${careful.seconds} s`);
 });

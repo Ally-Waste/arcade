@@ -110,21 +110,24 @@ canvas {
 }
 .meter {
   position: absolute;
-  top: 28px;
+  top: 30px;
   right: 28px;
-  display: flex;
-  gap: 5px;
+  width: 220px;
+  height: 22px;
+  border-radius: 4px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background: rgba(10, 14, 12, 0.45);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+  overflow: hidden;
 }
 .meter i {
-  width: 16px;
-  height: 26px;
-  border-radius: 3px;
-  border: 2px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
-}
-.meter i.full {
+  position: absolute;
+  inset: 2px;
+  border-radius: 2px;
   background: var(--accent);
-  border-color: var(--accent);
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 420ms var(--ease-out);
 }
 .speed {
   position: absolute;

@@ -34,7 +34,7 @@ const COMBO_RATE = [1, 1, 2 ** (3 / 12), 2 ** (7 / 12)];
 const ON_EVENT = {
   go: () => [{ sound: "go", gain: 1 }],
   loaded: (e) => [{ sting: RANK_STINGS[e.rank] }],
-  dumped: (e) => [{ sting: RANK_STINGS[e.rank] }, { sound: "dump", gain: 0.5 + 0.5 * clamp01(e.units / 8) }],
+  dumped: (e) => [{ sting: RANK_STINGS[e.rank] }, { sound: "dump", gain: 1 }],
   combo: (e) =>
     e.change === "up"
       ? [{ sound: "combo-up", gain: 1, rate: COMBO_RATE[e.level - 1] }]
@@ -124,7 +124,7 @@ export function listen(l, { run, events, landings = [], controls, dt }, k = HEAR
     l.intensity.level = 0;
   }
   const units = run.box.reduce((n, p) => n + p.units, 0);
-  const full = clamp01(units / run.rules.capacity);
+  const full = clamp01(units / run.capacity);
   const driving = run.phase === "driving";
 
   for (const e of events) {

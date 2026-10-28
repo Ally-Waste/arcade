@@ -6,6 +6,8 @@ import { createCurbside } from "./curbside.js";
 import { createAudio } from "./audio/index.js";
 import { artData } from "./art.js";
 import { createDispatch } from "./dispatch.js";
+import { buildPiles } from "./piles.js";
+import { buildStation } from "./station.js";
 import { decodeDistrict } from "./district-format.js";
 import { createHud } from "./hud.js";
 import { createInput } from "./input.js";
@@ -13,7 +15,7 @@ import { createMarkers } from "./markers.js";
 import { createMeasure } from "./measure.js";
 import { RENDERERS, createRenderer } from "./renderer.js";
 import { loading, title } from "./shell.js";
-import { RULES, boxUnits, crash, createRun, distanceToTarget, press, stepRun } from "./run.js";
+import { RULES, crash, createRun, distanceToTarget, press, stepRun } from "./run.js";
 import { createTraffic } from "./traffic.js";
 import { createTrafficView } from "./traffic-view.js";
 import { STEP, createTruck, forwardSpeed, speedOf, stepTruck } from "./truck.js";
@@ -59,7 +61,9 @@ const [district, gfx] = await Promise.all([
   createRenderer(kind),
   import("./junk-models.js").then(loadArt),
 ]);
-const world = createWorld(district);
+const dispatch = createDispatch(district);
+const site = dispatch.transfer.station;
+const world = createWorld(district, { station: site });
 const { renderer } = gfx;
 const app = document.querySelector("#app");
 app.append(renderer.domElement);
@@ -67,13 +71,14 @@ app.append(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 6000);
 
-const city = buildCity(district, scene);
+const city = buildCity(district, scene, { station: site });
+buildStation(scene, site, world.heightAt, district.buildings.filter((b) => site.covers(b.ring)).map((b) => b.ring));
+const piles = buildPiles(dispatch, { heightAt: world.heightAt });
 loading.source("scene")(1);
 const model = buildTruck();
 scene.add(model.root);
-const dispatch = createDispatch(district);
 const markers = createMarkers(scene, world);
-const curbside = createCurbside(scene, world);
+const curbside = createCurbside(scene, world, piles, site.floor);
 const chase = createChaseCamera(camera, world);
 const hud = createHud(app);
 const traffic = createTraffic(district, { heightAt: world.heightAt, walls: world.walls, signalNodes: signalNodes(artData()?.streets) });
@@ -94,6 +99,7 @@ let run;
 let prev;
 let events = [];
 let shiftTime = 0; // s driven this shift, which thickens the traffic
+let resultAt = null; // when the result card comes up, after the shift ends
 function startShift(phase) {
   shiftTime = 0;
   truck = createTruck(district.start, world);
@@ -140,7 +146,7 @@ const input = createInput((code) => {
   if (code === "KeyM") audio.toggleMute();
   if (code === "Enter") {
     if (run.phase === "title") act("start");
-    else if (run.phase === "over") startShift("countdown");
+    else if (run.phase === "over" && resultAt === null) startShift("countdown");
     else if (run.phase === "paused") act("resume");
   }
   if (code === "Escape") act(run.phase === "paused" ? "resume" : "pause");
@@ -246,7 +252,7 @@ function frame(now) {
       hud.say(`${e.rank} +${e.bonus}`, now);
       hud.bump("score");
     }
-    if (e.type === "dumped") hud.say(`+${e.bonus}`, now);
+    if (e.type === "dumped") hud.say(e.rank, now, 2);
     if (e.type === "combo" && e.change === "up") hud.bump("combo");
     if (e.type === "over") {
       if (run.score > best) {
@@ -255,14 +261,19 @@ function frame(now) {
           localStorage.setItem(BEST_KEY, String(best));
         } catch {}
       }
-      hud.showResult(run);
+      // A finished shift lets the dump play out before the card.
+      resultAt = now + (e.finished ? 3200 : 600);
       title.best(best);
     }
+  }
+  if (resultAt !== null && now >= resultAt) {
+    resultAt = null;
+    hud.showResult(run);
   }
   chase.update(poseTruck(run.phase === "paused" ? 1 : acc / STEP, run.phase === "paused" ? 0 : dt), dt);
   if (run.phase === "title") orbit(now / 1000);
   title.show(run.phase === "title");
-  model.setLoad(boxUnits(run));
+  model.setDoor(run.progress > 0 || curbside.dumping ? 1 : 0, dt);
   city.update(camera);
   trafficView.update(camera, world.heightAt, run.phase === "paused" ? 0 : dt);
   markers.update(run, truck, now / 1000);

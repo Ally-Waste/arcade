@@ -1,7 +1,8 @@
 // Plays Junk Run in headed Chrome with real key presses and measures it: the title, Enter, the countdown, then
 // stop after stop on the real 60 s clock (planning a route on the district's road graph to each stop, steering
-// along it with W/A/S/D, stopping in the ring and waiting for the crew), the transfer station when the box is
-// full, a pause, the clock running out, the result card, and Enter again to restart.
+// along it with W/A/S/D, hanging back from traffic, stopping in the ring and waiting for the crew), the dump at the
+// transfer station that ends the shift, a pause, the result card, Enter again to restart, and a run at the crests
+// of Mason St for air.
 //
 //   node games/junk-run/tools/drive.mjs [--stops 99] [--clock 60] [--pace 1.25] [--renderer webgl|webgpu|webgpu-gl] [--quality high|low]
 //        [--uncapped] [--url https://…/junk-run/] [--out dir] [--viewport 1920x1080] [--no-build] [--frames]
@@ -102,7 +103,7 @@ const truck = () =>
     return {
       x: t.x, z: t.z, y: t.y, heading: t.heading, vx: t.vx, vz: t.vz, grounded: t.grounded, airTime: t.airTime, bump: t.bump,
       phase: r.phase, stops: r.stops, target: { name: r.target.name, kind: r.target.kind, x: r.target.x, z: r.target.z },
-      inRing: r.inRing, progress: r.progress, clock: r.clock, score: r.score, units: r.box.reduce((n, i) => n + i.units, 0), combo: r.combo.level,
+      inRing: r.inRing, progress: r.progress, clock: r.clock, score: r.score, units: r.box.reduce((n, i) => n + i.units, 0), combo: r.combo.level, finished: r.finished, capacity: r.capacity,
       traffic: __junk.traffic.vehicles.filter((v) => v.live && Math.hypot(v.x - t.x, v.z - t.z) < 60).map((v) => ({ x: v.x + v.offX, z: v.z + v.offZ })),
     };
   });
@@ -161,7 +162,7 @@ for (let leg = 0; leg < 60; leg++) {
   while (Date.now() - legStart < 90000) {
     t = await truck();
     if (t.phase !== "driving" || t.target.name !== stop.name) {
-      done = t.target.name !== stop.name || t.stops > before.stops;
+      done = t.target.name !== stop.name || t.stops > before.stops || t.finished;
       break;
     }
     const speed = Math.hypot(t.vx, t.vz);
@@ -240,9 +241,11 @@ for (let leg = 0; leg < 60; leg++) {
   }
   if (stop.kind === "transfer") {
     dumps++;
-    check(before.units === 8 && after.units === 0, `the transfer station empties a full box (${before.units} → ${after.units})`);
-    await page.waitForTimeout(250);
-    await shot(`05-dump-${dumps}.png`);
+    check(before.units === before.capacity && after.finished && after.phase === "over", `the dump at the station, with a full box (${before.units} of ${before.capacity}), finishes the shift`);
+    for (const [ms, name] of [[250, "a"], [700, "b"], [1400, "c"]]) {
+      await page.waitForTimeout(ms);
+      await shot(`05-dump-${name}.png`);
+    }
   } else {
     loaded++;
     if (loaded <= 4 || loaded % 3 === 0) await shot(`06-stop-${String(loaded).padStart(2, "0")}.png`);
@@ -254,7 +257,7 @@ const shift = await truck();
 let card = null;
 if (loaded < stopsWanted) {
   await page.waitForFunction(() => __junk.run.phase === "over", null, { timeout: 200000 });
-  await page.waitForTimeout(800);
+  await page.waitForFunction(() => !document.querySelector("[data-card]").hidden, null, { timeout: 10000 });
   card = await page.evaluate(() => ({ text: document.querySelector("[data-card]").innerText, hidden: document.querySelector("[data-card]").hidden, score: __junk.run.score, stops: __junk.run.stops, best: __junk.run.combo.best, lb: __junk.run.hauled }));
   check(!card.hidden && card.text.includes(card.score.toLocaleString("en-US")), "the result card shows the score");
   await shot("07-result.png");
@@ -263,6 +266,40 @@ if (loaded < stopsWanted) {
   const again = await truck();
   check(again.phase === "countdown" && again.score === 0 && again.stops === 0 && again.clock === 60, "Enter restarts a fresh shift");
   await shot("08-restart.png");
+
+  // Up Mason St from Geary at full throttle, over the crossings toward California: air worth a trick.
+  await page.waitForFunction(() => __junk.run.phase === "driving", null, { timeout: 10000 });
+  await page.evaluate(() => {
+    const d = __junk.district;
+    const node = (a, b) => {
+      const seen = new Map();
+      for (const l of d.roads.links)
+        for (const n of [l.a, l.b]) {
+          const m = (seen.get(n) ?? 0) | (d.names[l.name] === a ? 1 : 0) | (d.names[l.name] === b ? 2 : 0);
+          seen.set(n, m);
+          if (m === 3) return { x: d.roads.nodes[2 * n], z: d.roads.nodes[2 * n + 1] };
+        }
+    };
+    const from = node("MASON ST", "GEARY ST"), to = node("MASON ST", "SUTTER ST");
+    const t = __junk.truck;
+    Object.assign(t, { x: from.x, z: from.z, heading: Math.atan2(to.x - from.x, to.z - from.z), vx: 0, vz: 0, vy: 0, yawRate: 0 });
+    t.y = t.groundY = __junk.world.heightAt(t.x, t.z);
+  });
+  const crest = { air: 0, combo: 1, shot: false };
+  await page.keyboard.down("KeyW");
+  for (let i = 0; i < 90; i++) {
+    const t = await truck();
+    crest.air = Math.max(crest.air, t.airTime);
+    crest.combo = Math.max(crest.combo, t.combo);
+    if (!crest.shot && !t.grounded && t.airTime > 0.15) {
+      crest.shot = true;
+      await shot("09-crest-air.png");
+    }
+    await page.waitForTimeout(100);
+  }
+  await page.keyboard.up("KeyW");
+  maxAir = Math.max(maxAir, crest.air);
+  check(crest.air >= 0.3 && crest.combo > 1, `cresting Mason St at full throttle gets air worth a trick (${crest.air.toFixed(2)} s, ×${crest.combo})`);
 }
 const measure = await page.evaluate(() => __junkMeasure.summary());
 

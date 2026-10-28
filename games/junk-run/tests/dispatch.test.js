@@ -2,14 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { RAMP, createDispatch, pileOf, resolvePlace } from "../src/dispatch.js";
+import { STOPS, createDispatch, pileOf, resolvePlace } from "../src/dispatch.js";
 import { decodeDistrict } from "../src/district-format.js";
 import { sampleHeight } from "../src/ground.js";
-import { RULES } from "../src/run.js";
+import { createRun } from "../src/run.js";
+import { createWorld } from "../src/world.js";
 
 const district = decodeDistrict(gunzipSync(readFileSync(new URL("../src/data/district.bin.gz", import.meta.url))));
 const dispatch = createDispatch(district);
-const stops = [...dispatch.jobs, dispatch.transfer];
+const stops = dispatch.jobs;
 const height = (s) => sampleHeight(district.terrain, s.x, s.z);
 
 const inside = (ring, x, z) => {
@@ -53,39 +54,42 @@ test("every stop is a pile of several pieces, its weight and units theirs added 
   for (const job of dispatch.jobs) assert.ok(job.pile.items.length >= 2, `${job.name} is a pile, not one piece`);
   const piles = dispatch.jobs.map((j) => j.pile).sort((a, b) => a.lb - b.lb);
   assert.ok(piles.every((p, i) => i === 0 || p.units >= piles[i - 1].units - 1), "weight and size rise together");
-  assert.equal(RAMP.length, dispatch.jobs.length);
+  assert.equal(STOPS.length, dispatch.jobs.length);
 });
 
-test("each box fills exactly, so the arrow turns to the station only with a full box", () => {
-  let units = 0;
-  const boxes = [];
+test("a shift is five stops, and the box holds every pile, so it is full at the last one", () => {
+  assert.equal(dispatch.jobs.length, 5);
+  const run = createRun(dispatch, district.start);
+  assert.equal(run.capacity, dispatch.jobs.reduce((n, j) => n + j.pile.units, 0));
+});
+
+test("every pile looks big: its scored pieces and the loose stuff with them, eight pieces or more", () => {
   for (const job of dispatch.jobs) {
-    if (units + job.pile.units > RULES.capacity) {
-      boxes.push(units);
-      units = 0;
-    }
-    units += job.pile.units;
+    assert.ok(job.look.length >= 8 && job.look.length <= 12, `${job.name} has ${job.look.length} pieces`);
+    for (const kind of job.pile.items) assert.ok(job.look.includes(kind), `${job.name} shows its ${kind}`);
   }
-  boxes.push(units);
-  assert.deepEqual(boxes, boxes.map(() => RULES.capacity));
-  const loop = dispatch.jobs.slice(0, dispatch.loopFrom).reduce((n, j) => n + j.pile.units, 0);
-  assert.equal(loop % RULES.capacity, 0, "the loop starts on a fresh box");
 });
 
-test("the ramp starts on the flats along Market, climbs Nob Hill later, and ends each box near the station", () => {
-  const [a, b, c, d] = dispatch.jobs;
-  assert.ok([a, b, c, d].every((s) => height(s) < 20), "the first box is on the flats");
-  assert.ok(a.name.startsWith("Market") && b.name.startsWith("Market"));
-  assert.ok(Math.max(...dispatch.jobs.map(height)) > 70, "a stop near the top of Nob Hill");
-  const later = dispatch.jobs.slice(2);
-  assert.ok(later.filter((s) => height(s) > 20).length >= Math.floor(later.length / 3), "one stop in three is up a hill from the third on");
-  let units = 0;
-  for (const [k, job] of dispatch.jobs.entries()) {
-    units += job.pile.units;
-    if (units < RULES.capacity) continue;
-    units = 0;
-    const d = Math.hypot(job.x - dispatch.transfer.x, job.z - dispatch.transfer.z);
-    assert.ok(d < 800, `${job.name}, the last stop of a box, is ${Math.round(d)} m from the station`);
-    assert.ok(k < 3 || d > 150, "every box after the first makes a real dump run");
-  }
+test("the route starts flat on Market, climbs Powell, takes an alley, and ends near the station", () => {
+  const [first, ...rest] = dispatch.jobs;
+  assert.ok(first.name.startsWith("Market") && height(first) < 20, "the first stop is on the flats along Market");
+  assert.ok(rest.some((s) => height(s) > 25), "a stop up Nob Hill");
+  const alleys = new Set(district.roads.links.filter((l) => l.flags & 32).map((l) => district.names[l.name]));
+  assert.ok(STOPS.some(([, [street]]) => alleys.has(street)), "a stop in an alley");
+  const last = dispatch.jobs[dispatch.jobs.length - 1];
+  assert.ok(Math.hypot(last.x - dispatch.transfer.x, last.z - dispatch.transfer.z) < 600, "the last stop is near the station");
+});
+
+test("the transfer station is a shed off the street: its ring inside, the way in from the curb lane clear", () => {
+  const site = dispatch.transfer.station;
+  const [a, o] = site.local(dispatch.transfer.x, dispatch.transfer.z);
+  assert.ok(Math.abs(a) < 17 - 7.5 && o > 7.5 && o < 26 - 7.5, `the ring at ${a.toFixed(1)}, ${o.toFixed(1)} sits inside the shed`);
+  const plain = createWorld(district);
+  const world = createWorld(district, { station: site });
+  const street = site.at(a, -site.sidewalk - 4);
+  const y = sampleHeight(district.terrain, street.x, street.z) + 0.5;
+  assert.ok(plain.walls.raycast(street.x, street.z, dispatch.transfer.x, dispatch.transfer.z, y) < 1, "a building stood there before the station");
+  assert.equal(world.walls.raycast(street.x, street.z, dispatch.transfer.x, dispatch.transfer.z, y), 1, "the drive in is open");
+  const back = site.at(a, 30);
+  assert.ok(world.walls.raycast(dispatch.transfer.x, dispatch.transfer.z, back.x, back.z, y) < 1, "the back wall stops the truck");
 });

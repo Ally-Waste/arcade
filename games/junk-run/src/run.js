@@ -1,13 +1,13 @@
-// One shift, per the approved concept (docs/concept.md). Title, a countdown, then a 60 s clock. One assigned stop
-// at a time from the dispatch list. Stop with the truck fully inside the ring and the crew loads in a second;
-// partly inside, they walk and it takes three. Par is the straight line at 30 mph. Under par is Fast, under 1.5×
-// par is OK, slower is Slow, and the rank buys time back. The run to the transfer station is ranked the same way.
-// Each stop is a pile, and the whole pile goes in the box: its weight times the multiplier goes to the score. A stop
-// is only dispatched when its pile fits; when the next pile would not fit in the 8-unit box, the stop is the
-// transfer station, which empties it for time.
+// One shift, per the approved concept and Nick's changes to it (docs/concept.md). Title, a countdown, then a 60 s
+// clock. The dispatch's stops one at a time, then the transfer station. Stop with the truck fully inside the ring and
+// the crew loads in a second; partly inside, they walk and it takes three. Par is the straight line at 30 mph.
+// Under par is Fast, under 1.5× par is OK, slower is Slow, and the rank buys time back. Each stop is a pile, and the
+// whole pile goes in the box: its weight times the multiplier goes to the score. The box holds every stop's pile,
+// so it is full at the last one, and the arrow turns to the station. Dumping there finishes the shift, with a bonus
+// for each second left on the clock. A clock that runs out first ends the shift short of the dump.
 //
 // Phases, and what moves between them:
-//   title --start--> countdown --(3 s)--> driving --(clock 0)--> over --start--> countdown (a fresh run)
+//   title --start--> countdown --(3 s)--> driving --(dump, or clock 0)--> over --start--> countdown (a fresh run)
 //   countdown, driving --pause--> paused --resume--> back where it was
 // stepRun and press return the events they caused, for the HUD and the curbside.
 
@@ -16,7 +16,6 @@ import { TRICKS, createCombo, createSense, detectTricks, stepCombo } from "./tri
 export const RULES = {
   countdown: 3,
   clock: 60,
-  capacity: 8, // box units
   ring: 7.5, // m radius of a stop's ring
   stopSpeed: 1.5, // m/s: slower than this counts as stopped
   loadFull: 1, // s to load with the truck fully inside the ring
@@ -24,16 +23,16 @@ export const RULES = {
   parSpeed: 13.41, // m/s, 30 mph
   // s bought back, tuned with tools/simulate.mjs so a steady driver's shift runs two to four minutes.
   ranks: [
-    { name: "Fast", within: 1, bonus: 20 },
-    { name: "OK", within: 1.5, bonus: 12 },
-    { name: "Slow", within: Infinity, bonus: 5 },
+    { name: "Fast", within: 1, bonus: 30 },
+    { name: "OK", within: 1.5, bonus: 20 },
+    { name: "Slow", within: Infinity, bonus: 8 },
   ],
-  dumpBonus: 2, // s per unit emptied, on top of the rank
+  finishBonus: 10, // points a second left on the clock at the dump
   truckHalf: [1.2, 3.6], // m half width and half length of the truck's footprint
   tricks: TRICKS,
 };
 
-// dispatch: { jobs: [{name, x, z, pile: {items, units, lb}, ...}], loopFrom, transfer: {name, x, z} } from dispatch.js.
+// dispatch: { jobs: [{name, x, z, pile: {items, units, lb}, ...}], transfer: {name, x, z} } from dispatch.js.
 export function createRun(dispatch, start, rules = RULES, phase = "title") {
   const run = {
     rules,
@@ -54,6 +53,9 @@ export function createRun(dispatch, start, rules = RULES, phase = "title") {
     target: null,
     par: 0,
     elapsed: 0,
+    capacity: dispatch.jobs.reduce((n, j) => n + j.pile.units, 0), // box units: every stop's pile
+    finished: false, // dumped before the clock ran out
+    finish: 0, // points paid for the time left at the dump
   };
   assign(run, { kind: "pickup", ...dispatch.jobs[0] }, start);
   return run;
@@ -124,7 +126,7 @@ export function stepRun(run, truck, dt, obstacles = []) {
   if (run.clock <= 0) {
     run.clock = 0;
     run.phase = "over";
-    events.push({ type: "over" });
+    events.push({ type: "over", finished: false });
     return events;
   }
 
@@ -143,24 +145,24 @@ export function stepRun(run, truck, dt, obstacles = []) {
   const here = run.target;
   const rank = r.ranks.find((k) => run.elapsed <= run.par * k.within);
   if (here.kind === "transfer") {
-    const units = boxUnits(run);
-    const bonus = rank.bonus + units * r.dumpBonus;
-    run.clock += bonus;
-    events.push({ type: "dumped", units, piles: run.box, rank: rank.name, bonus });
-    run.box = [];
-  } else {
-    const points = here.pile.lb * run.combo.level;
-    run.clock += rank.bonus;
-    run.box.push(here.pile);
-    run.stops++;
-    run.hauled += here.pile.lb;
-    run.score += points;
-    const jobs = run.dispatch.jobs;
-    run.next = run.next + 1 < jobs.length ? run.next + 1 : run.dispatch.loopFrom;
-    events.push({ type: "loaded", stop: here, pile: here.pile, rank: rank.name, bonus: rank.bonus, points, multiplier: run.combo.level });
+    // The finale: the box empties, the time left is paid out, and the shift is done.
+    const finish = Math.ceil(run.clock) * r.finishBonus;
+    run.score += finish;
+    run.finish = finish;
+    run.finished = true;
+    run.phase = "over";
+    events.push({ type: "dumped", units: boxUnits(run), piles: run.box, rank: rank.name, finish }, { type: "over", finished: true });
+    return events;
   }
+  const points = here.pile.lb * run.combo.level;
+  run.clock += rank.bonus;
+  run.box.push(here.pile);
+  run.stops++;
+  run.hauled += here.pile.lb;
+  run.score += points;
+  run.next++;
+  events.push({ type: "loaded", stop: here, pile: here.pile, rank: rank.name, bonus: rank.bonus, points, multiplier: run.combo.level });
   const upcoming = run.dispatch.jobs[run.next];
-  const full = boxUnits(run) + upcoming.pile.units > r.capacity;
-  assign(run, full ? { kind: "transfer", ...run.dispatch.transfer } : { kind: "pickup", ...upcoming }, here);
+  assign(run, upcoming ? { kind: "pickup", ...upcoming } : { kind: "transfer", ...run.dispatch.transfer }, here);
   return events;
 }

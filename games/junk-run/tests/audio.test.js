@@ -118,11 +118,7 @@ test("the tension layer is silent above 10 s left, full by 8.5 s, and leaves whe
 
 // A run on one straight road with one stop ahead and the station behind, for event mapping.
 const dispatch = {
-  jobs: [
-    { name: "A", x: 0, z: -100, pile: { items: ["couch", "fridge", "boxes", "bags"], units: 8, lb: 450 } },
-    { name: "B", x: 0, z: -200, pile: { items: ["bags"], units: 1, lb: 20 } },
-  ],
-  loopFrom: 1,
+  jobs: [{ name: "A", x: 0, z: -100, pile: { items: ["couch", "fridge", "boxes", "bags"], units: 8, lb: 450 } }],
   transfer: { name: "T", x: 0, z: 0 },
 };
 const idle = { throttle: 0, brake: 0, steer: 0, handbrake: false };

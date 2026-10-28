@@ -1,7 +1,7 @@
-// The dispatch list: every stop a shift can send the truck to, in order, and the transfer station. The order is the
-// difficulty ramp and teaches the map: the flats along Market first, then up Nob Hill, then across SoMa to the
-// station at its south edge under the freeway. Each box's piles add up to the 8-unit capacity, so the box is full
-// when the last stop before the station is loaded.
+// The shift's five stops, in order, then the transfer station, where the dump ends the shift. The order shows off
+// the district: a flat stop down Market first, then up Mason St to the top of Nob Hill (the crests on the way are
+// where the air is), down California St, and back across Market into SoMa, where Minna St, an alley a truck barely
+// fits, is the shortcut and the last stop. The station is at SoMa's south edge under the freeway.
 //
 // A place is written as a block of a real street: [street, from cross street, toward cross street, metres along,
 // curb side seen driving that way]. It resolves against the district's street centrelines and curb outlines to a
@@ -9,31 +9,14 @@
 
 import { JUNK_KINDS } from "./junk-models.js";
 
-// [name, place, pile], box by box. A pile is the items left at that curb; its weight and box units are theirs
-// added up, and the heavier stops have the bigger piles. Each box's piles fill the 8 units exactly. The first box
-// runs down Market and into SoMa, the second stays near the station, the third climbs Powell, the fourth climbs
-// California St to the top of Nob Hill and comes back down to SoMa.
-export const RAMP = [
+// [name, place, pile]. A pile's scored pieces: its weight and box units are theirs added up.
+export const STOPS = [
   ["Market St", ["MARKET ST", "MONTGOMERY ST", "04TH ST", 244, "right"], ["couch", "bags"]],
-  ["Market & 4th", ["MARKET ST", "04TH ST", "05TH ST", 90, "left"], ["boxes", "bags"]],
-  ["4th & Howard", ["04TH ST", "HOWARD ST", "FOLSOM ST", 60, "right"], ["tv", "bags"]],
-
-  ["Folsom & 5th", ["FOLSOM ST", "05TH ST", "04TH ST", 60, "left"], ["fridge", "boxes"]],
-  ["5th & Howard", ["05TH ST", "HOWARD ST", "MISSION ST", 50, "right"], ["mattress", "boxes", "bags"]],
-
-  ["4th & Mission", ["04TH ST", "MISSION ST", "HOWARD ST", 80, "right"], ["armchair", "boxes"]],
-  ["Powell & Sutter", ["POWELL ST", "SUTTER ST", "BUSH ST", 40, "right"], ["mattress", "bags"]],
-  ["5th & Market", ["05TH ST", "MARKET ST", "MISSION ST", 80, "left"], ["tv", "bags"]],
-
-  ["California & Kearny", ["CALIFORNIA ST", "KEARNY ST", "GRANT AVE", 90, "right"], ["boxes", "bags"]],
-  ["Mason & Pine", ["MASON ST", "PINE ST", "CALIFORNIA ST", 50, "right"], ["fridge", "boxes"]],
-  ["4th & Jessie", ["04TH ST", "JESSIE ST", "MISSION ST", 30, "left"], ["tv", "bags"]],
-
-  ["2nd & Folsom", ["02ND ST", "FOLSOM ST", "HOWARD ST", 60, "right"], ["couch", "boxes"]],
+  ["Powell & Post", ["POWELL ST", "POST ST", "SUTTER ST", 40, "right"], ["fridge", "boxes"]],
+  ["4th & Jessie", ["04TH ST", "JESSIE ST", "MISSION ST", 30, "left"], ["mattress", "boxes", "bags"]],
+  ["Minna St", ["MINNA ST", "03RD ST", "04TH ST", 50, "right"], ["armchair", "tv"]],
   ["3rd & Folsom", ["03RD ST", "FOLSOM ST", "HOWARD ST", 60, "left"], ["dresser", "boxes", "bags"]],
 ];
-// After the last stop the list starts again at the second box, past the first minute's teaching stops.
-export const LOOP_FROM = 3;
 export const TRANSFER = ["Transfer station", ["HARRISON ST", "04TH ST", "03RD ST", 60, "right"]];
 
 export const pileOf = (items) => ({
@@ -128,17 +111,96 @@ export function resolvePlace(district, [street, from, toward, metres, side]) {
     rayToRings(district.buildings.map((b) => b.ring), centre.x, centre.z, nx, nz) - SIDEWALK,
   );
   const off = Math.max(0, curb - CURB_LANE);
+  const cx = centre.x + nx * curb, cz = centre.z + nz * curb;
   return {
     x: centre.x + nx * off,
     z: centre.z + nz * off,
-    curb: { x: centre.x + nx * curb, z: centre.z + nz * curb },
+    curb: { x: cx, z: cz },
     out: { x: nx, z: nz }, // from the street toward the sidewalk
+    // m of sidewalk between the curb and the building fronts behind it
+    sidewalk: Math.min(6, rayToRings(district.buildings.map((b) => b.ring), cx, cz, nx, nz)),
     heading: Math.atan2(ux, uz),
   };
 }
 
-// The whole dispatch for a district: the jobs in order, where the list loops, and the transfer station.
+// What a stop's pile looks like: its scored pieces and the loose stuff heaped with them (more bags and boxes, a
+// chair, an old TV), so every stop is a big pile on the curb. Only the scored pieces count toward the box and the
+// score; the rest ride along. Heavier stops have more of it. Deterministic per stop.
+const LOOSE = [["bags", 3], ["boxes", 3], ["tv", 1], ["armchair", 1], ["mattress", 1]];
+export const pileLook = (pile, seed) => {
+  let r = seed * 9301 + 49297;
+  const rand = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+  const total = LOOSE.reduce((n, [, w]) => n + w, 0);
+  const loose = [];
+  for (let i = 0; i < 4 + pile.units - pile.items.length + 2; i++) {
+    let pick = rand() * total;
+    loose.push(LOOSE.find(([, w]) => (pick -= w) <= 0)[0]);
+  }
+  return [...pile.items, ...loose];
+};
+
+// The transfer station: an open tipping-floor shed on the lot behind the station's curb, its open side to the
+// street. Local frame: `a` metres along the street from the middle of the shed, `o` metres in from its front line
+// (the back of the sidewalk). The ring is inside, on the left of the floor; the dump lands on the right.
+export const STATION = { width: 34, depth: 26, roof: 10.2, wall: 0.4, columns: [-17, 4, 17], ring: [-6, 11], heap: [7, 15], heapSize: [11, 12] };
+export function stationSite(place) {
+  const ux = Math.sin(place.heading), uz = Math.cos(place.heading);
+  const ox = place.out.x, oz = place.out.z;
+  const fx = place.curb.x + ox * place.sidewalk, fz = place.curb.z + oz * place.sidewalk;
+  const at = (a, o) => ({ x: fx + ux * a + ox * o, z: fz + uz * a + oz * o });
+  const { width: W, depth: D } = STATION;
+  const corners = [at(-W / 2, 0), at(W / 2, 0), at(W / 2, D), at(-W / 2, D)];
+  const local = (x, z) => [(x - fx) * ux + (z - fz) * uz, (x - fx) * ox + (z - fz) * oz];
+  const heap = at(...STATION.heap);
+  const box = (a0, a1, o0, o1) => Float32Array.from([at(a0, o0), at(a1, o0), at(a1, o1), at(a0, o1)].flatMap((p) => [p.x, p.z]));
+  const T = STATION.wall;
+  return {
+    at,
+    local,
+    sidewalk: place.sidewalk,
+    yaw: Math.atan2(ox, oz), // facing into the shed
+    hand: Math.sign(oz * ux - ox * uz), // +1 when the street runs to the right, seen facing into the shed
+    ring: Float32Array.from(corners.flatMap((c) => [c.x, c.z])),
+    target: at(...STATION.ring),
+    floor: { x: heap.x, z: heap.z, yaw: Math.atan2(ox, oz), width: STATION.heapSize[0], depth: STATION.heapSize[1] },
+    // The shed's solid parts, as footprints the truck hits: the back and side walls and the front columns.
+    walls: [box(-W / 2, W / 2, D - T, D), box(-W / 2, -W / 2 + T, 0, D), box(W / 2 - T, W / 2, 0, D), ...STATION.columns.map((a) => box(a - 0.22, a + 0.22, 0.2, 0.64))],
+    // True on the shed or its driveway across the sidewalk, where street furniture must not stand.
+    inside(x, z) {
+      const [a, o] = local(x, z);
+      return Math.abs(a) < W / 2 + 1 && o > -place.sidewalk - 1 && o < D + 1;
+    },
+    // True when a footprint reaches into the shed (with a metre to spare): such a building gives way to it.
+    covers(ring) {
+      for (let k = 0; k < ring.length; k += 2) {
+        const [a, o] = local(ring[k], ring[k + 1]);
+        if (Math.abs(a) < W / 2 + 1 && o > -1 && o < D + 1) return true;
+      }
+      for (let a = -W / 2; a <= W / 2; a += 2)
+        for (let o = 0; o <= D; o += 2) {
+          const p = at(a, o);
+          if (insideFlat(ring, p.x, p.z)) return true;
+        }
+      return false;
+    },
+  };
+}
+
+function insideFlat(r, x, z) {
+  let c = false;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c;
+  }
+  return c;
+}
+
+// The whole dispatch for a district: the jobs in order and the transfer station.
 export function createDispatch(district) {
-  const jobs = RAMP.map(([name, place, items]) => ({ name, pile: pileOf(items), ...resolvePlace(district, place) }));
-  return { jobs, loopFrom: LOOP_FROM, transfer: { name: TRANSFER[0], ...resolvePlace(district, TRANSFER[1]) } };
+  const jobs = STOPS.map(([name, place, items], i) => {
+    const pile = pileOf(items);
+    return { name, pile, look: pileLook(pile, i + 1), ...resolvePlace(district, place) };
+  });
+  const place = resolvePlace(district, TRANSFER[1]);
+  const station = stationSite(place);
+  return { jobs, transfer: { name: TRANSFER[0], ...place, x: station.target.x, z: station.target.z, station } };
 }

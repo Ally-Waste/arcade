@@ -777,7 +777,7 @@ const PAINTED = ["#ddd6c6", "#9fae9a", "#5f6a75", "#c9b58f"];
 const FRIDGES = ["#e9e5dc", "#ded3ba", "#c7b07e", "#8e936c", "#c4c7c5"];
 const TV_CASES = ["#2f3031", "#8b8c88", "#cbbfa6"];
 const KRAFT = ["#b88f5f", "#a98258", "#c7a57a", "#d8cfbf"];
-const BAGS = ["#262827", "#2b3a30", "#262827", "#3a3c3b", "#2e2f2c"];
+const BAGS = ["#2c3034", "#2f3a33", "#2c3034", "#3a3c3b", "#33352f"];
 const TIES = ["#b9a35e", "#9d5b50", "#d9d4c8"];
 const MATTRESSES = ["#ece6d8", "#dfe3e6", "#e8dcc6", "#d9dccd"];
 const BORDERS = ["#c9cdd3", "#d8cbb4", "#bfc6c4", "#cfc2b4"];
@@ -1199,10 +1199,13 @@ function gapBetween(a, b) {
   return Math.hypot(Math.max(0, Math.abs(a.x - b.x) - ax - bx), Math.max(0, Math.abs(a.z - b.z) - az - bz));
 }
 
-export function createJunkPile(kinds, seed = 1) {
+// The pieces of a pile, laid out but not merged: each its own geometry, kind and size, with the matrix that places it
+// in the pile (centred on its footprint, standing on y = 0, the street side toward +z). footprint {width, depth}
+// bounds the ground it may cover. createJunkPile merges the same layout into one mesh.
+export function layJunkPile(kinds, seed = 1, footprint = {}) {
   const rng = random(Math.imul(seed | 0, 7919) + 104729);
   const items = kinds.map((kind, i) => ({ kind, ...buildItem(kind, Math.imul(seed | 0, 1009) + i * 97 + 1) }));
-  const half = { w: PILE.width / 2, d: PILE.depth / 2 };
+  const half = { w: (footprint.width ?? PILE.width) / 2, d: (footprint.depth ?? PILE.depth) / 2 };
   const ground = [];
   const surfaces = [];
   const placements = [];
@@ -1335,18 +1338,35 @@ export function createJunkPile(kinds, seed = 1) {
     place(item, groundMatrix(r));
   }
 
-  const geometry = mergeGeometries(placements.map(({ item, matrix }) => item.geometry.clone().applyMatrix4(matrix)));
-  geometry.computeBoundingBox();
-  const b = geometry.boundingBox;
-  geometry.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
-  geometry.computeBoundingBox();
-  geometry.computeBoundingSphere();
-  const size = geometry.boundingBox.getSize(new THREE.Vector3());
-  const mesh = meshOf(geometry);
-  mesh.name = "junk-pile";
-  mesh.userData = {
-    kinds: placements.map((p) => p.item.kind),
+  // Centre the whole layout on its footprint, standing on the ground.
+  const bounds = new THREE.Box3();
+  const v = new THREE.Vector3();
+  for (const { item, matrix } of placements) {
+    const pos = item.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) bounds.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(matrix));
+  }
+  const shift = new THREE.Matrix4().makeTranslation(-(bounds.min.x + bounds.max.x) / 2, -bounds.min.y, -(bounds.min.z + bounds.max.z) / 2);
+  const size = bounds.getSize(new THREE.Vector3());
+  return {
+    pieces: placements.map(({ item, matrix }) => ({ kind: item.kind, geometry: item.geometry, size: item.size, small: Boolean(item.small), matrix: shift.clone().multiply(matrix) })),
     footprint: { width: size.x, depth: size.z, height: size.y },
   };
+}
+
+export function createJunkPile(kinds, seed = 1, footprint) {
+  const { pieces, footprint: size } = layJunkPile(kinds, seed, footprint);
+  const geometry = mergeGeometries(pieces.map(({ geometry: g, matrix }) => g.clone().applyMatrix4(matrix)));
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  const mesh = meshOf(geometry);
+  mesh.name = "junk-pile";
+  mesh.userData = { kinds: pieces.map((p) => p.kind), footprint: size };
   return mesh;
 }
+
+// One piece of a laid-out pile as its own shadowed mesh, sharing the junk material.
+export const junkPieceMesh = (piece) => {
+  const mesh = meshOf(piece.geometry);
+  mesh.name = `junk-${piece.kind}`;
+  return mesh;
+};
