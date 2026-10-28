@@ -50,7 +50,7 @@ test("the first stop is 800 ft straight down Market from the start", () => {
 });
 
 test("every stop is a pile of several pieces, its weight and units theirs added up, heavier piles bigger", () => {
-  assert.deepEqual(pileOf(["couch", "boxes", "bags"]), { items: ["couch", "boxes", "bags"], units: 5, lb: 200 });
+  assert.deepEqual(pileOf(["couch", "mattress", "tv"]), { items: ["couch", "mattress", "tv"], units: 6, lb: 250 });
   for (const job of dispatch.jobs) assert.ok(job.pile.items.length >= 2, `${job.name} is a pile, not one piece`);
   const piles = dispatch.jobs.map((j) => j.pile).sort((a, b) => a.lb - b.lb);
   assert.ok(piles.every((p, i) => i === 0 || p.units >= piles[i - 1].units - 1), "weight and size rise together");
@@ -63,10 +63,11 @@ test("a shift is five stops, and the box holds every pile, so it is full at the 
   assert.equal(run.capacity, dispatch.jobs.reduce((n, j) => n + j.pile.units, 0));
 });
 
-test("every pile looks big: its scored pieces and the loose stuff with them, eight pieces or more", () => {
-  for (const job of dispatch.jobs) {
-    assert.ok(job.look.length >= 8 && job.look.length <= 12, `${job.name} has ${job.look.length} pieces`);
-    for (const kind of job.pile.items) assert.ok(job.look.includes(kind), `${job.name} shows its ${kind}`);
+test("every pile is big: eight bulky pieces, its headline ones among them, and all of them count", () => {
+  for (const [job, [, , headline]] of dispatch.jobs.map((j, i) => [j, STOPS[i]])) {
+    assert.equal(job.pile.items.length, 8, `${job.name} has ${job.pile.items.length} pieces`);
+    for (const kind of headline) assert.ok(job.pile.items.includes(kind), `${job.name} shows its ${kind}`);
+    assert.ok(job.pile.lb >= 400 && job.pile.lb <= 900, `${job.name} weighs ${job.pile.lb} lb`);
   }
 });
 

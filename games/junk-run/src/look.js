@@ -10,7 +10,7 @@ export const FILL = { sky: "#9abbe6", ground: "#c88a62", intensity: 1.48, enviro
 
 // Aerial perspective in post: surfaces fade into the sky's horizon colour through a haze that thins with height
 // (density per metre, scale height in metres). `far` and `lift` are how far city.js still draws small detail.
-export const FOG = { density: 0.00024, height: 900, far: 760, lift: 110 };
+export const FOG = { density: 0.00034, height: 900, far: 760, lift: 110 };
 
 // The Preetham sky and its clouds, and the two sky colours the city's materials read.
 export const SKY = {
@@ -26,14 +26,14 @@ export const SKY = {
 };
 
 export const PALETTE = {
-  asphalt: "#5d5957",
-  asphaltWorn: "#6b6663",
+  asphalt: "#6a6663",
+  asphaltWorn: "#767270",
   sidewalk: "#d9cdb9",
-  park: "#7ea95a",
+  park: "#6f9a52",
   kerb: "#efe7d8",
   water: "#5f8ea0",
   yellow: "#c9a23a",
-  white: "#d6d3cc",
+  white: "#c4c0b8",
   rail: "#b3aea6",
   trackBed: "#4b4744",
   roofTar: "#7c7671",

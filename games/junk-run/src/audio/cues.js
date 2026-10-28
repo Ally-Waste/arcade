@@ -31,10 +31,15 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const COMBO_RATE = [1, 1, 2 ** (3 / 12), 2 ** (7 / 12)];
 
 // What each run event sounds like. Events come from run.js (stepRun and press).
+// The load sound for each kind that borrows another's.
+const THUNK = { dryer: "washer", boxspring: "mattress", bookshelf: "desk", recliner: "armchair" };
+const thunk = (kind) => `load-${THUNK[kind] ?? kind}`;
+
 const ON_EVENT = {
   go: () => [{ sound: "go", gain: 1 }],
   loaded: (e) => [{ sting: RANK_STINGS[e.rank] }],
-  dumped: (e) => [{ sting: RANK_STINGS[e.rank] }, { sound: "dump", gain: 1 }],
+  dumped: () => [{ sting: RANK_STINGS.Fast }, { sound: "dump", gain: 1 }],
+  best: () => [{ sound: "full", gain: 1, rate: 1.12 }],
   combo: (e) =>
     e.change === "up"
       ? [{ sound: "combo-up", gain: 1, rate: COMBO_RATE[e.level - 1] }]
@@ -137,11 +142,14 @@ export function listen(l, { run, events, landings = [], controls, dt }, k = HEAR
   }
   l.pending = [];
   for (const land of landings) {
-    if (land.kind) cues.push({ sound: `load-${land.kind}`, gain: 1, rate: 0.95 + 0.1 * l.rand() });
-    else {
-      const kind = l.dumped[land.station];
+    if (land.station === undefined) {
+      cues.push({ sound: thunk(land.kind), gain: 1, rate: 0.95 + 0.1 * l.rand() });
+      // The pile's last piece in: the stop's ding.
+      if (land.last) cues.push({ sound: "ding", gain: 1 });
+    } else {
+      const kind = land.kind ?? l.dumped[land.station];
       cues.push({ sound: "crash", gain: 0.6, rate: 0.85 + 0.3 * l.rand() });
-      if (kind) cues.push({ sound: `load-${kind}`, gain: 0.7, rate: 0.8 + 0.1 * l.rand() });
+      if (kind) cues.push({ sound: thunk(kind), gain: 0.7, rate: 0.8 + 0.1 * l.rand() });
     }
   }
 

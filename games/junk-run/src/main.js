@@ -7,6 +7,7 @@ import { createAudio } from "./audio/index.js";
 import { artData } from "./art.js";
 import { createDispatch } from "./dispatch.js";
 import { buildPiles } from "./piles.js";
+import { JUNK_KINDS } from "./junk-models.js";
 import { buildStation } from "./station.js";
 import { decodeDistrict } from "./district-format.js";
 import { createHud } from "./hud.js";
@@ -101,9 +102,14 @@ let run;
 let prev;
 let events = [];
 let shiftTime = 0; // s driven this shift, which thickens the traffic
+let newBest = false;
+// The finale: a wide shot of the shed, the load cascading at half speed, the pounds counting up.
+let finale = null; // { lb }
 let resultAt = null; // when the result card comes up, after the shift ends
 function startShift(phase) {
   shiftTime = 0;
+  finale = null;
+  hud.tally(null);
   truck = createTruck(district.start, world);
   run = createRun(dispatch, district.start, rules, phase);
   prev = { ...truck };
@@ -157,7 +163,6 @@ const input = createInput((code) => {
     Object.assign(truck, createTruck(p, world));
     prev = { ...truck };
     events.push(...crash(run));
-    traffic.populate(truck, run.elapsed);
   }
 });
 title.onStart(() => {
@@ -171,8 +176,13 @@ document.addEventListener("visibilitychange", () => {
   audio.setHidden(document.hidden);
 });
 const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: true };
-const awardLines = (awards) =>
-  awards.map((a) => ({ kind: a.kind, text: a.kind === "clean" ? `Clean${a.streak > 1 ? ` ×${a.streak}` : ""} +${a.points}` : `Smooth +${a.points}` }));
+// A stop's payout as pops: the weight, each bonus, then the banked multiplier slamming into the total.
+const n = (v) => v.toLocaleString("en-US");
+const payoutLines = (e) => [
+  ...(e.lb ? [{ text: `${n(e.lb)} lb` }] : []),
+  ...e.awards.map((a) => ({ kind: a.kind, text: a.kind === "clean" ? `Clean${a.streak > 1 ? ` ×${a.streak}` : ""} +${n(a.points)}` : `Smooth +${n(a.points)}` })),
+  { kind: "bank", text: e.multiplier > 1 ? `×${e.multiplier} = +${n(e.payout)}` : `+${n(e.payout)}` },
+];
 
 addEventListener("resize", resize);
 function resize() {
@@ -184,7 +194,7 @@ resize();
 
 // The drawn truck: interpolated between physics steps, tilted to the ground under its axles, and sprung on top
 // of that by acceleration and cornering. The camera follows the same interpolated pose.
-const view = { pitch: 0, roll: 0, squat: 0, lean: 0, lastSpeed: 0 };
+const view = { pitch: 0, roll: 0, squat: 0, lean: 0, lastSpeed: 0, load: 0 };
 const pose = {};
 function poseTruck(alpha, dt) {
   const x = prev.x + (truck.x - prev.x) * alpha;
@@ -216,9 +226,22 @@ function poseTruck(alpha, dt) {
   model.root.rotation.set(view.pitch, heading, view.roll, "YXZ");
   // A hit jolts the body on its springs.
   const jolt = impacts.shake * impacts.shake * 0.07;
-  model.body.rotation.set(view.squat + Math.sin(performance.now() * 0.041) * jolt, 0, view.lean + Math.sin(performance.now() * 0.033 + 1) * jolt);
+  // Each piece landing in the box squats the rear a little on the springs.
+  view.load *= Math.exp(-3 * dt);
+  model.body.rotation.set(view.squat - view.load + Math.sin(performance.now() * 0.041) * jolt, 0, view.lean + Math.sin(performance.now() * 0.033 + 1) * jolt);
   model.animate(input.controls.steer, v * dt);
   return Object.assign(pose, truck, { x, y, z, heading });
+}
+
+// The finale's wide shot: from the shed's open side, across the truck to the heap.
+const wideFrom = site.at(16, 2);
+const wideAt = new THREE.Vector3();
+function wideShot() {
+  camera.position.set(wideFrom.x, world.heightAt(wideFrom.x, wideFrom.z) + 7.5, wideFrom.z);
+  wideAt.set((truck.x + site.floor.x) / 2, truck.y + 1.5, (truck.z + site.floor.z) / 2);
+  camera.lookAt(wideAt);
+  camera.fov = 64;
+  camera.updateProjectionMatrix();
 }
 
 // The title circles the parked truck slowly; Enter hands over to the chase camera.
@@ -230,12 +253,18 @@ function orbit(time) {
 
 let last = 0;
 let acc = 0;
+let clock = 0; // s of game time: frame time, slowed in the finale and held in a hit stop
+let hitStop = 0; // s of real time the game holds still
 const near = [];
+const slowMotion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 function frame(now) {
   const t0 = performance.now();
-  const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+  const real = last ? Math.min(0.1, (now - last) / 1000) : 0;
   last = now;
-  const controls = input.update(dt);
+  hitStop = Math.max(0, hitStop - real);
+  const dt = hitStop > 0 ? 0 : real * (finale && slowMotion && curbside.dumping ? 0.5 : 1);
+  clock += dt;
+  const controls = input.update(real);
   const moving = run.phase === "driving" || run.phase === "over";
   acc = run.phase === "paused" ? 0 : acc + dt;
   camera.getWorldDirection(viewDir);
@@ -251,45 +280,56 @@ function frame(now) {
     traffic.step(STEP, truck, { view: inView, elapsed: shiftTime });
     if (truck.hit) impacts.hit(truck.hit, truck.y);
     if (run.phase !== "paused") audio.step(truck, drive, world, STEP);
-    events.push(...stepRun(run, truck, STEP, traffic.obstacles(truck, 16, near)));
+    events.push(...stepRun(run, truck, STEP, traffic.obstacles(truck, 16, near), world.onSidewalk));
     acc -= STEP;
   }
   for (const e of events) {
     if (e.type === "go") hud.say("Go", now, 0.8);
     if (e.type === "loaded") {
       hud.say(`${e.rank} +${e.bonus}`, now);
-      hud.award([{ text: `+${e.points.toLocaleString("en-US")}${e.multiplier > 1 ? ` ×${e.multiplier}` : ""}` }, ...awardLines(e.awards)]);
+      hud.award(payoutLines(e));
     }
     if (e.type === "dumped") {
-      hud.say(e.rank, now, 2);
-      hud.award([...(e.finish ? [{ text: `Time +${e.finish.toLocaleString("en-US")}` }] : []), ...awardLines(e.awards)]);
+      finale = { lb: 0 };
+      hud.award([...payoutLines(e), { text: `Time +${e.finish.toLocaleString("en-US")}` }]);
     }
     if (e.type === "combo" && e.change === "up") hud.bump("combo");
+    if (e.type === "turn") hud.award([{ kind: "turn", text: `Nice turn +${e.points}` }]);
     if (e.type === "over") {
-      if (run.score > best) {
+      newBest = run.score > best;
+      if (newBest) {
         best = run.score;
         try {
           localStorage.setItem(BEST_KEY, String(best));
         } catch {}
       }
       // A finished shift lets the dump play out before the card.
-      resultAt = now + (e.finished ? 3200 : 600);
+      resultAt = now + (e.finished ? 4000 : 600);
       title.best(best);
     }
   }
   if (resultAt !== null && now >= resultAt) {
     resultAt = null;
-    hud.showResult(run);
+    hud.showResult(run, { best: newBest, aside: run.finished });
+    if (newBest) events.push({ type: "best" });
   }
   impacts.update(run.phase === "paused" ? 0 : dt, world.heightAt);
-  chase.update(poseTruck(run.phase === "paused" ? 1 : acc / STEP, run.phase === "paused" ? 0 : dt), dt, impacts.shake);
+  // While the crew loads, the camera swings round to the curb side so the pile is in view beside the box.
+  const loading = run.target.kind === "pickup" && (run.progress > 0 || (run.inRing !== "out" && speedOf(truck) < 2));
+  const side = Math.sign(run.target.out.x * -Math.cos(truck.heading) + run.target.out.z * Math.sin(truck.heading));
+  chase.update(poseTruck(run.phase === "paused" ? 1 : acc / STEP, run.phase === "paused" ? 0 : dt), dt, impacts.shake, loading ? side * 0.3 : 0);
+  if (finale && slowMotion) wideShot();
   if (run.phase === "title") orbit(now / 1000);
   title.show(run.phase === "title");
-  model.setDoor(run.progress > 0 || curbside.dumping ? 1 : 0, dt);
   city.update(camera);
   trafficView.update(camera, world.heightAt, run.phase === "paused" ? 0 : dt);
-  markers.update(run, truck, now / 1000);
-  const landings = curbside.update(run, truck, events, now / 1000);
+  markers.update(run, truck, clock, camera);
+  const landings = curbside.update(run, truck, events, clock);
+  for (const land of landings) {
+    if (land.station !== undefined && finale) hud.tally((finale.lb += JUNK_KINDS[land.kind].lb));
+    if (land.station === undefined) view.load += 0.012;
+    if (land.last) hitStop = 0.09;
+  }
   audio.frame({ run, events, landings, controls, dt, camera, truck });
   events = [];
   hud.update(run, distanceToTarget(run, truck.x, truck.z), speedOf(truck), now);

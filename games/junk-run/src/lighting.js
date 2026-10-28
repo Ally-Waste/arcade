@@ -14,7 +14,7 @@ import { installPost } from "./sf/post.js";
 import { cityUniforms } from "./sf/tsl-common.js";
 
 // The city's materials read these with the light: lit windows, wet roads and the warm bounce in street canyons.
-const CITY = { interiorGlow: 0.48, roadWetness: 0.28, canyonBounce: 0.52 };
+const CITY = { interiorGlow: 0.48, roadWetness: 0.12, canyonBounce: 0.52 };
 // Per tier: shadow map size per cascade and the reach of the cascades at street level (it grows with altitude).
 const SHADOWS = {
   high: { map: 3072, far: 300 },

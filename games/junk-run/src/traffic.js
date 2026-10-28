@@ -213,7 +213,7 @@ export function createTraffic(district, { heightAt = () => 0, walls = null, sign
       live: false, edge: null, lane: 0, offset: 0, s: 0, v: 0, acc: 0, next: null,
       x: 0, z: 0, y: 0, heading: 0, carryX: 0, carryZ: 0,
       knockX: 0, knockZ: 0, offX: 0, offZ: 0, spin: 0, yaw: 0, recover: 0,
-      wait: 0, blocked: 0, why: null, brake: 0, paint: Math.floor(rng() * 1000),
+      blocked: 0, ghost: 0, why: null, brake: 0, paint: Math.floor(rng() * 1000),
       ...extra,
     };
     vehicles.push(v);
@@ -263,7 +263,7 @@ export function createTraffic(district, { heightAt = () => 0, walls = null, sign
     v.next = chooseNext(v);
     v.carryX = v.carryZ = 0;
     v.knockX = v.knockZ = v.offX = v.offZ = v.spin = v.yaw = 0;
-    v.wait = v.blocked = 0;
+    v.blocked = v.ghost = 0;
     v.runRed = v.runsReds && rng() < 0.6;
     pointOn(e, s, v.offset, scratch);
     v.x = scratch.x;
@@ -400,7 +400,7 @@ export function createTraffic(district, { heightAt = () => 0, walls = null, sign
       v.lane = (v.lane + 1) % e.lanes.length;
       v.blocked = 0;
     }
-    v.ghost = Math.max(0, (v.ghost ?? 0) - dt);
+    v.ghost = Math.max(0, v.ghost - dt);
     if (v.blocked > 6 && v.why === "vehicle") {
       v.ghost = 2;
       v.blocked = 0;

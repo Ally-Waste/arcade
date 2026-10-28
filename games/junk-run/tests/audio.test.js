@@ -118,7 +118,7 @@ test("the tension layer is silent above 10 s left, full by 8.5 s, and leaves whe
 
 // A run on one straight road with one stop ahead and the station behind, for event mapping.
 const dispatch = {
-  jobs: [{ name: "A", x: 0, z: -100, pile: { items: ["couch", "fridge", "boxes", "bags"], units: 8, lb: 450 } }],
+  jobs: [{ name: "A", x: 0, z: -100, pile: { items: ["couch", "fridge", "washer", "boxspring"], units: 10, lb: 615 } }],
   transfer: { name: "T", x: 0, z: 0 },
 };
 const idle = { throttle: 0, brake: 0, steer: 0, handbrake: false };
@@ -157,11 +157,11 @@ test("a stop: the air brake hisses once, each piece thunks as its own kind, the 
   while (s.run.phase !== "driving") s.frame();
   Object.assign(s.truck, { z: -100 });
   s.heard.length = 0;
-  for (let i = 0; i < 20; i++) s.frame(idle, i === 10 ? [{ kind: "fridge" }, { kind: "bags" }] : []);
+  for (let i = 0; i < 20; i++) s.frame(idle, i === 10 ? [{ kind: "fridge" }, { kind: "boxspring" }] : []);
   while (s.run.target.kind !== "transfer") s.frame();
   const heard = names(s.heard);
   assert.equal(heard.filter((n) => n === "airbrake").length, 1);
-  assert.ok(heard.includes("load-fridge") && heard.includes("load-bags"));
+  assert.ok(heard.includes("load-fridge") && heard.includes("load-mattress"), "a box spring borrows the mattress's thud");
   assert.ok(heard.includes("sting:fast"), heard.join(" "));
   assert.equal(heard.at(-1), "full");
 });
@@ -226,13 +226,19 @@ test("the multiplier climbs E, G, B and a crash plays its own sound", () => {
   assert.equal(listen(l, { run: s.run, events: [{ type: "combo", change: "lost", level: 1 }], controls: idle, dt: 0 }).cues[0].sound, "combo-lost");
 });
 
-test("the dump crashes each flying piece and stings its rank", () => {
+test("the dump stings, and crashes each flying piece with its own thud", () => {
   const s = shift();
-  const piles = [{ items: ["couch", "fridge"], units: 6 }, { items: ["bags"], units: 1 }];
-  const cues = names(listen(s.l, { run: s.run, events: [{ type: "dumped", units: 7, piles, rank: "OK", bonus: 26 }], controls: idle, dt: 0 }).cues);
-  assert.deepEqual(cues, ["sting:ok", "dump"]);
-  const flown = names(listen(s.l, { run: s.run, events: [], landings: [{ station: 1 }], controls: idle, dt: 0 }).cues);
-  assert.deepEqual(flown, ["crash", "load-fridge"]);
+  const piles = [{ items: ["couch", "fridge"], units: 6 }, { items: ["desk"], units: 2 }];
+  const cues = names(listen(s.l, { run: s.run, events: [{ type: "dumped", units: 8, piles, finish: 100, awards: [] }], controls: idle, dt: 0 }).cues);
+  assert.deepEqual(cues, ["sting:fast", "dump"]);
+  const flown = names(listen(s.l, { run: s.run, events: [], landings: [{ station: 4, kind: "washer" }], controls: idle, dt: 0 }).cues);
+  assert.deepEqual(flown, ["crash", "load-washer"]);
+});
+
+test("the last piece of a pile into the box dings once", () => {
+  const s = shift();
+  const heard = names(listen(s.l, { run: s.run, events: [], landings: [{ kind: "desk" }, { kind: "tv", last: true }], controls: idle, dt: 0 }).cues);
+  assert.deepEqual(heard, ["load-desk", "load-tv", "ding"]);
 });
 
 test("every effect renders finite, peaks at its sound's level and ends without a click", () => {

@@ -1,13 +1,13 @@
 // The junk at the curb and at the station. The assigned stop's pile (built at load, piles.js) waits on the sidewalk;
-// while the crew loads, it clears into the back of the truck one piece after another, the top of the heap first,
-// each on an arc. At the transfer station, the finale, everything hauled tumbles out of the back onto the tipping
+// while the crew loads, it clears into the top of the truck's box one piece after another, the top of the heap first,
+// each on an arc. At the transfer station, the finale, everything hauled tumbles out of the box onto the tipping
 // floor and stays there in a heap.
 import * as THREE from "three";
 
 const ARC = 2.4; // m a piece rises on its way into the box
 const STAGGER = 0.6; // share of the load over which the pieces set off, one after another
-const DUMP_GAP = 0.08; // s between pieces leaving the box at the station
-const DUMP_FLIGHT = 0.95; // s each is in the air
+const DUMP_GAP = 0.025; // s between pieces leaving the box at the station: the whole shift's load in about 2 s
+const DUMP_FLIGHT = 0.8; // s each is in the air
 const HEAP_CELL = 0.3; // m: the grid the station heap settles on
 
 // piles from piles.js; floor {x, z, yaw, width, depth}: the station's tipping floor, where the dump lands.
@@ -40,10 +40,11 @@ export function createCurbside(scene, world, piles, floor) {
   };
   const hide = (pile) => pile.pieces.forEach((p) => (p.mesh.visible = false));
   const pileOf = (target) => piles.find((p) => p.job.name === target?.name) ?? null;
-  const doorOf = (truck, out) => out.set(truck.x - Math.sin(truck.heading) * 3.7, truck.y + 1.7, truck.z - Math.cos(truck.heading) * 3.7);
+  // The top of the box at the back, where the load goes in over the closed door.
+  const doorOf = (truck, out) => out.set(truck.x - Math.sin(truck.heading) * 3.0, truck.y + 3.1, truck.z - Math.cos(truck.heading) * 3.0);
 
-  // Settles the pieces on a heap in the middle of the tipping floor: each takes the lowest of a few spots near the
-  // middle, so the heap rises there and spreads.
+  // Settles the pieces on a heap in the middle of the tipping floor: each takes the best of a few spots near the
+  // middle, low but close in, so the heap mounds up there.
   function heapOn(pieces) {
     const nx = Math.ceil(floor.width / HEAP_CELL), nz = Math.ceil(floor.depth / HEAP_CELL);
     const height = new Float32Array(nx * nz);
@@ -53,12 +54,13 @@ export function createCurbside(scene, world, piles, floor) {
     return pieces.map((p) => {
       const cw = Math.min(nx, Math.ceil(p.size.x / HEAP_CELL)), cd = Math.min(nz, Math.ceil(p.size.z / HEAP_CELL));
       let best = null;
-      for (let k = 0; k < 14; k++) {
-        const i = Math.max(0, Math.min(nx - cw, Math.round(nx / 2 - cw / 2 + (rand() + rand() - 1) * nx * 0.35)));
-        const j = Math.max(0, Math.min(nz - cd, Math.round(nz / 2 - cd / 2 + (rand() + rand() - 1) * nz * 0.35)));
+      for (let k = 0; k < 10; k++) {
+        const i = Math.max(0, Math.min(nx - cw, Math.round(nx / 2 - cw / 2 + (rand() + rand() - 1) * nx * 0.3)));
+        const j = Math.max(0, Math.min(nz - cd, Math.round(nz / 2 - cd / 2 + (rand() + rand() - 1) * nz * 0.3)));
         let base = 0;
         for (let a = i; a < i + cw; a++) for (let b = j; b < j + cd; b++) base = Math.max(base, height[b * nx + a]);
-        if (!best || base < best.base) best = { i, j, base };
+        const score = base + 0.35 * Math.hypot(i + cw / 2 - nx / 2, j + cd / 2 - nz / 2) * HEAP_CELL;
+        if (!best || score < best.score) best = { i, j, base, score };
       }
       for (let a = best.i; a < best.i + cw; a++) for (let b = best.j; b < best.j + cd; b++) height[b * nx + a] = best.base + p.size.y * 0.8;
       const lx = (best.i + cw / 2) * HEAP_CELL - floor.width / 2, lz = (best.j + cd / 2) * HEAP_CELL - floor.depth / 2;
@@ -72,11 +74,10 @@ export function createCurbside(scene, world, piles, floor) {
     const loaded = e.piles.map((pile) => piles.find((p) => p.job.pile === pile)).filter(Boolean);
     const pieces = loaded.flatMap((p) => p.pieces);
     const ends = heapOn(pieces);
-    let scoredIndex = 0;
     dump = {
       start: time,
       from: doorOf(truck, new THREE.Vector3()),
-      pieces: pieces.map((piece, i) => ({ piece, to: ends[i], spin: new THREE.Vector3(Math.sin(i * 7.1), 0.6, Math.cos(i * 3.3)).normalize(), turns: 1.5 + (i % 3), station: piece.scored ? scoredIndex++ : null, down: false })),
+      pieces: pieces.map((piece, i) => ({ piece, to: ends[i], spin: new THREE.Vector3(Math.sin(i * 7.1), 0.6, Math.cos(i * 3.3)).normalize(), turns: 1.5 + (i % 3), station: i, down: false })),
     };
   }
 
@@ -85,8 +86,8 @@ export function createCurbside(scene, world, piles, floor) {
       return Boolean(dump && dump.pieces.some((p) => !p.down));
     },
     // events: what stepRun returned since the last frame; time in seconds. Returns what landed this frame, for the
-    // sound: [{ kind }] for a scored piece reaching the box, [{ station: i }] for the i-th scored piece landing on
-    // the tipping floor.
+    // sound and the tally: [{ kind, last }] for a piece reaching the box (last: the pile's last piece), [{ kind,
+    // station: i }] for the i-th piece landing on the tipping floor.
     update(r, truck, events, time) {
       const landed = [];
       if (r !== run) {
@@ -119,7 +120,7 @@ export function createCurbside(scene, world, piles, floor) {
           const begin = (i / n) * STAGGER;
           const t = Math.min(1, Math.max(0, (run.progress - begin) / (1 - STAGGER)));
           if (t >= 1) {
-            if (p.mesh.visible && p.scored) landed.push({ kind: p.kind });
+            if (p.mesh.visible) landed.push({ kind: p.kind, last: i === n - 1 });
             p.mesh.visible = false;
             return;
           }
@@ -128,15 +129,15 @@ export function createCurbside(scene, world, piles, floor) {
           pos.lerpVectors(homePos, door, e);
           pos.y += Math.sin(Math.PI * e) * ARC;
           quat.slerpQuaternions(homeQuat, truckQuat, e);
-          // Into the door: the piece shrinks as it goes in, rather than passing through the box.
-          scale.setScalar(1 - 0.65 * Math.max(0, (e - 0.7) / 0.3));
+          // Into the box: the piece shrinks away as it drops in, rather than passing through the walls.
+          scale.setScalar(1 - Math.max(0, (e - 0.6) / 0.4));
           p.mesh.matrix.compose(pos, quat, scale);
           p.mesh.matrixWorldNeedsUpdate = true;
           p.mesh.visible = true;
         });
       }
 
-      // The dump: out of the door, over, and down onto the heap.
+      // The dump: up out of the top of the box, over, and down onto the heap.
       if (dump) {
         for (const [i, d] of dump.pieces.entries()) {
           const t = (time - dump.start - i * DUMP_GAP) / DUMP_FLIGHT;
@@ -145,7 +146,7 @@ export function createCurbside(scene, world, piles, floor) {
             if (!d.down) {
               d.down = true;
               place(d.piece, d.to);
-              if (d.station !== null) landed.push({ station: d.station });
+              landed.push({ kind: d.piece.kind, station: d.station });
             }
             continue;
           }
@@ -153,8 +154,10 @@ export function createCurbside(scene, world, piles, floor) {
           pos.lerpVectors(dump.from, homePos, t);
           pos.y += Math.sin(Math.PI * t) * 3 * (1 - t * 0.3);
           quat.setFromAxisAngle(d.spin, (1 - t) * d.turns * Math.PI).premultiply(homeQuat);
-          scale.setScalar(0.4 + 0.6 * Math.min(1, t * 4));
-          place(d.piece, d.piece.mesh.matrix.compose(pos, quat, scale));
+          scale.setScalar(Math.min(1, t * 4));
+          d.piece.mesh.matrix.compose(pos, quat, scale);
+          d.piece.mesh.matrixWorldNeedsUpdate = true;
+          d.piece.mesh.visible = true;
         }
       }
       return landed;

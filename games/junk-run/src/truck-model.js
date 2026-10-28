@@ -1,8 +1,7 @@
 // A generic cab-over box truck, 7.2 m long and 3.5 m (11.5 ft) tall: a rounded charcoal cab with a raked
 // windscreen, a ribbed Ally Green box with the Ally lockup on a charcoal band down each side and on the roof, a
 // yellow-green pinstripe, a translucent white roof, and the roll-up door closed with the lockup on it, which the
-// chase camera sees all the time. The door rolls up while the crew loads and at the station. No maker's marks. Nose
-// along +z, wheels on y = 0.
+// chase camera sees all the time. No maker's marks. Nose along +z, wheels on y = 0.
 //
 // Parts are vertex coloured and merged by material, so the truck is a handful of draws.
 import * as THREE from "three";
@@ -177,8 +176,7 @@ export function buildTruck() {
   body.add(logoPanels(len, zc));
   body.add(roofLockup(zc));
   body.add(rearDecal(z0));
-  const door = rollUpDoor(z0);
-  body.add(door);
+  body.add(rollUpDoor(z0));
 
   // Wheels: two steerable fronts and one spinning set of rear duals, each a tyre with a steel rim and hub.
   const wheelGeo = (outer) =>
@@ -204,15 +202,9 @@ export function buildTruck() {
   root.add(rear);
 
   let spin = 0;
-  let open = 0;
   return {
     root,
     body,
-    // want 0 (closed) to 1 (rolled up); the door takes about half a second either way.
-    setDoor(want, dt) {
-      open += Math.max(-dt * 2.2, Math.min(dt * 2.2, want - open));
-      door.scale.y = 1 - 0.9 * open;
-    },
     // steer -1..1, distance rolled this frame in metres
     animate(steer, rolled) {
       spin += rolled / WHEEL_R;
@@ -283,8 +275,7 @@ function roofLockup(zc) {
   return m;
 }
 
-// The roll-up door: ribbed panels in Ally Green with the lockup big across them. Its group hangs from the header,
-// so scaling it in y rolls it up.
+// The roll-up door, closed: ribbed panels in Ally Green with the lockup big across them.
 function rollUpDoor(z0) {
   const top = BOX.y1 - 0.42;
   const h = top - BOX.y0 - 0.06;

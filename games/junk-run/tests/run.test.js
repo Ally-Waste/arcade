@@ -109,23 +109,41 @@ test("after the last stop the box is full and the arrow turns to the station, wh
   const dumped = events[0];
   assert.equal(dumped.units, 8);
   assert.equal(dumped.finish, Math.ceil(clock - RULES.loadFull) * RULES.finishBonus, "a bonus for every second left");
-  assert.equal(run.score, score + dumped.finish + awarded(dumped));
+  assert.equal(run.score, score + dumped.finish + dumped.payout);
   assert.ok(run.finished && events[1].finished);
   assert.equal(run.phase, "over");
   assert.equal(run.stops, 3);
   assert.equal(run.hauled, couch.lb + mattress.lb + fridge.lb);
 });
 
-test("each pile scores its weight times the multiplier", () => {
+test("stopping banks the multiplier: it multiplies the whole payout, weight and bonuses, then starts again at ×1", () => {
   const run = driving();
   run.combo.level = 3;
   const loaded = wait(run, at(dispatch.jobs[0]), RULES.loadFull + 0.02).find((e) => e.type === "loaded");
-  assert.equal(loaded.points, 450);
-  assert.equal(run.score, 450 + awarded(loaded));
-  run.combo.level = 1;
+  assert.equal(loaded.lb, couch.lb);
+  assert.equal(loaded.base, couch.lb + awarded(loaded));
+  assert.equal(loaded.multiplier, 3);
+  assert.equal(loaded.payout, 3 * loaded.base);
+  assert.equal(run.score, loaded.payout);
+  assert.equal(run.combo.level, 1, "banked: the next leg starts at ×1");
   const before = run.score;
   const next = wait(run, at(run.target), RULES.loadFull + 0.02).find((e) => e.type === "loaded");
+  assert.equal(next.multiplier, 1);
   assert.equal(run.score, before + mattress.lb + awarded(next));
+});
+
+test("a crash loses only the multiplier not yet banked", () => {
+  const run = driving();
+  run.combo.level = 4;
+  const first = wait(run, at(dispatch.jobs[0]), RULES.loadFull + 0.02).find((e) => e.type === "loaded");
+  const banked = run.score;
+  assert.equal(first.multiplier, 4);
+  run.combo.level = 3;
+  wait(run, at(dispatch.transfer, { bump: RULES.tricks.crash + 1 }), STEP);
+  assert.equal(run.combo.level, 1);
+  assert.equal(run.score, banked, "what was banked stays");
+  const second = wait(run, at(run.target), RULES.loadFull + 0.02).find((e) => e.type === "loaded");
+  assert.equal(second.multiplier, 1);
 });
 
 test("a hard hit or a reset to the road drops the multiplier to ×1; a scrape does not", () => {
@@ -182,4 +200,19 @@ test("settling fully inside the ring first time is smooth; rolling through it fi
   run = driving();
   const half = wait(run, at(run.target, { dx: 6 }), RULES.loadPartial + 0.05).find((e) => e.type === "loaded");
   assert.ok(!smooth(half), "it stopped half in");
+});
+
+test("a turn through a corner off the sidewalk pays a little; clipping the sidewalk on the way does not", () => {
+  // The truck sweeps 90° at 8 m/s round a corner centred at the origin, 12 m out.
+  const corner = (onSidewalk) => {
+    const run = driving();
+    const events = [];
+    for (let a = 0; a <= Math.PI / 2; a += 0.02) {
+      const truck = { x: 12 * Math.cos(a), z: 12 * Math.sin(a), heading: -a, vx: -8 * Math.sin(a), vz: 8 * Math.cos(a), grounded: true, airTime: 0, bump: 0 };
+      events.push(...stepRun(run, truck, 0.05, [], onSidewalk));
+    }
+    return events.filter((e) => e.type === "turn");
+  };
+  assert.deepEqual(corner(() => false), [{ type: "turn", points: RULES.turn.points }]);
+  assert.deepEqual(corner((x, z) => Math.hypot(x, z) > 13.3), [], "the outside corners swung over the curb");
 });

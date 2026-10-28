@@ -222,7 +222,8 @@ export const SOUNDS = {
   horn: { variants: 1, peak: 0.6, loop: true, render: (sr) => horn(sr) },
 
   // The load. Each kind lands in the box with its own body: a couch is a soft heavy thud, a fridge a metal boom
-  // with its shelves rattling, bags a plastic slap and rustle.
+  // with its shelves rattling, a washer a deeper boom with its drum knocking, a desk a wooden slam. Kinds without
+  // their own sound borrow the nearest (cues.js THUNK).
   "load-couch": {
     variants: 2,
     peak: 0.75,
@@ -292,25 +293,27 @@ export const SOUNDS = {
       return out;
     },
   },
-  "load-boxes": {
-    variants: 3,
-    peak: 0.55,
+  "load-washer": {
+    variants: 2,
+    peak: 0.9,
     render: (sr, rand) => {
-      const out = samples(sr, 0.5);
-      noise(out, sr, rand, { fc: 520, mode: "lp", decay: 0.035, gain: 1.6 });
-      thud(out, sr, { from: 180, to: 120, decay: 0.03, gain: 0.5 });
-      noise(out, sr, rand, { at: 0.01, fc: 3200, mode: "hp", decay: 0.02, gain: 0.25 });
-      knocks(out, sr, rand, { at: 0.02, count: 2, spread: 0.08, gain: 0.3, mix: ["card", "wood"] });
+      const out = samples(sr, 1.3);
+      thud(out, sr, { from: 80, to: 46, decay: 0.16, gain: 1, drive: 2.4 });
+      modal(out, sr, rand, { partials: [[131, 0.3, 0.4], [297, 0.24, 0.3], [523, 0.16, 0.2], [962, 0.1, 0.12]] });
+      noise(out, sr, rand, { fc: 1900, q: 1.4, decay: 0.014, gain: 0.45 });
+      knocks(out, sr, rand, { at: 0.06, count: 3, spread: 0.22, gain: 0.3, mix: ["metal"] });
       return out;
     },
   },
-  "load-bags": {
-    variants: 3,
-    peak: 0.45,
+  "load-desk": {
+    variants: 2,
+    peak: 0.75,
     render: (sr, rand) => {
-      const out = samples(sr, 0.6);
-      noise(out, sr, rand, { fc: 300, mode: "lp", attack: 0.006, decay: 0.04, gain: 1.4 });
-      for (let k = 0; k < 14; k++) noise(out, sr, rand, { at: 0.01 + 0.25 * rand(), fc: 3500 + 4000 * rand(), q: 1.5, decay: 0.006, gain: 0.25 * rand() });
+      const out = samples(sr, 0.8);
+      thud(out, sr, { from: 150, to: 80, decay: 0.08, gain: 1, drive: 1.7 });
+      noise(out, sr, rand, { fc: 440, q: 2.4, decay: 0.045, gain: 1.5 });
+      modal(out, sr, rand, { partials: [[205, 0.1, 0.25], [470, 0.07, 0.2]] });
+      for (const at of [0.04, 0.1]) KNOCK.wood(out, sr, rand, at + 0.02 * rand(), 0.45);
       return out;
     },
   },
@@ -346,6 +349,17 @@ export const SOUNDS = {
   },
 
   // Signals. These duck the engine and the music so they are never masked.
+  // The last piece of a pile in the box: one bright ding, the stop's payoff.
+  ding: {
+    variants: 1,
+    peak: 0.5,
+    render: (sr) => {
+      const out = samples(sr, 1.2);
+      bell(out, sr, { f: 1567.98, decay: 0.5, gain: 1, index: 1.6 });
+      bell(out, sr, { at: 0.004, f: 3135.96, decay: 0.22, gain: 0.25, index: 1.2 });
+      return out;
+    },
+  },
   full: {
     variants: 1,
     peak: 0.55,

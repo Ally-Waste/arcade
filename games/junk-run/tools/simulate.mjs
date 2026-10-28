@@ -1,8 +1,9 @@
 // Plays whole shifts in node with the autopilot under the real rules: whether each stand-in driver reaches the dump
-// before the clock runs out, and how long it takes. Each pace is a driver: the same route-following keys with every
-// target speed scaled.
+// before the clock runs out, how long it takes, and where the score came from. Each pace is a driver: the same
+// route-following keys with every target speed scaled. A stylish driver also slides through the corners on the
+// handbrake, for the drift trick.
 //
-//   node games/junk-run/tools/simulate.mjs [--paces 0.8,1,1.25] [--json out.json]
+//   node games/junk-run/tools/simulate.mjs [--paces 0.8,1,1.25] [--style] [--json out.json]
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -22,7 +23,7 @@ const dispatch = createDispatch(district);
 const world = createWorld(district, { station: dispatch.transfer.station });
 const graph = { nodes: Array.from(district.roads.nodes), links: district.roads.links.map((l) => ({ a: l.a, b: l.b, pts: Array.from(l.pts) })) };
 
-export function simulate(pace, rules = RULES, limit = 600) {
+export function simulate(pace, rules = RULES, limit = 600, style = false) {
   const truck = createTruck(district.start, world);
   const run = createRun(dispatch, district.start, rules);
   press(run, "start");
@@ -37,6 +38,7 @@ export function simulate(pace, rules = RULES, limit = 600) {
   let stuck = 0;
   let resets = 0;
   let lastReset = 0;
+  const split = { pounds: 0, clean: 0, smooth: 0, multiplier: 0, turns: 0, finish: 0, tricks: {} };
   for (; run.phase === "driving" && t < limit; t += STEP) {
     if (run.target !== target) {
       target = run.target;
@@ -47,6 +49,13 @@ export function simulate(pace, rules = RULES, limit = 600) {
     controls.steer += (want - controls.steer) * (1 - Math.exp(-(want === 0 ? 10 : 5) * STEP));
     controls.throttle = keys.gas ? 1 : 0;
     controls.brake = keys.brake ? 1 : 0;
+    controls.handbrake = false;
+    // A stylish driver slides through the corners on the handbrake, keeping the gas in.
+    if (style && (keys.left || keys.right) && Math.hypot(truck.vx, truck.vz) > 9 && Math.hypot(target.x - truck.x, target.z - truck.z) > 40) {
+      controls.handbrake = true;
+      controls.throttle = 1;
+      controls.brake = 0;
+    }
     stepTruck(truck, controls, STEP, world);
     const far = Math.hypot(target.x - truck.x, target.z - truck.z) > 9;
     stuck = Math.hypot(truck.vx, truck.vz) < 2.5 && far ? stuck + STEP : 0;
@@ -58,19 +67,28 @@ export function simulate(pace, rules = RULES, limit = 600) {
       stuck = 0;
       resets++;
     }
-    for (const e of stepRun(run, truck, STEP)) {
+    for (const e of stepRun(run, truck, STEP, [], world.onSidewalk)) {
+      if (e.type === "trick") split.tricks[e.kind] = (split.tricks[e.kind] ?? 0) + 1;
+      if (e.type === "turn") split.turns += e.points;
+      if (e.type === "loaded" || e.type === "dumped") {
+        split.pounds += e.lb;
+        for (const a of e.awards) split[a.kind] += a.points;
+        split.multiplier += e.payout - e.base;
+      }
+      if (e.type === "dumped") split.finish += e.finish;
       if (e.type === "loaded") legs.push({ to: e.stop.name, s: +(t - legStart).toFixed(1), rank: e.rank, bonus: e.bonus, clock: +run.clock.toFixed(1) });
       if (e.type === "dumped") legs.push({ to: "transfer", s: +(t - legStart).toFixed(1), rank: e.rank, finish: e.finish, clock: +run.clock.toFixed(1) });
       if (e.type === "loaded" || e.type === "dumped") legStart = lastReset = t;
     }
   }
-  return { pace, seconds: Math.round(t), stops: run.stops, finished: run.finished, clockLeft: +run.clock.toFixed(1), lb: run.hauled, score: run.score, resets, legs };
+  return { pace, style, seconds: Math.round(t), stops: run.stops, finished: run.finished, clockLeft: +run.clock.toFixed(1), lb: run.hauled, score: run.score, split, resets, legs };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const results = paces.map((p) => simulate(p));
+  const results = paces.map((p) => simulate(p, RULES, 600, args.includes("--style")));
   for (const r of results) {
-    console.log(`pace ${r.pace}: ${r.seconds} s, ${r.stops} stops, ${r.finished ? `dumped with ${r.clockLeft} s left` : "out of time"}, ${r.score} points, ${r.resets} resets`);
+    console.log(`pace ${r.pace}${r.style ? " stylish" : ""}: ${r.seconds} s, ${r.stops} stops, ${r.finished ? `dumped with ${r.clockLeft} s left` : "out of time"}, ${r.score} points, ${r.resets} resets`);
+    console.log(`  split ${JSON.stringify(r.split)}`);
     console.log("  " + r.legs.map((l) => `${l.to} ${l.s}s ${l.rank} clock ${l.clock}`).join(" | "));
   }
   if (flag("json")) writeFileSync(flag("json"), JSON.stringify(results, null, 2));

@@ -43,7 +43,7 @@ import { ssr } from "three/addons/tsl/display/SSRNode.js";
 import { gpu } from "../gpu.js";
 
 // Exposure and white balance belong to the camera; bloom stays selective so midtones keep their contrast.
-const LOOK = { exposure: 1.04, contrast: 1.12, saturation: 1.08, balance: [1.045, 1.0, 0.955], bloom: 0.24, threshold: 1.2 };
+const LOOK = { exposure: 1.04, contrast: 1.06, saturation: 1.02, balance: [1.045, 1.0, 0.955], bloom: 0.24, threshold: 1.2 };
 const SSR_FLOOR = 0.08;
 const TIERS = { high: { ssr: true, bloom: true }, low: { ssr: false, bloom: false } };
 

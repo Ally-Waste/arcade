@@ -1,6 +1,6 @@
 // Tricks and the multiplier. A trick is airtime off a crest, a drift held for a second, or a near miss: passing
-// close to an obstacle at speed without touching it. Each trick raises the multiplier one step, up to ×4. Four
-// seconds without a trick drops it a step; a collision drops it to ×1. Both are pure steps over plain state.
+// close to an obstacle at speed without touching it. Each trick raises the multiplier one step, up to ×4, and it
+// holds until the next stop banks it (run.js) or a collision drops it to ×1. Both are pure steps over plain state.
 
 export const TRICKS = {
   air: 0.3, // s off the ground, counted on landing
@@ -11,14 +11,13 @@ export const TRICKS = {
   nearSpeed: 9, // m/s
   nearGap: 0.8, // m between the truck's side and the obstacle
   nearCooldown: 3, // s before the same obstacle counts again
-  decay: 4, // s without a trick before the multiplier drops a step
   max: 4,
   crash: 3, // m/s into a wall resets the multiplier; a lighter scrape does not
   circles: [2.45, 0, -2.45], // the truck's collision circles along its length, as in truck.js
   radius: 1.25,
 };
 
-export const createCombo = () => ({ level: 1, idle: 0, best: 1 });
+export const createCombo = () => ({ level: 1, best: 1 });
 export const createSense = () => ({ air: 0, drift: 0, lapse: 0, drifted: false, close: new Map(), cool: new Map(), time: 0 });
 
 const slipAngle = (t) => {
@@ -70,24 +69,15 @@ export function detectTricks(sense, truck, dt, obstacles = [], k = TRICKS) {
   return found;
 }
 
-// Returns "up", "down", "lost" or null for what happened to the multiplier this step.
+// Returns "up", "lost" or null for what happened to the multiplier this step.
 export function stepCombo(combo, dt, tricks, bump, k = TRICKS) {
   if (bump >= k.crash) {
-    combo.idle = 0;
     if (combo.level === 1) return null;
     combo.level = 1;
     return "lost";
   }
-  if (tricks.length) {
-    combo.idle = 0;
-    combo.level = Math.min(k.max, combo.level + tricks.length);
-    combo.best = Math.max(combo.best, combo.level);
-    return "up";
-  }
-  if (combo.level === 1) return null;
-  combo.idle += dt;
-  if (combo.idle < k.decay) return null;
-  combo.idle = 0;
-  combo.level--;
-  return "down";
+  if (!tricks.length) return null;
+  combo.level = Math.min(k.max, combo.level + tricks.length);
+  combo.best = Math.max(combo.best, combo.level);
+  return "up";
 }

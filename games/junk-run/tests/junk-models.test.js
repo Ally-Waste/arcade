@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { JUNK_KINDS, JUNK_SIZES, createJunkItem, createJunkPile } from "../src/junk-models.js";
+import { JUNK_KINDS, JUNK_SIZES, createJunkItem, createJunkPile, layJunkPile } from "../src/junk-models.js";
+import { interpenetrations } from "../tools/junk-overlap.mjs";
 
 const SEEDS = [1, 2, 3, 7, 11, 19, 42, 99];
-// Rough real-world sizes [w, h, d] with the slack each kind's variants need (antennas, pulled drawers, stacks).
+// Rough real-world sizes [w, h, d] with the slack each kind's variants need (antennas, pulled drawers, a propped
+// washer lid, short and tall bookcases).
 const PLAUSIBLE = {
   couch: [[1.8, 2.2], [0.75, 0.95], [0.8, 1.0]],
   fridge: [[0.65, 0.85], [1.6, 1.85], [0.6, 0.85]],
@@ -12,17 +14,27 @@ const PLAUSIBLE = {
   armchair: [[0.8, 1.05], [0.8, 1.05], [0.8, 1.0]],
   dresser: [[1.0, 1.3], [0.85, 1.1], [0.45, 0.8]],
   tv: [[0.5, 0.7], [0.45, 0.95], [0.4, 0.6]],
-  boxes: [[0.35, 1.3], [0.5, 1.1], [0.3, 0.85]],
-  bags: [[0.9, 1.5], [0.6, 1.15], [0.5, 1.35]],
+  desk: [[1.1, 1.55], [0.72, 0.8], [0.58, 0.9]],
+  washer: [[0.65, 0.72], [1.0, 1.4], [0.6, 0.7]],
+  dryer: [[0.7, 0.78], [1.0, 1.15], [0.6, 0.76]],
+  boxspring: [[1.95, 2.05], [0.12, 0.25], [1.45, 1.6]],
+  bookshelf: [[0.7, 0.95], [0.95, 1.9], [0.25, 0.38]],
+  recliner: [[0.9, 1.1], [0.9, 1.05], [0.85, 0.95]],
 };
-// Curbside heaps the loop is likely to ask for: one to three big items with the small stuff around them.
-// The third is the heaviest heap: four big items and three bag clusters overfill the kerb now and then.
+// Bulky heaps like the game's stops: eight or nine pieces, a few scored ones topped up with more furniture.
 const MIXES = [
-  ["couch", "mattress", "boxes", "bags", "tv", "boxes", "bags"],
-  ["fridge", "dresser", "mattress", "bags", "boxes", "bags", "tv", "boxes"],
-  ["armchair", "couch", "mattress", "fridge", "bags", "boxes", "bags", "boxes", "tv", "bags"],
-  ["dresser", "armchair", "tv", "boxes", "bags", "boxes"],
-  ["mattress", "boxes", "bags", "bags", "boxes", "tv"],
+  ["couch", "mattress", "dresser", "desk", "tv", "boxspring", "armchair", "washer", "dryer"],
+  ["couch", "mattress", "boxspring", "tv", "armchair", "desk", "dresser", "tv"],
+  ["fridge", "dresser", "mattress", "boxspring", "recliner", "tv", "bookshelf", "desk"],
+  ["washer", "dryer", "armchair", "mattress", "tv", "desk", "dresser", "recliner"],
+  ["desk", "bookshelf", "recliner", "tv", "mattress", "armchair", "boxspring", "dresser"],
+];
+// The kerb the game gives a pile: 6 m along it, as deep as the sidewalk allows. A full pile on the narrowest
+// sidewalk may spread a little along the kerb.
+const FOOTPRINTS = [
+  { width: 6, depth: 3, slack: [0, 0] },
+  { width: 6, depth: 2.2, slack: [0, 0] },
+  { width: 6, depth: 1.6, slack: [0.7, 0.25] },
 ];
 // The stop ring #8ed53f in sRGB: chroma (max - min) 0.59, HSV saturation 0.70.
 const RING = { chroma: 0.59, saturation: 0.7 };
@@ -48,8 +60,12 @@ test("junk kinds carry the scored weights and box units", () => {
     armchair: { lb: 70, units: 2 },
     dresser: { lb: 120, units: 2 },
     tv: { lb: 40, units: 1 },
-    boxes: { lb: 30, units: 1 },
-    bags: { lb: 20, units: 1 },
+    desk: { lb: 90, units: 2 },
+    washer: { lb: 170, units: 3 },
+    dryer: { lb: 120, units: 2 },
+    boxspring: { lb: 45, units: 2 },
+    bookshelf: { lb: 60, units: 2 },
+    recliner: { lb: 90, units: 2 },
   });
   assert.deepEqual(Object.keys(JUNK_SIZES).sort(), Object.keys(JUNK_KINDS).sort());
 });
@@ -124,19 +140,77 @@ test("a pile repeats exactly for its seed and differs across seeds", () => {
 
 test("a pile fits the kerb footprint, sits on the ground centred, and is a handful of draws", () => {
   for (const kinds of MIXES) {
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
-      const pile = createJunkPile(kinds, seed);
+    for (const [i, { width: w, depth: d, slack }] of FOOTPRINTS.entries()) {
+      const seed = 1 + i + MIXES.indexOf(kinds) * 3;
+      const pile = createJunkPile(kinds, seed, { width: w, depth: d });
       const b = boundsOf(pile);
       const { width, depth, height } = pile.userData.footprint;
-      const label = `${kinds.join(",")} seed ${seed}`;
-      const [w, d] = kinds === MIXES[2] ? [5.3, 2.8] : [5, 2.5];
-      assert.ok(width <= w && depth <= d, `${label} footprint ${width.toFixed(2)} x ${depth.toFixed(2)}`);
+      const label = `${kinds.join(",")} seed ${seed} in ${w} x ${d}`;
+      assert.ok(width <= w + slack[0] + 1e-3 && depth <= d + slack[1] + 1e-3, `${label} footprint ${width.toFixed(2)} x ${depth.toFixed(2)}`);
       assert.ok(Math.abs(width - (b.max.x - b.min.x)) < 1e-4 && Math.abs(depth - (b.max.z - b.min.z)) < 1e-4 && Math.abs(height - b.max.y) < 1e-4);
       assert.ok(Math.abs(b.min.y) < 1e-4 && Math.abs(b.min.x + b.max.x) < 1e-3 && Math.abs(b.min.z + b.max.z) < 1e-3, `${label} centred on the ground`);
       assert.deepEqual([...pile.userData.kinds].sort(), [...kinds].sort(), `${label} keeps every item`);
       const meshes = meshesOf(pile);
       assert.ok(meshes.length <= 5, `${label} has ${meshes.length} meshes`);
-      assert.ok(meshes.reduce((n, m) => n + triangles(m), 0) < 25000, `${label} triangles`);
+      assert.ok(meshes.reduce((n, m) => n + triangles(m), 0) < 30000, `${label} triangles`);
+    }
+  }
+});
+
+test("no piece of a pile passes through another", () => {
+  const { pieces } = layJunkPile(MIXES[0], 1, FOOTPRINTS[0]);
+  const moved = pieces.map((p, i) => (i === 1 ? { ...p, matrix: pieces[0].matrix.clone() } : p));
+  assert.notDeepEqual(interpenetrations(moved), [], "a piece moved onto another is caught");
+  for (const kinds of MIXES) {
+    for (const footprint of FOOTPRINTS) {
+      for (const seed of [1, 2]) {
+        const hits = interpenetrations(layJunkPile(kinds, seed, footprint).pieces);
+        assert.deepEqual(hits, [], `${kinds.join(",")} seed ${seed} in ${footprint.width} x ${footprint.depth}`);
+      }
+    }
+  }
+});
+
+// Where a piece stands: its footprint centre, the way its front faces, and which way its own axes point.
+const pose = (piece) => {
+  piece.geometry.computeBoundingBox();
+  const centre = piece.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(piece.matrix);
+  const axis = (k) => new THREE.Vector3().setFromMatrixColumn(piece.matrix, k).normalize();
+  const world = new THREE.Box3().setFromBufferAttribute(piece.geometry.attributes.position).applyMatrix4(piece.matrix);
+  return { centre, x: axis(0), y: axis(1), z: axis(2), world };
+};
+
+test("a washer and a dryer in one pile stand side by side, fronts to the street", () => {
+  for (const kinds of MIXES.filter((m) => m.includes("washer") && m.includes("dryer"))) {
+    for (const footprint of FOOTPRINTS) {
+      for (const seed of [1, 2, 3, 4]) {
+        const { pieces } = layJunkPile(kinds, seed, footprint);
+        const pair = ["washer", "dryer"].map((k) => pieces.find((p) => p.kind === k));
+        const [w, d] = pair.map(pose);
+        const label = `${kinds.join(",")} seed ${seed} in ${footprint.width} x ${footprint.depth}`;
+        assert.ok(w.world.min.y < 1e-3 && d.world.min.y < 1e-3, `${label} both on the ground`);
+        assert.ok(w.z.dot(d.z) > 0.999 && w.z.z > 0.9, `${label} fronts parallel, toward the street`);
+        const apart = d.centre.clone().sub(w.centre);
+        const gap = Math.abs(apart.dot(w.x)) - (pair[0].size[0] + pair[1].size[0]) / 2, across = Math.abs(apart.dot(w.z));
+        assert.ok(gap > 0 && gap < 0.08 && across < 0.06, `${label} ${gap.toFixed(2)} m between their sides, ${across.toFixed(2)} out of line`);
+      }
+    }
+  }
+});
+
+test("a mattress or box spring either lies flat or stands leaning a little off upright", () => {
+  for (const kinds of MIXES) {
+    for (const footprint of FOOTPRINTS) {
+      for (const seed of [1, 2, 3]) {
+        for (const piece of layJunkPile(kinds, seed, footprint).pieces.filter((p) => p.kind === "mattress" || p.kind === "boxspring")) {
+          const { y, world } = pose(piece);
+          const label = `${piece.kind} in ${kinds.join(",")} seed ${seed} in ${footprint.width} x ${footprint.depth}`;
+          const tilt = Math.acos(Math.min(1, Math.abs(y.y)));
+          const flat = tilt < 0.1;
+          const leaning = tilt > Math.PI / 2 - 0.4 && tilt < Math.PI / 2 - 0.1 && world.min.y < 1e-3;
+          assert.ok(flat || leaning, `${label} faces ${tilt.toFixed(2)} rad off up`);
+        }
+      }
     }
   }
 });

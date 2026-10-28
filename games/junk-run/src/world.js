@@ -1,6 +1,7 @@
 // The physical district: ground height and the walls the truck can hit.
 
 import { createWalls } from "./collision.js";
+import { createBlockLookup } from "./streets.js";
 import { sampleGradient, sampleHeight } from "./ground.js";
 
 // station: the transfer station's site (dispatch.js stationSite). The buildings it replaces give way to its own walls.
@@ -8,9 +9,12 @@ export function createWorld(district, { station = null } = {}) {
   const walls = createWalls(district.bounds);
   for (const b of district.buildings) if (!station?.covers(b.ring)) walls.addRing(b.ring, b.base + b.height);
   for (const ring of station?.walls ?? []) walls.addRing(ring, 1e4);
+  const block = createBlockLookup(district.blocks.map((ring) => ({ ring })));
   return {
     district,
     walls,
+    // On a curb island: a sidewalk, a median, a lot.
+    onSidewalk: (x, z) => Boolean(block(x, z)),
     heightAt: (x, z) => sampleHeight(district.terrain, x, z),
     gradientAt: (x, z, out) => sampleGradient(district.terrain, x, z, out),
   };

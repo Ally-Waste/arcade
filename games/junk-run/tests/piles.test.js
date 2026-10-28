@@ -18,8 +18,7 @@ const at = new THREE.Vector3();
 test("every stop's pile is built ahead of time: a big heap on the sidewalk, its front spilling into the gutter", () => {
   assert.equal(piles.length, dispatch.jobs.length);
   for (const { job, pieces } of piles) {
-    assert.equal(pieces.length, job.look.length, `${job.name} builds every piece`);
-    assert.equal(pieces.filter((p) => p.scored).length, job.pile.items.length, `${job.name} marks its scored pieces`);
+    assert.deepEqual(pieces.map((p) => p.kind).sort(), [...job.pile.items].sort(), `${job.name} builds every piece`);
     let nearest = Infinity, farthest = -Infinity;
     for (const p of pieces) {
       at.setFromMatrixPosition(p.home);
@@ -33,7 +32,7 @@ test("every stop's pile is built ahead of time: a big heap on the sidewalk, its 
   }
 });
 
-test("as the crew loads, the pile clears into the truck piece by piece, and each scored piece lands once", () => {
+test("as the crew loads, the pile clears into the truck piece by piece, each piece lands once, and the last one says so", () => {
   const scene = new THREE.Scene();
   const curbside = createCurbside(scene, world, piles, dispatch.transfer.station.floor);
   const job = dispatch.jobs[0];
@@ -52,6 +51,7 @@ test("as the crew loads, the pile clears into the truck piece by piece, and each
   assert.ok(counts.every((n, i) => i === 0 || n <= counts[i - 1]) && counts.at(-1) === 0, `pieces left: ${counts.join(" ")}`);
   assert.ok(counts.some((n) => n > 0 && n < piles[0].pieces.length), "it clears a piece at a time");
   assert.deepEqual(landed.map((l) => l.kind).sort(), [...job.pile.items].sort());
+  assert.deepEqual(landed.map((l) => Boolean(l.last)), landed.map((_, i) => i === landed.length - 1));
 });
 
 test("at the station everything hauled tumbles out and settles on the tipping floor", () => {
@@ -66,7 +66,7 @@ test("at the station everything hauled tumbles out and settles on the tipping fl
   assert.ok(curbside.dumping);
   for (let t = 0.05; t < 8; t += 0.05) landed.push(...curbside.update(run, truck, [], t));
   assert.ok(!curbside.dumping);
-  assert.equal(landed.length, hauled.filter((p) => p.scored).length, "a crash for every scored piece");
+  assert.deepEqual(landed.map((l) => l.kind).sort(), hauled.map((p) => p.kind).sort(), "a crash for every piece");
   for (const p of hauled) {
     assert.ok(p.mesh.visible);
     at.setFromMatrixPosition(p.mesh.matrix);

@@ -1,14 +1,20 @@
 // One shift, per the approved concept and Nick's changes to it (docs/concept.md). Title, a countdown, then a 60 s
-// clock. The dispatch's stops one at a time, then the transfer station. Stop with the truck fully inside the ring and
-// the crew loads in a second; partly inside, they walk and it takes three. Par is the straight line at 30 mph.
+// clock. The dispatch's stops one at a time, then the transfer station. Stop with the truck fully inside the ring
+// and the crew loads in a second; partly inside, they walk and it takes three. Par is the straight line at 30 mph.
 // Under par is Fast, under 1.5× par is OK, slower is Slow, and the rank buys time back. Each stop is a pile, and the
-// whole pile goes in the box: its weight times the multiplier goes to the score. The box holds every stop's pile,
-// so it is full at the last one, and the arrow turns to the station. Dumping there finishes the shift, with a bonus
-// for each second left on the clock. A clock that runs out first ends the shift short of the dump.
+// whole pile goes in the box, which holds every stop's pile, so it is full at the last one and the arrow turns to
+// the station. Dumping there finishes the shift, with a bonus for each second left on the clock. A clock that runs
+// out first ends the shift short of the dump.
+//
+// Tricks on the way (air, drifts, near misses) build a multiplier from ×1 to ×4, and stopping in the ring banks it:
+// it multiplies the whole stop payout, the pile's weight and the bonuses below, then starts again at ×1. A crash
+// loses only the multiplier not yet banked.
 //
 // Clean driving pays too: reaching a stop (or the station) without a crash since the last one is a Clean bonus,
-// and clean stops in a row raise it (+250, +500, +750...); a crash ends the streak. Settling straight into the ring
-// fully inside, without rolling through it first, is a Smooth bonus. Neither is multiplied.
+// and clean stops in a row raise it (+100, +200, +300...); a crash ends the streak. Settling straight into the ring
+// fully inside, without rolling through it first, is a Smooth bonus. Both are banked with the weight. A turn
+// through a corner (70° or more within a few seconds) that keeps all four corners of the truck off the sidewalk is
+// a small Turn bonus, paid at once and never multiplied.
 //
 // Phases, and what moves between them:
 //   title --start--> countdown --(3 s)--> driving --(dump, or clock 0)--> over --start--> countdown (a fresh run)
@@ -32,8 +38,9 @@ export const RULES = {
     { name: "Slow", within: Infinity, bonus: 8 },
   ],
   finishBonus: 10, // points a second left on the clock at the dump
-  clean: 250, // points for a stop reached without a crash, times the clean streak
-  smooth: 100, // points for settling fully inside the ring first time
+  clean: 100, // points for a stop reached without a crash, times the clean streak
+  smooth: 50, // points for settling fully inside the ring first time
+  turn: { points: 25, angle: 1.2, within: 4, speed: 4, cooldown: 1.5 }, // a clean turn: rad of heading within s, above m/s
   truckHalf: [1.2, 3.6], // m half width and half length of the truck's footprint
   tricks: TRICKS,
 };
@@ -67,6 +74,9 @@ export function createRun(dispatch, start, rules = RULES, phase = "title") {
     crashed: false, // a crash since the last stop
     settled: null, // how the truck first came to rest in this stop's ring: "fully" | "partly"
     overshot: false, // the truck went into this stop's ring and out of it again
+    turn: { swept: 0, time: 0, clipped: false, cool: 0, heading: null }, // the turn in progress
+    turns: 0, // clean turns this shift
+    bestBank: 1, // the biggest multiplier banked at a stop
   };
   assign(run, { kind: "pickup", ...dispatch.jobs[0] }, start);
   return run;
@@ -111,19 +121,41 @@ export function crash(run) {
 
 // How much of the truck's footprint sits inside the ring.
 export function ringCover(run, truck) {
-  const [hw, hl] = run.rules.truckHalf;
-  const fx = Math.sin(truck.heading);
-  const fz = Math.cos(truck.heading);
-  let inside = 0;
-  for (const [l, w] of [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [0, 0]]) {
-    const x = truck.x + fx * l - fz * w;
-    const z = truck.z + fz * l + fx * w;
-    if (distanceToTarget(run, x, z) < run.rules.ring) inside++;
-  }
+  const inside = [...corners(run, truck), [truck.x, truck.z]].filter(([x, z]) => distanceToTarget(run, x, z) < run.rules.ring).length;
   return inside === 5 ? "fully" : inside > 0 ? "partly" : "out";
 }
 
-export function stepRun(run, truck, dt, obstacles = []) {
+// The truck's footprint corners, for the ring and the sidewalk.
+function corners(run, truck) {
+  const [hw, hl] = run.rules.truckHalf;
+  const fx = Math.sin(truck.heading), fz = Math.cos(truck.heading);
+  return [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw]].map(([l, w]) => [truck.x + fx * l - fz * w, truck.z + fz * l + fx * w]);
+}
+
+// Sweeps the heading through a turn; a sweep big enough, quick enough and clear of the sidewalk pays.
+function stepTurn(run, truck, dt, onSidewalk) {
+  const k = run.rules.turn;
+  const t = run.turn;
+  t.cool -= dt;
+  const speed = Math.hypot(truck.vx, truck.vz);
+  const d = t.heading === null ? 0 : Math.atan2(Math.sin(truck.heading - t.heading), Math.cos(truck.heading - t.heading));
+  t.heading = truck.heading;
+  // A turn the other way, a crawl, or too long: start over.
+  if (speed < k.speed || Math.sign(d) !== Math.sign(t.swept) || t.time > k.within) Object.assign(t, { swept: 0, time: 0, clipped: false });
+  t.swept += d;
+  t.time += dt;
+  if (corners(run, truck).some(([x, z]) => onSidewalk(x, z)) || (truck.bump ?? 0) > 0.6) t.clipped = true;
+  if (Math.abs(t.swept) < k.angle || t.cool > 0) return null;
+  const clean = !t.clipped;
+  Object.assign(t, { swept: 0, time: 0, clipped: false, cool: k.cooldown });
+  if (!clean) return null;
+  run.turns++;
+  run.score += k.points;
+  return { type: "turn", points: k.points };
+}
+
+// onSidewalk(x, z): true on a curb island, for the turn bonus.
+export function stepRun(run, truck, dt, obstacles = [], onSidewalk = () => false) {
   const events = [];
   const r = run.rules;
   if (run.phase === "countdown") {
@@ -150,6 +182,8 @@ export function stepRun(run, truck, dt, obstacles = []) {
   const change = stepCombo(run.combo, dt, tricks, truck.bump ?? 0, r.tricks);
   if (change) events.push({ type: "combo", change, level: run.combo.level });
   if ((truck.bump ?? 0) >= r.tricks.crash) run.crashed = true;
+  const turned = stepTurn(run, truck, dt, onSidewalk);
+  if (turned) events.push(turned);
 
   const was = run.inRing;
   run.inRing = ringCover(run, truck);
@@ -162,13 +196,21 @@ export function stepRun(run, truck, dt, obstacles = []) {
 
   run.progress = 0;
   const here = run.target;
-  const rank = r.ranks.find((k) => run.elapsed <= run.par * k.within);
+  // The stop's payout: the pile's weight, the Clean and Smooth bonuses, all times the multiplier the tricks on the
+  // way built. Stopping banks it: the multiplier goes back to ×1 for the next leg.
   const awards = [];
   run.streak = run.crashed ? 0 : run.streak + 1;
   run.bestStreak = Math.max(run.bestStreak, run.streak);
   if (run.streak) awards.push({ kind: "clean", streak: run.streak, points: r.clean * run.streak });
   if (run.settled === "fully" && !run.overshot) awards.push({ kind: "smooth", points: r.smooth });
-  for (const a of awards) run.score += a.points;
+  const lb = here.kind === "transfer" ? 0 : here.pile.lb;
+  const base = lb + awards.reduce((n, a) => n + a.points, 0);
+  const multiplier = run.combo.level;
+  const payout = base * multiplier;
+  run.score += payout;
+  run.combo.level = 1;
+  run.bestBank = Math.max(run.bestBank, multiplier);
+  const paid = { lb, awards, base, multiplier, payout };
   if (here.kind === "transfer") {
     // The finale: the box empties, the time left is paid out, and the shift is done.
     const finish = Math.ceil(run.clock) * r.finishBonus;
@@ -176,17 +218,16 @@ export function stepRun(run, truck, dt, obstacles = []) {
     run.finish = finish;
     run.finished = true;
     run.phase = "over";
-    events.push({ type: "dumped", units: boxUnits(run), piles: run.box, rank: rank.name, finish, awards }, { type: "over", finished: true });
+    events.push({ type: "dumped", units: boxUnits(run), piles: run.box, hauled: run.hauled, finish, ...paid }, { type: "over", finished: true });
     return events;
   }
-  const points = here.pile.lb * run.combo.level;
+  const rank = r.ranks.find((k) => run.elapsed <= run.par * k.within);
   run.clock += rank.bonus;
   run.box.push(here.pile);
   run.stops++;
   run.hauled += here.pile.lb;
-  run.score += points;
   run.next++;
-  events.push({ type: "loaded", stop: here, pile: here.pile, rank: rank.name, bonus: rank.bonus, points, multiplier: run.combo.level, awards });
+  events.push({ type: "loaded", stop: here, pile: here.pile, rank: rank.name, bonus: rank.bonus, ...paid });
   const upcoming = run.dispatch.jobs[run.next];
   assign(run, upcoming ? { kind: "pickup", ...upcoming } : { kind: "transfer", ...run.dispatch.transfer }, here);
   return events;

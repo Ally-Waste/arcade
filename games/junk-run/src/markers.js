@@ -1,10 +1,46 @@
-// The assigned stop and the way to it: a green ring on the street that fills while the crew loads, a beacon above
-// the rooftops, and an arrow over the truck that points at the stop. No route line.
-import * as THREE from "three";
+// The assigned stop and the way to it: a ring on the street that fills while the crew loads and pulses to be seen,
+// a thin beacon above the rooftops that fades as the truck arrives, and an arrow over the cab that points at the
+// stop. No route line.
+//
+// The arrow is a thick extruded shape with a dark rim. It turns its face to the camera whatever the bearing (its
+// tip along the bearing to the stop, its face as square to the camera as that allows), so a stop to the side shows
+// a whole arrow pointing sideways, not an edge. It is the HUD's yellow-green, the brightest thing on screen, and
+// shrinks a little as the stop nears.
+import * as THREE from "three/webgpu";
+import { float, positionLocal, smoothstep, uniform } from "three/tsl";
 import { RULES } from "./run.js";
 
 const COLOURS = { pickup: "#8ed53f", transfer: "#f2a23a" };
+const ARROW = "#d6e21e";
 const SEGMENTS = 72;
+const BEACON_H = 150; // m
+
+// The arrow's outline in its own plane: the tip at +y. Centred so it turns about its middle.
+function arrowShape() {
+  const s = new THREE.Shape();
+  s.moveTo(0, 1.45);
+  s.lineTo(1.3, -0.15);
+  s.lineTo(0.48, -0.15);
+  s.lineTo(0.48, -1.45);
+  s.lineTo(-0.48, -1.45);
+  s.lineTo(-0.48, -0.15);
+  s.lineTo(-1.3, -0.15);
+  s.closePath();
+  return s;
+}
+
+// The basis that points the arrow's tip along the bearing (a horizontal unit vector) with its face to the camera:
+// x across, y along the tip, z out of the face. With the stop dead ahead or behind, a flat arrow would lie edge-on
+// to a chase camera, so the tip tilts: up for ahead, down for behind, which on screen reads as go on or turn round.
+export function arrowBasis(bearing, toCamera, out = new THREE.Matrix4()) {
+  const tip = bearing.clone();
+  const along = -(toCamera.x * bearing.x + toCamera.z * bearing.z) / (Math.hypot(toCamera.x, toCamera.z) || 1); // 1 ahead, -1 behind
+  tip.y += 1.1 * along * Math.abs(along);
+  tip.normalize();
+  const face = toCamera.clone().addScaledVector(tip, -toCamera.dot(tip)).normalize();
+  const across = new THREE.Vector3().crossVectors(tip, face);
+  return out.makeBasis(across, tip, face);
+}
 
 export function createMarkers(scene, world) {
   const ringGeometry = new THREE.BufferGeometry();
@@ -16,6 +52,9 @@ export function createMarkers(scene, world) {
   ringGeometry.setAttribute("normal", up((SEGMENTS + 1) * 2));
   const ringMaterial = new THREE.MeshBasicMaterial({ color: COLOURS.pickup, side: THREE.DoubleSide, fog: false });
   const ring = new THREE.Mesh(ringGeometry, ringMaterial);
+  // The pulse: a copy of the ring that grows and fades every 1.2 s.
+  const pulseMaterial = new THREE.MeshBasicMaterial({ color: COLOURS.pickup, side: THREE.DoubleSide, fog: false, transparent: true, depthWrite: false });
+  const pulse = new THREE.Mesh(ringGeometry, pulseMaterial);
 
   const discGeometry = new THREE.BufferGeometry();
   discGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array((SEGMENTS + 2) * 3), 3));
@@ -23,43 +62,43 @@ export function createMarkers(scene, world) {
   for (let i = 0; i < SEGMENTS; i++) fan.push(0, i + 2, i + 1);
   discGeometry.setIndex(fan);
   discGeometry.setAttribute("normal", up(SEGMENTS + 2));
-  const discMaterial = new THREE.MeshBasicMaterial({ color: COLOURS.pickup, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false });
+  const discMaterial = new THREE.MeshBasicMaterial({ color: COLOURS.pickup, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false });
   const disc = new THREE.Mesh(discGeometry, discMaterial);
 
-  const beaconMaterial = new THREE.MeshBasicMaterial({
-    color: COLOURS.pickup,
-    transparent: true,
-    opacity: 0.5,
-    fog: false,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 400, 20, 1, true), beaconMaterial);
+  // The beacon: a thin additive column, clear at its foot, brightest 20 m up and gone by 150 m.
+  const beaconLevel = uniform(1);
+  const beaconMaterial = new THREE.MeshBasicNodeMaterial({ color: COLOURS.pickup, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+  const h = positionLocal.y;
+  beaconMaterial.opacityNode = smoothstep(float(0), float(20), h).mul(float(1).sub(smoothstep(float(20), float(BEACON_H), h))).mul(0.45).mul(beaconLevel);
+  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, BEACON_H, 16, 1, true).translate(0, BEACON_H / 2, 0), beaconMaterial);
+  beacon.frustumCulled = false;
 
-  const shape = new THREE.Shape();
-  shape.moveTo(0, 1.6);
-  shape.lineTo(1.25, 0);
-  shape.lineTo(0.45, 0);
-  shape.lineTo(0.45, -1.3);
-  shape.lineTo(-0.45, -1.3);
-  shape.lineTo(-0.45, 0);
-  shape.lineTo(-1.25, 0);
-  shape.closePath();
-  const arrowGeometry = new THREE.ExtrudeGeometry(shape, { depth: 0.45, bevelEnabled: false }).rotateX(Math.PI / 2);
-  const arrowMaterial = new THREE.MeshLambertMaterial({ color: COLOURS.pickup, emissive: COLOURS.pickup, emissiveIntensity: 0.35 });
+  const arrowGeometry = new THREE.ExtrudeGeometry(arrowShape(), { depth: 0.5, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.06, bevelSegments: 2 }).translate(0, 0, -0.25);
+  const arrowMaterial = new THREE.MeshStandardMaterial({ color: ARROW, emissive: ARROW, emissiveIntensity: 0.55, roughness: 0.4 });
   const arrow = new THREE.Mesh(arrowGeometry, arrowMaterial);
+  arrow.matrixAutoUpdate = false;
+  // A charcoal rim: the same shape a little larger, drawn from the inside.
+  const rim = new THREE.Mesh(arrowGeometry, new THREE.MeshBasicMaterial({ color: "#1d201f", side: THREE.BackSide }));
+  rim.scale.setScalar(1.08);
+  arrow.add(rim);
 
-  scene.add(ring, disc, beacon, arrow);
+  scene.add(ring, pulse, disc, beacon, arrow);
   let placed = null;
 
   function place(stop) {
     const pos = ringGeometry.attributes.position;
     const r = RULES.ring;
+    // A pickup's ring stops at the curb rather than climbing it.
+    const curb = stop.kind === "pickup" && stop.curb ? stop : null;
+    const clip = (x, z) => {
+      if (!curb) return [x, z];
+      const o = (x - curb.curb.x) * curb.out.x + (z - curb.curb.z) * curb.out.z + 0.15;
+      return o > 0 ? [x - curb.out.x * o, z - curb.out.z * o] : [x, z];
+    };
     for (let i = 0; i <= SEGMENTS; i++) {
       const a = (i / SEGMENTS) * Math.PI * 2;
       for (const [k, rad] of [[0, r - 0.6], [1, r]]) {
-        const x = stop.x + Math.cos(a) * rad;
-        const z = stop.z + Math.sin(a) * rad;
+        const [x, z] = clip(stop.x + Math.cos(a) * rad, stop.z + Math.sin(a) * rad);
         pos.setXYZ(2 * i + k, x, world.heightAt(x, z) + 0.12, z);
       }
     }
@@ -69,26 +108,45 @@ export function createMarkers(scene, world) {
     dpos.setXYZ(0, stop.x, world.heightAt(stop.x, stop.z) + 0.1, stop.z);
     for (let i = 0; i <= SEGMENTS; i++) {
       const a = (i / SEGMENTS) * Math.PI * 2;
-      const x = stop.x + Math.cos(a) * (r - 0.6);
-      const z = stop.z + Math.sin(a) * (r - 0.6);
+      const [x, z] = clip(stop.x + Math.cos(a) * (r - 0.6), stop.z + Math.sin(a) * (r - 0.6));
       dpos.setXYZ(i + 1, x, world.heightAt(x, z) + 0.1, z);
     }
     dpos.needsUpdate = true;
     discGeometry.computeBoundingSphere();
-    beacon.position.set(stop.x, world.heightAt(stop.x, stop.z) + 200, stop.z);
-    for (const m of [ringMaterial, discMaterial, beaconMaterial, arrowMaterial]) m.color.set(COLOURS[stop.kind]);
-    arrowMaterial.emissive.set(COLOURS[stop.kind]);
+    beacon.position.set(stop.x, world.heightAt(stop.x, stop.z), stop.z);
+    for (const m of [ringMaterial, discMaterial, beaconMaterial, pulseMaterial]) m.color.set(COLOURS[stop.kind]);
     placed = stop;
   }
 
+  const bearing = new THREE.Vector3();
+  const toCamera = new THREE.Vector3();
+  const basis = new THREE.Matrix4();
+  const at = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
   return {
-    update(run, truck, time) {
+    arrow,
+    // camera: where the arrow turns its face to.
+    update(run, truck, time, camera) {
       if (placed !== run.target) place(run.target);
-      discMaterial.opacity = 0.16 + 0.6 * run.progress + (run.inRing === "out" ? 0 : 0.08);
-      const yaw = Math.atan2(run.target.x - truck.x, run.target.z - truck.z);
-      // Above the cab, tipped toward the camera behind so it reads as a shape, not an edge.
-      arrow.position.set(truck.x + Math.sin(truck.heading) * 2, truck.y + 4.7 + Math.sin(time * 3) * 0.1, truck.z + Math.cos(truck.heading) * 2);
-      arrow.rotation.set(-0.35, yaw, 0, "YXZ");
+      const d = Math.hypot(run.target.x - truck.x, run.target.z - truck.z);
+      discMaterial.opacity = 0.26 + 0.55 * run.progress + (run.inRing === "out" ? 0 : 0.08);
+      beaconLevel.value = 0.05 + 0.95 * Math.min(1, Math.max(0, (d - 30) / 30));
+      const p = (time % 1.2) / 1.2;
+      pulse.scale.set(1 + 0.15 * p, 1, 1 + 0.15 * p);
+      pulse.position.set(run.target.x * -0.15 * p, 0.02, run.target.z * -0.15 * p);
+      pulseMaterial.opacity = 0.6 * (1 - p);
+      pulse.visible = run.progress === 0;
+
+      // Over the cab, a little ahead of it.
+      at.set(truck.x + Math.sin(truck.heading) * 1.6, truck.y + 3.9 + Math.sin(time * 3) * 0.08, truck.z + Math.cos(truck.heading) * 1.6);
+      bearing.set(run.target.x - truck.x, 0, run.target.z - truck.z).normalize();
+      toCamera.copy(camera.position).sub(at).normalize();
+      arrowBasis(bearing, toCamera, basis);
+      quat.setFromRotationMatrix(basis);
+      scale.setScalar(0.7 + 0.3 * Math.min(1, Math.max(0, (d - 60) / 140)));
+      arrow.matrix.compose(at, quat, scale);
+      arrow.matrixWorldNeedsUpdate = true;
       arrow.visible = run.phase === "driving" || run.phase === "countdown" || run.phase === "paused";
     },
   };

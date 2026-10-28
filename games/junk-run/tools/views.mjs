@@ -45,6 +45,8 @@ const VIEWS = [
   ["17-west-edge", -1300, -147, -2400, -150],
   ["18-soma-alley", 200, 420, 400, 220],
   ["19-junk-at-first-stop", -160, 158, -186, 186],
+  ["20-transfer-station", "station"],
+  ...[1, 2, 3, 4, 5].map((n) => [`2${n}-pile-${n}`, "pile", n - 1]),
 ];
 
 let server = null;
@@ -82,7 +84,22 @@ for (const [name, ...pose] of VIEWS) {
   await page.evaluate((pose) => {
     const t = __junk.truck;
     const d = __junk.district;
-    const [x, z, tx, tz] = pose[0] === "start" ? [d.start.x, d.start.z, d.start.x + Math.sin(d.start.heading), d.start.z + Math.cos(d.start.heading)] : pose;
+    // "start", "station", ["pile", i] (18 m back from stop i, facing along the street), or [x, z, toward x, z].
+    const named = {
+      start: () => [d.start.x, d.start.z, d.start.x + Math.sin(d.start.heading), d.start.z + Math.cos(d.start.heading)],
+      station: () => {
+        const s = __junk.dispatch.transfer;
+        const front = s.station.at(-6, -14);
+        return [front.x, front.z, s.x, s.z];
+      },
+      pile: (i) => {
+        const j = __junk.dispatch.jobs[i];
+        // Make it the assigned stop, so its pile is out on the curb.
+        Object.assign(__junk.run, { next: i, target: { kind: "pickup", ...j } });
+        return [j.x - Math.sin(j.heading) * 18, j.z - Math.cos(j.heading) * 18, j.x, j.z];
+      },
+    };
+    const [x, z, tx, tz] = named[pose[0]] ? named[pose[0]](pose[1]) : pose;
     const y = __junk.world.heightAt(x, z);
     Object.assign(t, { x, z, y, groundY: y, heading: Math.atan2(tx - x, tz - z), vx: 0, vz: 0, vy: 0, yawRate: 0 });
   }, pose);

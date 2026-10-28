@@ -18,13 +18,14 @@ export function createHud(root) {
   root.insertAdjacentHTML(
     "beforeend",
     `<div class="hud" data-hud>
-      <div class="score"><b class="pixel" data-score>0</b><span class="combo pixel" data-combo>×1<i></i></span></div>
+      <div class="score"><b class="pixel" data-score>0</b><span class="combo pixel" data-combo>×1</span></div>
       <div class="pops pixel" data-pops></div>
-      <div class="clock pixel" data-clock>60</div>
+      <div class="clock pixel"><span data-clock>60</span><i data-drain></i></div>
       <div class="distance pixel" data-distance></div>
       <div class="meter" data-meter><i></i></div>
       <div class="speed pixel"><span data-speed>0</span><small>mph</small></div>
       <div class="callout pixel" data-callout></div>
+      <div class="tally pixel" data-tally hidden></div>
     </div>
     <div class="paused" data-paused hidden><div class="pixel">II</div><div class="key pixel">Esc</div></div>
     <div class="card" data-card hidden></div>
@@ -34,8 +35,8 @@ export function createHud(root) {
   const hud = $("hud");
   const score = $("score");
   const combo = $("combo");
-  const comboBar = combo.querySelector("i");
   const clock = $("clock");
+  const drain = $("drain");
   const fill = $("meter").firstElementChild;
   const distance = $("distance");
   const speed = $("speed");
@@ -43,6 +44,7 @@ export function createHud(root) {
   const paused = $("paused");
   const card = $("card");
   const pops = $("pops");
+  const tallyEl = $("tally");
   let shown = 0; // the score as the counter shows it, rolling up to the real one
   let lastNow = 0;
   let calloutUntil = 0;
@@ -68,6 +70,13 @@ export function createHud(root) {
     bump(what) {
       pop(what === "score" ? score : combo);
     },
+    // The pounds counting up as the load lands on the tipping floor; null hides it.
+    tally(lb) {
+      tallyEl.hidden = lb === null;
+      if (lb === null) return;
+      tallyEl.textContent = `${formatNumber(lb)} lb`;
+      pop(tallyEl);
+    },
     // Points popping up under the score and settling into it, one after another: [{ text, kind }].
     award(items) {
       items.forEach(({ text, kind }, i) => {
@@ -86,7 +95,10 @@ export function createHud(root) {
       if (run.phase === "countdown") set(callout, "callout", String(Math.ceil(run.countdown)));
       else if (now > calloutUntil) set(callout, "callout", "");
       set(clock, "clock", String(Math.ceil(run.clock)));
-      clock.classList.toggle("low", run.phase === "driving" && run.clock < 10);
+      const driving = run.phase === "driving";
+      clock.parentElement.classList.toggle("low", driving && run.clock < 10);
+      clock.parentElement.classList.toggle("mid", driving && run.clock >= 10 && run.clock < 20);
+      drain.style.transform = `scaleX(${Math.min(1, run.clock / run.rules.clock).toFixed(3)})`;
       // The counter rolls up to the score, and starts at once on a new shift.
       const dt = Math.min(0.1, (now - lastNow) / 1000);
       lastNow = now;
@@ -97,7 +109,6 @@ export function createHud(root) {
       const level = run.combo.level;
       set(combo.firstChild, "combo", `×${level}`);
       combo.classList.toggle("hot", level > 1);
-      comboBar.style.transform = `scaleX(${level > 1 ? 1 - run.combo.idle / run.rules.tricks.decay : 0})`;
       set(distance, "distance", run.phase === "over" ? "" : formatDistance(metresToStop));
       distance.classList.toggle("transfer", run.target.kind === "transfer");
       set(speed, "speed", formatSpeed(ms));
@@ -107,12 +118,14 @@ export function createHud(root) {
         last.full = full;
       }
     },
-    showResult(run) {
-      card.innerHTML = `<div class="pixel big">${formatNumber(run.score)}</div>
+    // best: a new personal best; aside: keep the station's heap in view.
+    showResult(run, { best = false, aside = false } = {}) {
+      card.classList.toggle("aside", aside);
+      card.innerHTML = `${best ? `<div class="pixel new-best">New best</div>` : ""}<div class="pixel big">${formatNumber(run.score)}</div>
         <div class="stats">
           <div><b class="pixel">${formatNumber(run.hauled)}</b><span>lb hauled</span></div>
           <div><b class="pixel">${run.stops}</b><span>communities served</span></div>
-          <div><b class="pixel">×${run.combo.best}</b><span>best multiplier</span></div>
+          <div><b class="pixel">×${run.bestBank}</b><span>best multiplier banked</span></div>
           ${run.finished ? `<div><b class="pixel">+${formatNumber(run.finish)}</b><span>time left</span></div>` : ""}
           ${run.bestStreak ? `<div><b class="pixel">${run.bestStreak}</b><span>clean in a row</span></div>` : ""}
         </div>

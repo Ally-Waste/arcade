@@ -1,7 +1,9 @@
 // Screenshots of the junk review page (tools/junk-review.html) in headed Chrome: every item in a row from the
-// chase distance, close up and far off, the seed variants, and three piles.
+// chase distance, close up and far off, the seed variants, four seeds of each kind front and back, and three piles.
 //
 //   node games/junk-run/tools/junk-review.mjs [--out dir] [--sun back] [--only name,name]
+//
+// --only takes view names or prefixes ("close-", "pile").
 //
 // Serves the game root with the vite dev server on a free port, and stops it when done.
 
@@ -23,9 +25,7 @@ const sun = flag("sun", "front");
 const only = flag("only", "").split(",").filter(Boolean);
 await mkdir(out, { recursive: true });
 
-const VIEWS = ["items-chase", "items-far", "items-close-a", "items-close-b", "variants", "piles-chase", "piles-far", "pile-1", "pile-2", "pile-3", "hero-a", "hero-b", "hero-c"];
-
-const port = 5300 + Math.floor(Math.random() * 500);
+const port = 5600 + Math.floor(Math.random() * 300);
 const vite = path.resolve("node_modules/vite/bin/vite.js");
 const server = spawn(process.execPath, [vite, "--config", "games/junk-run/vite.config.js", "--port", String(port), "--strictPort"], { stdio: "ignore" });
 const url = `http://127.0.0.1:${port}/junk-run/tools/junk-review.html?sun=${sun}`;
@@ -45,8 +45,8 @@ try {
   const stats = await page.evaluate(() => window.stats);
   await writeFile(path.join(out, `stats-${sun}.json`), JSON.stringify(stats, null, 2));
   console.log(JSON.stringify(stats, null, 2));
-  for (const name of VIEWS) {
-    if (only.length && !only.includes(name)) continue;
+  for (const name of await page.evaluate(() => window.viewNames)) {
+    if (only.length && !only.some((o) => name.startsWith(o))) continue;
     await page.evaluate((name) => window.view(name), name);
     await page.waitForTimeout(150);
     const file = path.join(out, `${name}-${sun}.png`);

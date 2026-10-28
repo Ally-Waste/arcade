@@ -9,13 +9,14 @@
 
 import { JUNK_KINDS } from "./junk-models.js";
 
-// [name, place, pile]. A pile's scored pieces: its weight and box units are theirs added up.
+// [name, place, headline pieces]. pileLook tops each up to a full pile; its weight and box units are all its
+// pieces' added up.
 export const STOPS = [
-  ["Market St", ["MARKET ST", "MONTGOMERY ST", "04TH ST", 244, "right"], ["couch", "bags"]],
-  ["Powell & Post", ["POWELL ST", "POST ST", "SUTTER ST", 40, "right"], ["fridge", "boxes"]],
-  ["4th & Jessie", ["04TH ST", "JESSIE ST", "MISSION ST", 30, "left"], ["mattress", "boxes", "bags"]],
-  ["Minna St", ["MINNA ST", "03RD ST", "04TH ST", 50, "right"], ["armchair", "tv"]],
-  ["3rd & Folsom", ["03RD ST", "FOLSOM ST", "HOWARD ST", 60, "left"], ["dresser", "boxes", "bags"]],
+  ["Market St", ["MARKET ST", "MONTGOMERY ST", "04TH ST", 244, "right"], ["couch", "mattress", "boxspring", "tv"]],
+  ["Powell & Post", ["POWELL ST", "POST ST", "SUTTER ST", 40, "right"], ["fridge", "dresser", "mattress", "boxspring"]],
+  ["4th & Jessie", ["04TH ST", "JESSIE ST", "MISSION ST", 30, "left"], ["washer", "dryer", "armchair"]],
+  ["Minna St", ["MINNA ST", "03RD ST", "04TH ST", 50, "right"], ["desk", "bookshelf", "recliner", "tv"]],
+  ["3rd & Folsom", ["03RD ST", "FOLSOM ST", "HOWARD ST", 60, "left"], ["couch", "dresser", "mattress", "boxspring"]],
 ];
 export const TRANSFER = ["Transfer station", ["HARRISON ST", "04TH ST", "03RD ST", 60, "right"]];
 
@@ -123,20 +124,20 @@ export function resolvePlace(district, [street, from, toward, metres, side]) {
   };
 }
 
-// What a stop's pile looks like: its scored pieces and the loose stuff heaped with them (more bags and boxes, a
-// chair, an old TV), so every stop is a big pile on the curb. Only the scored pieces count toward the box and the
-// score; the rest ride along. Heavier stops have more of it. Deterministic per stop.
-const LOOSE = [["bags", 3], ["boxes", 3], ["tv", 1], ["armchair", 1], ["mattress", 1]];
-export const pileLook = (pile, seed) => {
+// A stop's whole pile: its headline pieces and more bulky stuff left with them (another mattress or box spring, a
+// chair, a desk, an old TV), eight pieces in all, so every stop is a big pile on the curb. Deterministic per stop.
+const LOOSE = [["mattress", 1], ["boxspring", 1], ["armchair", 1], ["tv", 1], ["desk", 1], ["bookshelf", 1], ["recliner", 1], ["dresser", 1]];
+const PIECES = 8;
+export const pileLook = (items, seed) => {
   let r = seed * 9301 + 49297;
   const rand = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
   const total = LOOSE.reduce((n, [, w]) => n + w, 0);
   const loose = [];
-  for (let i = 0; i < 4 + pile.units - pile.items.length + 2; i++) {
+  while (items.length + loose.length < PIECES) {
     let pick = rand() * total;
     loose.push(LOOSE.find(([, w]) => (pick -= w) <= 0)[0]);
   }
-  return [...pile.items, ...loose];
+  return [...items, ...loose];
 };
 
 // The transfer station: an open tipping-floor shed on the lot behind the station's curb, its open side to the
@@ -197,8 +198,7 @@ function insideFlat(r, x, z) {
 // The whole dispatch for a district: the jobs in order and the transfer station.
 export function createDispatch(district) {
   const jobs = STOPS.map(([name, place, items], i) => {
-    const pile = pileOf(items);
-    return { name, pile, look: pileLook(pile, i + 1), ...resolvePlace(district, place) };
+    return { name, pile: pileOf(pileLook(items, i + 1)), ...resolvePlace(district, place) };
   });
   const place = resolvePlace(district, TRANSFER[1]);
   const station = stationSite(place);

@@ -44,19 +44,17 @@ test("passing close to an obstacle at speed is a near miss; touching it or crawl
   assert.deepEqual(pass(sense), ["near"], "again after the cooldown");
 });
 
-test("tricks raise the multiplier to ×4; four quiet seconds drop it a step; a crash resets it", () => {
+test("tricks raise the multiplier to ×4, it holds without tricks, and a crash resets it", () => {
   const combo = createCombo();
   assert.equal(stepCombo(combo, STEP, ["air"], 0), "up");
   assert.equal(stepCombo(combo, STEP, ["drift", "near"], 0), "up");
   assert.equal(stepCombo(combo, STEP, ["air"], 0), "up");
   assert.equal(combo.level, 4, "capped at ×4");
   assert.equal(combo.best, 4);
-  let changes = [];
-  for (let i = 0; i < 3.9 * 120; i++) changes.push(stepCombo(combo, STEP, [], 0));
-  assert.deepEqual(changes.filter(Boolean), []);
-  for (let i = 0; i < 0.2 * 120; i++) changes.push(stepCombo(combo, STEP, [], 0));
-  assert.deepEqual(changes.filter(Boolean), ["down"]);
-  assert.equal(combo.level, 3);
+  const changes = [];
+  for (let i = 0; i < 30 * 120; i++) changes.push(stepCombo(combo, STEP, [], 0));
+  assert.deepEqual(changes.filter(Boolean), [], "it waits for the stop to bank it");
+  assert.equal(combo.level, 4);
   assert.equal(stepCombo(combo, STEP, [], 1), null, "a scrape is not a crash");
   assert.equal(stepCombo(combo, STEP, [], TRICKS.crash), "lost");
   assert.equal(combo.level, 1);

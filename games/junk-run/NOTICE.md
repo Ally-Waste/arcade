@@ -59,8 +59,8 @@ The game shows "© OpenStreetMap contributors" linked to https://www.openstreetm
 
 ## Original art
 
-The truck model (`src/truck-model.js`), the junk models (`src/junk-models.js`), the street furniture
-(`src/furniture.js`) and the stand-in city in `src/city.js`, `src/landmarks.js` and `src/scenery.js` are original to
-this project. The truck carries the Ally Waste mark from `public/ally-logo.svg`; no maker's marks.
+The truck model (`src/truck-model.js`), the junk models (`src/junk-models.js`), the transfer station
+(`src/station.js`), the hit effects (`src/impact-fx.js`), the street furniture (`src/furniture.js`) and the
+stand-in city in `src/city.js`, `src/landmarks.js` and `src/scenery.js` are original to this project. The truck carries the Ally Waste mark from `public/ally-logo.svg`; no maker's marks.
 
 three.js (MIT) is a dependency; Junk Run uses version 0.186.1, installed as `three-junk`.

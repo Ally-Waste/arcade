@@ -97,7 +97,7 @@ export function buildStation(scene, site, heightAt, removed = []) {
   group.add(sign);
 
   // Two old heaps against the back wall.
-  for (const [a, kinds, seed] of [[-11, ["couch", "boxes", "bags", "mattress", "bags", "boxes"], 41], [12, ["dresser", "bags", "boxes", "tv", "bags", "armchair"], 43]]) {
+  for (const [a, kinds, seed] of [[-11, ["couch", "mattress", "boxspring", "tv", "desk"], 41], [12, ["dresser", "armchair", "tv", "bookshelf", "mattress"], 43]]) {
     const heap = createJunkPile(kinds, seed, { width: 7, depth: 3 });
     const [x, z] = L(a, D - 2.4);
     heap.position.set(x, 0.12, z);

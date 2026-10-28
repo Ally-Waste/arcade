@@ -1,8 +1,9 @@
-// Curbside junk at real-world scale: couches, mattresses, fridges, armchairs, dressers, CRT TVs, stacked boxes and
-// tied trash bags, plus createJunkPile to heap a handful of them on a kerb.
+// Curbside bulky junk at real-world scale, the stuff left at a property that will not fit in a dumpster: couches,
+// armchairs and recliners, mattresses and box springs, fridges, washers and dryers, dressers, desks, bookcases and
+// CRT TVs, plus createJunkPile to heap a handful of them on a kerb.
 //
 // Every item and every pile is one draw. Parts carry the item's colour in vertex colours and map into one shared
-// detail atlas (fabric, quilting, wood, cardboard, enamel, chrome, glass and so on). A second atlas carries roughness
+// detail atlas (fabric, quilting, wood, enamel, printed consoles, chrome, glass and so on). A second atlas carries roughness
 // and metalness, so a single MeshStandardMaterial covers all junk. What the geometry cannot carry is baked into the
 // vertex colours: occlusion from the item's own parts and the ground, sun fade on upward faces, grime near the
 // ground.
@@ -19,8 +20,12 @@ export const JUNK_KINDS = {
   armchair: { lb: 70, units: 2 },
   dresser: { lb: 120, units: 2 },
   tv: { lb: 40, units: 1 },
-  boxes: { lb: 30, units: 1 },
-  bags: { lb: 20, units: 1 },
+  desk: { lb: 90, units: 2 },
+  washer: { lb: 170, units: 3 },
+  dryer: { lb: 120, units: 2 },
+  boxspring: { lb: 45, units: 2 },
+  bookshelf: { lb: 60, units: 2 },
+  recliner: { lb: 90, units: 2 },
 };
 
 // The largest bounding box [w, h, d] in metres any seed builds for each kind, for stacking in the truck. Every item's
@@ -29,11 +34,15 @@ export const JUNK_SIZES = {
   couch: [2.07, 0.89, 0.92],
   fridge: [0.78, 1.77, 0.75],
   mattress: [2.01, 0.33, 1.53],
-  armchair: [0.99, 0.99, 0.88],
+  armchair: [0.94, 0.9, 0.87],
   dresser: [1.25, 1.03, 0.77],
   tv: [0.65, 0.89, 0.51],
-  boxes: [1.24, 1.07, 0.81],
-  bags: [1.46, 1.11, 1.31],
+  desk: [1.52, 0.78, 0.88],
+  washer: [0.69, 1.38, 0.67],
+  dryer: [0.74, 1.1, 0.73],
+  boxspring: [2.0, 0.23, 1.53],
+  bookshelf: [0.9, 1.84, 0.34],
+  recliner: [1.04, 1.0, 0.92],
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -51,17 +60,17 @@ const SURFACES = {
   quilt: { rough: 0.92, metal: 0, fade: 0.7, grime: 1, paint: quilt },
   ticking: { rough: 0.9, metal: 0, fade: 0.7, grime: 1, paint: ticking },
   wood: { rough: 0.62, metal: 0, fade: 0.6, grime: 0.7, paint: wood },
-  cardboard: { rough: 0.95, metal: 0, fade: 0.5, grime: 0.8, paint: cardboard },
   tape: { rough: 0.38, metal: 0, fade: 0.3, grime: 0.3, paint: tape },
   enamel: { rough: 0.3, metal: 0, fade: 0.25, grime: 0.8, paint: enamel },
   plastic: { rough: 0.5, metal: 0, fade: 0.4, grime: 0.6, paint: plastic },
   glass: { rough: 0.06, metal: 0, fade: 0, grime: 0, paint: glass },
   chrome: { rough: 0.24, metal: 1, fade: 0, grime: 0.2, paint: chrome },
-  bag: { rough: 0.42, metal: 0, fade: 0, grime: 0.4, paint: bag },
   grille: { rough: 0.6, metal: 0, fade: 0.2, grime: 0.5, paint: grille },
   rubber: { rough: 0.85, metal: 0, fade: 0, grime: 0.3, paint: (x, y, o) => grey(o, 0.55 + 0.08 * fbm(x * 9, y * 9, 2, 51)) },
   foam: { rough: 1, metal: 0, fade: 0.3, grime: 0.3, paint: foam },
   plain: { rough: 0.65, metal: 0, fade: 0.5, grime: 0.6, paint: (x, y, o) => grey(o, 0.9 + 0.04 * fbm(x * 6, y * 6, 2, 53)) },
+  cambric: { rough: 0.95, metal: 0, fade: 0.2, grime: 1, paint: cambric },
+  console: { rough: 0.45, metal: 0, fade: 0.3, grime: 0.3, paint: consolePanel },
 };
 const SURFACE_LIST = Object.values(SURFACES);
 for (const [i, s] of SURFACE_LIST.entries()) s.cell = i;
@@ -218,23 +227,6 @@ function wood(x, y, o) {
   tint(o, 0.35 * ring2, [0.7, 0.68, 0.66]);
 }
 
-const BOX_STAINS = spots(3, 31, 0.08, 0.16);
-function cardboard(x, y, o) {
-  const px = x * CELL_PX, py = y * CELL_PX;
-  const fibre = noise(px * 0.6, py * 0.6, 32) - 0.5;
-  grey(o, 0.86 + 0.07 * fibre + 0.1 * (fbm(x * 3, y * 3, 3, 33) - 0.5));
-  o.h = 0.5 + 0.12 * Math.sin(py * 0.9) + 0.1 * fibre;
-  o.rough = 1;
-  const [a, rim] = stain(x, y, BOX_STAINS);
-  tint(o, 0.35 * a + 0.5 * rim, [0.7, 0.6, 0.48]);
-  // A crease across one corner.
-  const crease = Math.exp(-((((x + y - 0.42) * CELL_PX) / 1.4) ** 2)) * (x < 0.4 ? 1 : 0);
-  o.r -= 0.15 * crease;
-  o.g -= 0.15 * crease;
-  o.b -= 0.15 * crease;
-  o.h -= 0.3 * crease;
-}
-
 function tape(x, y, o) {
   const streak = noise(x * 3, y * 40, 41) - 0.5;
   grey(o, 0.9 + 0.1 * streak);
@@ -292,15 +284,58 @@ function chrome(x, y, o) {
   o.rough = 1 + 1.4 * pit;
 }
 
-function bag(x, y, o) {
+// The black dust cover stapled under a box spring: matted fibres, the frame's slats pressing through, lint.
+function cambric(x, y, o) {
   const px = x * CELL_PX, py = y * CELL_PX;
-  // Long creases running up the sack, a few crossing folds; stretched ridges catch the light.
-  const fold = 1 - Math.abs(2 * noise(px * 0.06, py * 0.012, 101) - 1);
-  const cross = 1 - Math.abs(2 * noise(px * 0.02, py * 0.05, 102) - 1);
-  const ridge = Math.max(fold ** 6, 0.7 * cross ** 8);
-  grey(o, 0.86 + 0.25 * ridge);
-  o.h = 0.35 + 0.65 * ridge;
-  o.rough = 1 - 0.3 * ridge;
+  const fibre = noise(px * 0.9, py * 0.9, 141) - 0.5;
+  const slat = smooth(0.8, 0.97, Math.abs(Math.sin(y * Math.PI * 3.5)));
+  grey(o, 0.8 + 0.1 * fibre + 0.08 * slat + 0.08 * (fbm(x * 4, y * 4, 3, 142) - 0.5));
+  o.h = 0.35 + 0.35 * slat + 0.15 * fibre;
+  o.rough = 1;
+  const lint = smooth(0.6, 0.85, fbm(x * 3 + 2, y * 3, 3, 143));
+  o.r += 0.18 * lint;
+  o.g += 0.18 * lint;
+  o.b += 0.17 * lint;
+}
+
+// Appliance control consoles, printed in strips five times as wide as they are tall: strip 0 a washer's, 1 a
+// dryer's. Dials are [u, v, radius] in strip units (u 0..5 across, v 0..1 down) so the builders can put knobs on
+// the printed rings; keys are push buttons.
+const CONSOLE_STRIPS = 5;
+const CONSOLES = [
+  { dials: [[0.6, 0.52, 0.3], [4.3, 0.52, 0.34]], keys: [[1.55, 0.6], [2.05, 0.6], [2.55, 0.6], [3.05, 0.6]], badge: [2.3, 0.2] },
+  { dials: [[4.3, 0.52, 0.34]], keys: [[0.55, 0.55], [1.05, 0.55], [1.55, 0.55]], badge: [2.6, 0.5] },
+];
+function consolePanel(x, y, o) {
+  const k = Math.min(CONSOLE_STRIPS - 1, Math.floor(y * CONSOLE_STRIPS));
+  const u = x * CONSOLE_STRIPS, v = y * CONSOLE_STRIPS - k;
+  grey(o, 0.92 + 0.03 * (fbm(x * 6, y * 30, 2, 131) - 0.5));
+  o.rough = 1;
+  const layout = CONSOLES[k];
+  if (!layout) return;
+  let ink = Math.max(1 - smooth(0.02, 0.05, v), smooth(0.95, 0.98, v)) * 0.5;
+  for (const [cx, cy, r] of layout.dials) {
+    const dx = u - cx, dy = v - cy, d = Math.hypot(dx, dy);
+    const a = Math.atan2(dy, dx);
+    if (Math.abs(a - Math.PI / 2) < 0.55) continue;
+    const step = ((a / (Math.PI * 2)) * 28 + 28) % 1;
+    if (d > r && d < r + 0.07 && Math.abs(step - 0.5) < 0.16) ink = 1;
+    const label = ((a / (Math.PI * 2)) * 9 + 9) % 1;
+    if (d > r + 0.11 && d < r + 0.15 && label > 0.25 && label < 0.75) ink = Math.max(ink, 0.8);
+  }
+  for (const [cx, cy] of layout.keys) {
+    const ex = Math.abs(u - cx), ey = Math.abs(v - cy);
+    if (ex < 0.18 && ey < 0.13 && (ex > 0.155 || ey > 0.105)) ink = Math.max(ink, 0.7);
+    if (ex < 0.12 && Math.abs(v - (cy - 0.3)) < 0.025) ink = Math.max(ink, 0.8);
+    if (Math.hypot(u - cx, v - (cy + 0.25)) < 0.03) ink = Math.max(ink, 0.6);
+  }
+  const [bx, by] = layout.badge;
+  if (Math.abs(u - bx) < 0.32 && Math.abs(v - by) < 0.05) ink = Math.max(ink, 0.85 * (0.6 + 0.4 * Math.sign(Math.sin(u * 60))));
+  const faded = 0.75 - 0.35 * fbm(x * 5, y * 5, 2, 132);
+  o.r -= 0.62 * ink * faded;
+  o.g -= 0.62 * ink * faded;
+  o.b -= 0.6 * ink * faded;
+  o.h = 0.5 - 0.1 * ink;
 }
 
 function grille(x, y, o) {
@@ -317,54 +352,6 @@ function foam(x, y, o) {
   grey(o, 0.92 - 0.25 * pore);
   o.h = 1 - pore;
   o.rough = 1;
-}
-
-// Printed marks and marker scrawl on the cardboard cell, drawn over the noise.
-function cardboardInk(ctx, ox, oy) {
-  const s = CELL_PX;
-  ctx.save();
-  ctx.translate(ox, oy);
-  ctx.strokeStyle = "rgba(48,40,32,0.75)";
-  ctx.fillStyle = "rgba(48,40,32,0.7)";
-  ctx.lineWidth = 3;
-  // "This side up" arrows.
-  for (const ax of [0.72, 0.82]) {
-    ctx.beginPath();
-    ctx.moveTo(ax * s, 0.3 * s);
-    ctx.lineTo(ax * s, 0.16 * s);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(ax * s - 8, 0.19 * s);
-    ctx.lineTo(ax * s, 0.13 * s);
-    ctx.lineTo(ax * s + 8, 0.19 * s);
-    ctx.fill();
-  }
-  ctx.strokeRect(0.66 * s, 0.1 * s, 0.24 * s, 0.24 * s);
-  // A shipping label.
-  ctx.fillStyle = "rgba(250,247,238,0.92)";
-  ctx.fillRect(0.12 * s, 0.62 * s, 0.26 * s, 0.17 * s);
-  ctx.fillStyle = "rgba(40,40,40,0.75)";
-  for (let i = 0; i < 4; i++) ctx.fillRect(0.14 * s, (0.645 + i * 0.035) * s, (0.22 - 0.05 * (i % 2)) * s, 0.012 * s);
-  // Marker scrawl: a few short cursive words, the room the box came from.
-  ctx.strokeStyle = "rgba(24,24,28,0.8)";
-  ctx.lineWidth = 2.5;
-  ctx.lineCap = ctx.lineJoin = "round";
-  let x = 0.12 * s;
-  for (let w = 0; w < 3; w++) {
-    const letters = 3 + Math.floor(hash3(w, 7, 120) * 4);
-    const base = (0.42 + 0.012 * w) * s;
-    ctx.beginPath();
-    ctx.moveTo(x, base);
-    for (let i = 0; i < letters * 6; i++) {
-      const t = i / 6;
-      const tall = hash3(Math.floor(t), w, 121) < 0.25 ? 2 : 1;
-      x += 1.6;
-      ctx.lineTo(x, base - Math.abs(Math.sin(t * Math.PI)) * 7 * tall + 2 * hash3(i, w, 122));
-    }
-    ctx.stroke();
-    x += 9;
-  }
-  ctx.restore();
 }
 
 // The atlas canvases, painted once on first use: albedo (sRGB), bump height, and roughness in green with
@@ -403,8 +390,6 @@ function paintAtlas() {
     }
   }
   [albedo, bump, orm].forEach((ctx, i) => ctx.putImageData(images[i], 0, 0));
-  const c = SURFACES.cardboard.cell;
-  cardboardInk(albedo, (c % COLS) * CELL_PX, Math.floor(c / COLS) * CELL_PX);
   const texture = (canvas, colorSpace) => {
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = colorSpace;
@@ -477,41 +462,6 @@ function pillow(w, h, d, { n = 6, round = 6, puff = 3, axis = "y" } = {}) {
     for (let k = 0; k < 3; k++) nor[i + k] = grad[k] / len;
   }
   return g;
-}
-
-// A tied trash bag: a lathed sack, full and lumpy, gathered into pleats at the neck. Bottom on y = 0.
-function sack(radius, height, rng) {
-  const profile = [
-    [0.001, 0], [0.5, 0.004], [0.82, 0.03], [0.98, 0.15], [1.02, 0.4], [0.92, 0.64], [0.62, 0.8], [0.3, 0.9], [0.12, 0.965], [0.07, 1],
-  ].map(([r, y]) => new THREE.Vector2(r * radius, y * height));
-  const curve = new THREE.SplineCurve(profile);
-  const segments = 20;
-  const g = new THREE.LatheGeometry(curve.getPoints(15), segments);
-  const pos = g.attributes.position;
-  const k = rng() * 100;
-  const squash = 0.85 + rng() * 0.3;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const t = y / height;
-    const theta = Math.atan2(z, x);
-    const body = Math.sin(Math.PI * Math.min(1, t / 0.85));
-    const lump = (fbm(x * 3.2 + k, y * 3.2, 3, z * 3.2 + k) - 0.5) * 0.5 * body;
-    const pleat = smooth(0.62, 0.95, t) * 0.32 * Math.sin(9 * theta + 3 * noise(theta * 2 + k, t * 4));
-    const wrinkle = ((1 - Math.abs(2 * noise(x * 9 + k, y * 9, z * 9) - 1)) ** 3 * 0.07 + (1 - Math.abs(2 * noise(x * 4 + k, y * 14, z * 4) - 1)) ** 4 * 0.05) * body;
-    const s = 1 + lump + pleat + wrinkle;
-    pos.setXYZ(i, x * s * squash, y * (1 + 0.04 * lump), (z * s) / squash);
-  }
-  g.computeVertexNormals();
-  // The lathe's first and last columns meet; share their normals so the seam does not show.
-  const nor = g.attributes.normal;
-  const rows = pos.count / (segments + 1);
-  for (let j = 0; j < rows; j++) {
-    const a = j, b = segments * rows + j;
-    const v = new THREE.Vector3().fromBufferAttribute(nor, a).add(new THREE.Vector3().fromBufferAttribute(nor, b)).normalize();
-    nor.setXYZ(a, v.x, v.y, v.z);
-    nor.setXYZ(b, v.x, v.y, v.z);
-  }
-  return flat(g);
 }
 
 // A CRT face: a grid squeezed into a rounded rectangle and bulged forward. Faces +z, centred on its rim.
@@ -653,7 +603,7 @@ function createBuilder(seed) {
         size = [size[2], size[1], size[0]];
         tops = tops.map((t) => ({ ...t, x: t.z, z: -t.x, w: t.d, d: t.w }));
       }
-      return { geometry, size, tops, turned, lean: info.lean ? info.lean - y0 : 0, yaw: info.yaw, small: info.small, softTop: !!info.softTop, slab: info.slab ?? null };
+      return { geometry, size, tops, turned, lean: info.lean ? info.lean - y0 : 0, yaw: info.yaw, small: info.small, slab: !!info.slab, back: !!info.back, pair: info.pair ?? null, upend: !!info.upend };
     },
   };
 }
@@ -776,11 +726,11 @@ const WOODS = ["#b48e62", "#76553d", "#c4a57a", "#8a604c"];
 const PAINTED = ["#ddd6c6", "#9fae9a", "#5f6a75", "#c9b58f"];
 const FRIDGES = ["#e9e5dc", "#ded3ba", "#c7b07e", "#8e936c", "#c4c7c5"];
 const TV_CASES = ["#2f3031", "#8b8c88", "#cbbfa6"];
-const KRAFT = ["#b88f5f", "#a98258", "#c7a57a", "#d8cfbf"];
-const BAGS = ["#2c3034", "#2f3a33", "#2c3034", "#3a3c3b", "#33352f"];
-const TIES = ["#b9a35e", "#9d5b50", "#d9d4c8"];
 const MATTRESSES = ["#ece6d8", "#dfe3e6", "#e8dcc6", "#d9dccd"];
 const BORDERS = ["#c9cdd3", "#d8cbb4", "#bfc6c4", "#cfc2b4"];
+const BOXSPRING_DECKS = ["#d9d6cc", "#c9ccd0", "#d6cbb6", "#bfc3bd", "#cfc6bc"];
+const DESKS = ["#b48e62", "#8a604c", "#c4a57a", "#3b3430", "#dcd8cc", "#8f8c86"];
+const APPLIANCES = ["#e9e5dc", "#e2dac6", "#ded3ba", "#d6caa8", "#e6e3da", "#cfc8b4"];
 
 // The sofa family: couch and armchair share one build, a frame with arms, a back, and seat and back cushions.
 function upholstered(b, { W, D, H, armW, seats, recliner = false }) {
@@ -831,14 +781,31 @@ function upholstered(b, { W, D, H, armW, seats, recliner = false }) {
       b.add(pillow(cw - 0.02, bh, bt, { round: 4, puff: 2.6, axis: "z" }), cloth, colour, [x, seatTop + bh / 2 - 0.01 - (i === slumped ? 0.04 : 0), z], [tilt, (r() - 0.5) * 0.06, (r() - 0.5) * 0.05], { win: 0.6 });
     }
   }
+  let pillowSeat = -1;
   if (!recliner && r() < 0.55) {
     const s = r() < 0.5 ? -1 : 1;
+    pillowSeat = s < 0 ? 0 : seats - 1;
     b.add(pillow(0.4, 0.4, 0.13, { round: 3, puff: 2.2, axis: "z" }), "fabric", pick(r, ACCENT), [s * (inner / 2 - 0.23), seatTop + 0.18, -D / 2 + backD + bt + 0.06], [-0.3, s * 0.45, s * 0.3], { win: 0.7 });
   }
-  if (recliner) b.add(rbox(0.03, 0.1, 0.05, 0.012), "plastic", "#2c2a28", [W / 2 + 0.012, baseTop + 0.05, 0.15]);
+  if (recliner) {
+    b.add(rbox(0.03, 0.1, 0.05, 0.012), "plastic", "#2c2a28", [W / 2 + 0.012, baseTop + 0.05, 0.15]);
+    // The folded footrest makes the front of the base, a seam above it.
+    b.add(pillow(inner - 0.03, baseTop - legH - 0.05, 0.06, { round: 5, puff: 3, axis: "z" }), cloth, colour, [0, (baseTop + legH) / 2 - 0.01, D / 2 - 0.01], [0, 0, 0], { win: 0.5 });
+  }
   const frontZ = D / 2;
   const backFace = -D / 2 + backD + bt + 0.02;
-  b.info.tops.push({ x: 0, y: seatTop + 0.02, z: (frontZ + backFace) / 2 + 0.04, w: inner - 0.08, d: frontZ - backFace - 0.04 });
+  // Something can sit on the longest run of seats with no slumped cushion or thrown pillow on it.
+  let run = [0, 0];
+  for (let i = 0, start = 0; i <= seats; i++) {
+    if (i === seats || i === slumped || i === pillowSeat) {
+      if (i - start > run[1] - run[0]) run = [start, i];
+      start = i + 1;
+    }
+  }
+  if (run[1] > run[0]) {
+    const x0 = -inner / 2 + cw * run[0], x1 = -inner / 2 + cw * run[1];
+    b.info.tops.push({ x: (x0 + x1) / 2, y: seatTop + 0.02, z: (frontZ + backFace) / 2 + 0.04, w: x1 - x0 - 0.08, d: frontZ - backFace - 0.04 });
+  }
   b.info.lean = H;
 }
 
@@ -846,12 +813,16 @@ function couch(b) {
   const r = b.rng;
   upholstered(b, { W: 1.92 + r() * 0.14, D: 0.9, H: 0.84 + r() * 0.04, armW: 0.2 + r() * 0.05, seats: r() < 0.55 ? 3 : 2 });
   b.info.yaw = 0.14;
+  b.info.upend = true;
 }
 
 function armchair(b) {
-  const r = b.rng;
-  const recliner = r() < 0.5;
-  upholstered(b, { W: recliner ? 0.96 : 0.92, D: 0.86, H: recliner ? 0.98 : 0.9, armW: recliner ? 0.24 : 0.19, seats: 1, recliner });
+  upholstered(b, { W: 0.9 + b.rng() * 0.04, D: 0.86, H: 0.9, armW: 0.19, seats: 1 });
+  b.info.yaw = 0.6;
+}
+
+function recliner(b) {
+  upholstered(b, { W: 0.96 + b.rng() * 0.05, D: 0.9, H: 1.0, armW: 0.24, seats: 1, recliner: true });
   b.info.yaw = 0.6;
 }
 
@@ -872,7 +843,7 @@ function mattress(b) {
   // Carry handles on the long sides.
   for (const s of [-1, 1]) for (const z of [-0.45, 0.45]) b.add(rbox(0.012, 0.035, 0.2, 0.005, 1), "plastic", "#6c6d6a", [s * (W / 2 + 0.004), T * 0.5, z], [0, 0, 0], { occlude: false });
   b.info.tops.push({ x: 0, y: height, z: 0, w: W - 0.12, d: L - 0.12 });
-  b.info.slab = { width: W, length: L, thickness: height };
+  b.info.slab = true;
   b.info.yaw = 0.25;
   b.info.frontless = true;
 }
@@ -918,6 +889,7 @@ function fridge(b) {
   }
   b.info.tops.push({ x: 0, y: H, z: -doorT / 2, w: W - 0.08, d: D - 0.1 });
   b.info.lean = H;
+  b.info.back = true;
   b.info.yaw = 0.3;
 }
 
@@ -966,6 +938,7 @@ function dresser(b) {
   }
   b.info.tops.push({ x: 0, y: H, z: 0, w: W - 0.05, d: D - 0.05 });
   b.info.lean = H;
+  b.info.back = true;
   b.info.yaw = 0.2;
 }
 
@@ -1040,111 +1013,268 @@ function taper(geo, endScale) {
   }
 }
 
-// Two to four cardboard boxes, taped, stacked a little skew, the top one sometimes open with its flaps up.
-function boxes(b) {
+// A box spring: a slab like the mattress but thinner and plainer, a flat fabric deck over a wooden frame, the black
+// dust cover underneath, plastic guards on the corners, sometimes a torn side showing the frame.
+function boxspring(b) {
   const r = b.rng;
-  const n = 2 + Math.floor(r() * 3);
-  const dims = () => [0.36 + r() * 0.18, 0.28 + r() * 0.16, 0.32 + r() * 0.14];
-  const placed = [];
-  const base = dims();
-  placed.push({ size: base, at: [n > 2 ? -0.2 : 0, 0, 0], yaw: (r() - 0.5) * 0.2 });
-  if (n > 2) {
-    const s = dims();
-    placed.push({ size: s, at: [-0.2 + base[0] / 2 + s[0] / 2 + 0.03, 0, (r() - 0.5) * 0.12], yaw: (r() - 0.5) * 0.3 });
+  const W = 1.52, L = 2.0;
+  const T = r() < 0.4 ? 0.13 + r() * 0.02 : 0.18 + r() * 0.04;
+  const deck = pick(r, BOXSPRING_DECKS);
+  const side = pick(r, BORDERS);
+  const faces = ["ticking", "ticking", r() < 0.6 ? "stained" : "fabric", "cambric", "ticking", "ticking"];
+  b.add(pillow(W, T, L, { n: 6, round: 16, puff: 14 }), faces, [side, side, deck, "#3a3a3c", side, side], [0, T / 2, 0], [0, 0, 0], { win: 0.85 });
+  // Plastic guards over the top corners, the odd one lost.
+  const guard = r() < 0.5 ? "#cfcdc6" : "#6a6c6b";
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      if (r() < 0.25) continue;
+      b.add(rbox(0.075, 0.008, 0.075, 0.004, 1), "plastic", guard, [sx * (W / 2 - 0.07), T + 0.002, sz * (L / 2 - 0.07)], [0, Math.PI / 4, 0], { occlude: false });
+    }
   }
-  const below = placed[0];
-  const up = dims().map((v, i) => Math.min(v, below.size[i] * (i === 1 ? 1 : 0.95)));
-  placed.push({ size: up, at: [below.at[0] + (r() - 0.5) * 0.06, below.size[1], below.at[2] + (r() - 0.5) * 0.06], yaw: below.yaw + (r() - 0.5) * 0.5 });
-  if (n > 3) {
-    const under = placed[1];
-    const s = dims().map((v, i) => Math.min(v, under.size[i] * 0.9));
-    placed.push({ size: s, at: [under.at[0], under.size[1], under.at[2]], yaw: under.yaw + (r() - 0.5) * 0.5 });
+  if (r() < 0.45) {
+    const s = r() < 0.5 ? -1 : 1, z = (r() - 0.5) * 1.1;
+    b.add(tear(T * 0.7, 0.26 + r() * 0.12, r), "wood", "#b89a72", [s * (W / 2 + 0.002), T * 0.5, z], [0, 0, -s * Math.PI / 2], { occlude: false });
   }
-  const open = r() < 0.55 ? placed.length - 1 : -1;
-  for (const [i, { size, at, yaw }] of placed.entries()) {
-    const [w, h, d] = size;
-    const colour = pick(r, KRAFT);
-    const rot = [0, yaw, 0];
-    const p = (x, y, z) => {
-      const v = new THREE.Vector3(x, y, z).applyEuler(new THREE.Euler(0, yaw, 0));
-      return [at[0] + v.x, at[1] + v.y, at[2] + v.z];
-    };
-    if (i === open) {
-      const t = 0.008;
-      b.add(cube(w, t, d), "cardboard", colour, p(0, t / 2, 0), rot);
-      for (const s of [-1, 1]) {
-        b.add(cube(w, h, t), "cardboard", colour, p(0, h / 2, s * (d / 2 - t / 2)), rot, { win: 0.8 });
-        b.add(cube(t, h, d - 2 * t), "cardboard", colour, p(s * (w / 2 - t / 2), h / 2, 0), rot, { win: 0.8 });
-      }
-      const phi = () => 1.9 + r() * 0.6;
-      const f1 = phi(), f2 = phi(), f3 = phi(), f4 = phi();
-      b.add(cube(w, t, d / 2), "cardboard", colour, p(0, h + Math.sin(f1) * (d / 4), d / 2 - Math.cos(f1) * (d / 4)), [f1, yaw, 0], { occlude: false });
-      b.add(cube(w, t, d / 2), "cardboard", colour, p(0, h + Math.sin(f2) * (d / 4), -d / 2 + Math.cos(f2) * (d / 4)), [-f2, yaw, 0], { occlude: false });
-      b.add(cube(w / 2, t, d), "cardboard", colour, p(w / 2 - Math.cos(f3) * (w / 4), h + Math.sin(f3) * (w / 4), 0), [0, yaw, -f3], { occlude: false });
-      b.add(cube(w / 2, t, d), "cardboard", colour, p(-w / 2 + Math.cos(f4) * (w / 4), h + Math.sin(f4) * (w / 4), 0), [0, yaw, f4], { occlude: false });
-      b.add(cube(w - 0.04, 0.004, d - 0.04), "plain", "#3a3026", p(0, 0.012, 0), rot, { occlude: false });
+  b.info.tops.push({ x: 0, y: T, z: 0, w: W - 0.12, d: L - 0.12 });
+  b.info.slab = true;
+  b.info.yaw = 0.25;
+  b.info.frontless = true;
+}
+
+// An office or student desk in laminate: a drawer pedestal on one side (or both), a modesty panel at the back, a
+// pencil drawer over the knee hole; or a plain table desk on four legs. Edge banding peels off the top.
+function desk(b) {
+  const r = b.rng;
+  const style = r() < 0.55 ? "pedestal" : r() < 0.55 ? "double" : "table";
+  const W = style === "double" ? 1.42 + r() * 0.1 : 1.15 + r() * 0.17, D = 0.6 + r() * 0.08, H = 0.74 + r() * 0.03;
+  const colour = pick(r, DESKS);
+  const carcass = new THREE.Color(colour).multiplyScalar(0.88).getStyle();
+  const topT = 0.03, front = D / 2 - 0.025;
+  b.add(rbox(W, topT, D, 0.006, 1), "wood", colour, [0, H - topT / 2, 0], [0, 0, 0], { win: 0.9 });
+  const pullBar = r() < 0.6;
+  const pullColour = pullBar ? pick(r, ["#b8b8b2", "#2f2c29", "#a99366"]) : "#2f2c29";
+  const pull = (x, y, out) => {
+    if (pullBar) {
+      b.add(cylinder(0.007, 0.007, 0.1, 6), "chrome", pullColour, [x, y, front + 0.045 + out], [0, 0, Math.PI / 2], { occlude: false });
+      for (const k of [-1, 1]) b.add(cylinder(0.005, 0.005, 0.025, 5), "chrome", pullColour, [x + k * 0.045, y, front + 0.032 + out], [Math.PI / 2, 0, 0], { occlude: false });
     } else {
-      b.add(rbox(w, h, d, 0.012, 1), "cardboard", colour, p(0, h / 2, 0), rot, { win: 0.75 });
-      const tapeColour = r() < 0.7 ? "#c9a46a" : "#a9aaa6";
-      b.add(cube(0.05, 0.003, d + 0.004), "tape", tapeColour, p(0, h + 0.0015, 0), rot, { occlude: false });
-      for (const s of [-1, 1]) b.add(cube(0.05, 0.11, 0.003), "tape", tapeColour, p(0, h - 0.055, s * (d / 2 + 0.0015)), rot, { occlude: false });
+      b.add(ball(0.017, 8, 6), "plastic", pullColour, [x, y, front + 0.04 + out], [0, 0, 0], { occlude: false });
+    }
+  };
+  const drawers = (cx, w, h0, h1, rows, pulled) => {
+    let y = h1;
+    for (const [i, share] of rows.entries()) {
+      const h = (h1 - h0) * share;
+      const out = i === pulled ? 0.08 + r() * 0.1 : 0;
+      b.add(rbox(w - 0.012, h - 0.01, 0.02, 0.004, 1), "wood", colour, [cx, y - h / 2, front + 0.01 + out], [0, 0, 0], { win: 0.4 });
+      if (out) {
+        for (const s of [-1, 1]) b.add(cube(0.012, h - 0.04, out + 0.02), "wood", carcass, [cx + s * (w / 2 - 0.03), y - h / 2 - 0.008, front + out / 2 - 0.005], [0, 0, 0], { occlude: false });
+        b.add(cube(w - 0.06, 0.008, out + 0.02), "wood", "#3a2e24", [cx, y - h + 0.02, front + out / 2 - 0.005], [0, 0, 0], { occlude: false });
+      }
+      pull(cx, y - Math.min(h / 2, 0.06), out);
+      y -= h;
+    }
+  };
+  const pedW = 0.4 + r() * 0.04;
+  const plinth = 0.06;
+  const pedestal = (s, pulled) => {
+    const cx = s * (W / 2 - pedW / 2 - 0.01);
+    b.add(rbox(pedW, H - topT - 0.005, D - 0.04, 0.006, 1), "wood", carcass, [cx, (H - topT) / 2, -0.01], [0, 0, 0], { win: 0.7 });
+    b.add(cube(pedW - 0.04, plinth - 0.01, 0.01), "plain", "#2f2a26", [cx, plinth / 2, front - 0.01], [0, 0, 0], { occlude: false });
+    drawers(cx, pedW - 0.02, plinth, H - topT - 0.01, r() < 0.5 ? [0.27, 0.27, 0.46] : [0.36, 0.64], pulled);
+  };
+  if (style === "table") {
+    const legW = 0.045;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(rbox(legW, H - topT, legW, 0.006, 1), "wood", carcass, [sx * (W / 2 - 0.05), (H - topT) / 2, sz * (D / 2 - 0.05)]);
+    b.add(rbox(W - 0.12, 0.09, D - 0.12, 0.006, 1), "wood", carcass, [0, H - topT - 0.045, 0], [0, 0, 0], { win: 0.8 });
+    const dw = (W - 0.2) / 2;
+    for (const k of [-1, 1]) {
+      b.add(rbox(dw - 0.02, 0.07, 0.02, 0.004, 1), "wood", colour, [k * (dw / 2 + 0.01), H - topT - 0.045, D / 2 - 0.05], [0, 0, 0], { win: 0.4 });
+      b.add(ball(0.015, 8, 6), "plastic", pullColour, [k * (dw / 2 + 0.01), H - topT - 0.045, D / 2 - 0.025], [0, 0, 0], { occlude: false });
+    }
+  } else {
+    const side = r() < 0.5 ? -1 : 1;
+    const pulled = r() < 0.4 ? Math.floor(r() * 2) : -1;
+    pedestal(side, pulled);
+    if (style === "double") pedestal(-side, -1);
+    else b.add(rbox(0.025, H - topT, D - 0.04, 0.004, 1), "wood", carcass, [-side * (W / 2 - 0.0225), (H - topT) / 2, -0.01], [0, 0, 0], { win: 0.7 });
+    const knee = W - pedW * (style === "double" ? 2 : 1) - (style === "double" ? 0.02 : 0.06);
+    const kneeX = style === "double" ? 0 : -side * (pedW / 2 - 0.02);
+    b.add(cube(knee, H * 0.5, 0.016), "wood", carcass, [kneeX, H - topT - H * 0.25, -D / 2 + 0.06], [0, 0, 0], { win: 0.8 });
+    if (r() < 0.65) {
+      b.add(rbox(knee - 0.1, 0.06, 0.02, 0.004, 1), "wood", colour, [kneeX, H - topT - 0.035, front + 0.01], [0, 0, 0], { win: 0.4 });
+      b.add(cube(knee - 0.08, 0.008, D - 0.12), "wood", carcass, [kneeX, H - topT - 0.07, 0], [0, 0, 0], { occlude: false });
+      pull(kneeX, H - topT - 0.035, 0);
     }
   }
-  b.info.small = true;
-  b.info.yaw = Math.PI;
-  b.info.frontless = true;
+  // Edge banding peeling off the front of the top, the particleboard under it showing.
+  if (r() < 0.6) {
+    const len = 0.22 + r() * 0.25, x = (r() - 0.5) * (W - len - 0.1);
+    b.add(cube(len, topT - 0.004, 0.003), "foam", "#b59a72", [x, H - topT / 2, D / 2 + 0.0005], [0, 0, 0], { occlude: false });
+    const hang = 0.15 + r() * 0.2, curl = len * 0.45;
+    b.add(cube(curl, topT - 0.006, 0.0015), "wood", colour, [x + len / 2 - curl / 2 * Math.cos(hang), H - topT / 2 - (curl / 2) * Math.sin(hang), D / 2 + 0.006], [0, -0.25, hang], { occlude: false });
+  }
+  if (r() < 0.5) b.add(cylinder(0.03, 0.03, 0.004, 12), "plastic", "#2a2a29", [(r() < 0.5 ? -1 : 1) * (W / 2 - 0.12), H + 0.001, -D / 2 + 0.1], [0, 0, 0], { occlude: false });
+  if (r() < 0.6) b.dent([(r() < 0.5 ? -1 : 1) * W / 2, H, D / 2], 0.07 + r() * 0.04, 0.025);
+  b.info.tops.push({ x: 0, y: H, z: 0, w: W - 0.05, d: D - 0.05 });
+  b.info.lean = H;
+  b.info.yaw = 0.2;
 }
 
-// Two to four tied bags slumped together, one sometimes thrown on top.
-function bags(b) {
+// A laminate bookcase, tall or short: sides, top and kick rail, a hardboard back, shelves on pins, one sometimes
+// gone or slipped off a pin and lying askew.
+function bookshelf(b) {
   const r = b.rng;
-  const n = r() < 0.15 ? 4 : r() < 0.55 ? 3 : 2;
-  const sacks = [];
-  for (let i = 0; i < n; i++) {
-    const radius = 0.27 + r() * 0.07, height = 0.56 + r() * 0.14;
-    const d = 0.5;
-    const ring = [[0, 0], [d, 0], [d / 2, -d * 0.85]];
-    let [x, z] = ring[Math.min(i, 2)];
-    let y = 0;
-    let tilt = [(r() - 0.5) * 0.25, r() * 6.28, (r() - 0.5) * 0.25];
-    if (i === 3 || (i === 2 && r() < 0.35)) {
-      x = d / 2 + (r() - 0.5) * 0.1;
-      z = i === 3 ? -d * 0.3 : 0.05;
-      y = 0.3;
-      tilt = [1.2 + r() * 0.3, r() * 6.28, 0];
+  const tall = r() < 0.6;
+  const W = 0.76 + r() * 0.14, H = tall ? 1.76 + r() * 0.08 : 1.02 + r() * 0.06, D = 0.29 + r() * 0.04;
+  const colour = pick(r, DESKS);
+  const t = 0.018;
+  for (const s of [-1, 1]) b.add(rbox(t, H, D, 0.003, 1), "wood", colour, [s * (W / 2 - t / 2), H / 2, 0], [0, 0, 0], { win: 0.8 });
+  b.add(rbox(W, t, D, 0.003, 1), "wood", colour, [0, H - t / 2, 0], [0, 0, 0], { win: 0.8 });
+  const kick = 0.06;
+  b.add(cube(W - 2 * t, kick, t), "wood", colour, [0, kick / 2, D / 2 - t / 2 - 0.01], [0, 0, 0], { win: 0.6 });
+  b.add(cube(W - 2 * t, t, D - 0.02), "wood", colour, [0, kick + t / 2, 0.005], [0, 0, 0], { win: 0.8 });
+  b.add(cube(W - 0.01, H - 0.01, 0.004), "plain", r() < 0.6 ? "#6a5a48" : new THREE.Color(colour).multiplyScalar(0.62).getStyle(), [0, H / 2, -D / 2 + 0.002]);
+  const shelves = tall ? 4 : 2;
+  const gap = (H - kick - 2 * t) / (shelves + 1);
+  const missing = r() < 0.35 ? Math.floor(r() * shelves) : -1;
+  const slipped = r() < 0.4 ? Math.floor(r() * shelves) : -1;
+  for (let i = 0; i < shelves; i++) {
+    const y = kick + t + gap * (i + 1);
+    if (i === missing) {
+      for (const s of [-1, 1]) for (const z of [-D / 4, D / 4]) b.add(cylinder(0.003, 0.003, 0.012, 5), "chrome", "#b8b8b2", [s * (W / 2 - t - 0.006), y - t / 2 - 0.002, z], [0, 0, Math.PI / 2], { occlude: false });
+      continue;
     }
-    x += (r() - 0.5) * 0.08;
-    z += (r() - 0.5) * 0.08;
-    sacks.push({ x, z, radius, height: y ? 0 : height });
-    const colour = pick(r, BAGS);
-    const g = sack(radius, height, r);
-    const ears = r() < 0.5 ? colour : pick(r, TIES);
-    const knot = [
-      [ball(0.045, 8, 6), [0, height + 0.02, 0], [0, 0, 0]],
-      [ball(0.05, 8, 5).scale(1.5, 0.5, 0.8), [0.05, height + 0.05, 0], [0, 0, 0.7]],
-      [ball(0.05, 8, 5).scale(1.4, 0.5, 0.8), [-0.05, height + 0.055, 0.01], [0, 0.3, -0.8]],
-    ];
-    const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...tilt));
-    g.applyMatrix4(m);
-    g.computeBoundingBox();
-    const lift = y - g.boundingBox.min.y - 0.015;
-    b.add(g, "bag", colour, [x, lift, z], [0, 0, 0], { win: 0.9 });
-    for (const [geo, at, rot] of knot) {
-      geo.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)).setPosition(...at));
-      geo.applyMatrix4(m);
-      b.add(geo, "bag", ears, [x, lift, z], [0, 0, 0], { occlude: false });
+    if (i === slipped) {
+      const drop = Math.min(gap - 0.03, 0.14), span = W - 2 * t - 0.004;
+      const a = Math.atan2(drop, span);
+      b.add(cube(Math.hypot(span, drop) - t * Math.sin(a) - 0.004, t, D - 0.03), "wood", colour, [0, y - drop / 2, 0.01], [0, 0, (r() < 0.5 ? -1 : 1) * a], { win: 0.5 });
+      continue;
     }
+    b.add(cube(W - 2 * t - 0.004, t, D - 0.03), "wood", colour, [0, y, 0.01], [0, 0, (r() - 0.5) * 0.01], { win: 0.5 });
   }
-  // Soft tops: another sack thrown on settles into the ones below.
-  const low = Math.min(...sacks.filter((s) => s.height).map((s) => s.height));
-  b.info.softTop = true;
-  b.info.tops.push({ x: sacks[0].x + 0.2, y: low * 0.75, z: sacks[0].z - 0.15, w: 0.75, d: 0.6, soft: true });
-  b.info.small = true;
-  b.info.yaw = Math.PI;
-  b.info.frontless = true;
+  if (r() < 0.6) {
+    const s = r() < 0.5 ? -1 : 1, len = 0.3 + r() * 0.4;
+    b.add(cube(0.0025, len, t * 0.9), "foam", "#b59a72", [s * (W / 2 - t / 2), 0.15 + r() * (H - len - 0.3) + len / 2, D / 2 + 0.0008], [0, 0, 0], { occlude: false });
+  }
+  if (r() < 0.6) b.dent([(r() < 0.5 ? -1 : 1) * W / 2, r() < 0.5 ? 0 : H, D / 2], 0.08, 0.02);
+  b.info.tops.push({ x: 0, y: H, z: 0, w: W - 0.04, d: D - 0.04 });
+  b.info.lean = H;
+  b.info.back = true;
+  b.info.yaw = 0.2;
 }
 
-const BUILDERS = { couch, mattress, fridge, armchair, dresser, tv, boxes, bags };
+// The washer and the dryer share a cabinet: white enamel gone yellow, scuffed and dented, rust at the feet, a
+// control console along the back of the top printed with dials and buttons, knobs on the printed rings.
+function laundryCabinet(b, { W, D, strip }) {
+  const r = b.rng;
+  const colour = new THREE.Color(pick(r, APPLIANCES)).lerp(new THREE.Color("#d2b98a"), 0.1 + r() * 0.4).getStyle();
+  const lift = 0.014, Hc = 0.9 + r() * 0.02;
+  const front = D / 2 - 0.02;
+  b.add(rbox(W, Hc - lift, D - 0.02, 0.022, 3), "enamel", colour, [0, lift + (Hc - lift) / 2, -0.01], [0, 0, 0], { win: 0.9 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cylinder(0.022, 0.022, lift + 0.01, 8), "rubber", "#2a2a29", [sx * (W / 2 - 0.05), (lift + 0.01) / 2, sz * (D / 2 - 0.07)], [0, 0, 0], { occlude: false });
+  b.add(cube(W - 0.08, 0.055, 0.008), "plastic", "#6d6a64", [0, lift + 0.035, front + 0.002], [0, 0, 0], { occlude: false });
+  const ch = 0.15 + r() * 0.03, cd = 0.12, tilt = -0.2;
+  const consoleColour = r() < 0.5 ? colour : pick(r, ["#cfcdc6", "#d9d3c2", "#bfbdb7"]);
+  const cz = -D / 2 + cd / 2 + 0.005, cy = Hc + ch / 2 - 0.01;
+  b.add(rbox(W, ch, cd, 0.02, 2), "plastic", consoleColour, [0, cy, cz], [tilt, 0, 0]);
+  // The printed fascia on the console's tilted front, and its knobs, placed in the console's own frame.
+  const frame = new THREE.Matrix4().makeRotationX(tilt).setPosition(0, cy, cz);
+  const onFace = (u, v, out) => new THREE.Vector3(-W / 2 + 0.04 + (u / CONSOLE_STRIPS) * (W - 0.08), ch / 2 - 0.025 - v * (ch - 0.05), cd / 2 + out).applyMatrix4(frame).toArray();
+  const fascia = cube(W - 0.08, ch - 0.05, 0.003);
+  const uv = fascia.attributes.uv.array;
+  for (let i = 1; i < uv.length; i += 2) uv[i] = 1 - (strip + 1 - uv[i]) / CONSOLE_STRIPS;
+  b.add(fascia, "console", pick(r, ["#e4e1d8", "#d9d6cc", "#cfccc2"]), onFace(2.5, 0.5, 0.0015), [tilt, 0, 0], { occlude: false });
+  const knob = pick(r, ["#d8d6d0", "#3a3836", "#b9b9b3"]);
+  for (const [u, v, rad] of CONSOLES[strip].dials) {
+    const k = rad * (ch - 0.05) * 0.85;
+    b.add(cylinder(k, k * 1.08, 0.026, 14), "plastic", knob, onFace(u, v, 0.013), [tilt + Math.PI / 2, 0, 0], { occlude: false });
+    b.add(cube(0.006, k * 1.2, 0.006), "plastic", knob === "#3a3836" ? "#b9b9b3" : "#3a3836", onFace(u, v, 0.027), [tilt, 0, (r() - 0.5) * 4], { occlude: false });
+  }
+  for (const [u, v] of CONSOLES[strip].keys) if (r() < 0.85) b.add(rbox(0.04, 0.022, 0.01, 0.003, 1), "plastic", knob, onFace(u, v, 0.005), [tilt, 0, 0], { occlude: false });
+  // Back: the power cord hanging to the ground.
+  b.add(cylinder(0.006, 0.006, Hc * 0.6, 5), "rubber", "#232322", [W / 2 - 0.1, Hc * 0.3, -D / 2 - 0.012], [0.03, 0, 0], { occlude: false });
+  if (r() < 0.8) {
+    const sx = r() < 0.5 ? -1 : 1;
+    b.dent([sx * W / 2, r() < 0.5 ? Hc : 0.2 + r() * 0.5, front], 0.14 + r() * 0.06, 0.035);
+  }
+  return { colour, Hc, front, consoleTop: Hc + ch - 0.01, consoleFront: -D / 2 + cd + 0.01 };
+}
+
+// A top-loading washer: the lid over the tub and a cycle dial, the drain hose hooked over the back. The lid is
+// sometimes propped open on its hinge, the tub and agitator showing.
+function washer(b) {
+  const r = b.rng;
+  const W = 0.686, D = 0.64;
+  const { colour, Hc, front, consoleTop, consoleFront } = laundryCabinet(b, { W, D, strip: 0 });
+  const lidD = front - consoleFront - 0.04, lidZ = front - 0.02 - lidD / 2;
+  const open = r() < 0.3;
+  b.add(cube(W - 0.06, 0.004, lidD + 0.012), "rubber", "#4a4844", [0, Hc + 0.001, lidZ], [0, 0, 0], { occlude: false });
+  if (open) {
+    b.add(cylinder(0.25, 0.25, 0.004, 24), "plastic", "#2e2e2d", [0, Hc + 0.003, lidZ], [0, 0, 0], { occlude: false });
+    b.add(cylinder(0.215, 0.215, 0.004, 24), "chrome", "#8f908c", [0, Hc + 0.005, lidZ], [0, 0, 0], { occlude: false });
+    b.add(cylinder(0.04, 0.06, 0.14, 12), "plastic", pick(r, ["#e7e5df", "#cfcfc9", "#8a8c8e"]), [0, Hc - 0.03, lidZ], [0, 0, 0], { occlude: false });
+    const phi = 1.42 + r() * 0.12;
+    const hinge = new THREE.Vector3(0, Hc + 0.01, lidZ - lidD / 2);
+    b.add(rbox(W - 0.07, 0.018, lidD, 0.01, 2), "enamel", colour, [0, hinge.y + Math.sin(phi) * lidD / 2, hinge.z + Math.cos(phi) * lidD / 2 - 0.01], [-phi, 0, 0], { win: 0.6, occlude: false });
+  } else {
+    b.add(rbox(W - 0.07, 0.018, lidD, 0.01, 2), "enamel", colour, [0, Hc + 0.009, lidZ], [0, 0, 0], { win: 0.6 });
+    b.add(cube(0.16, 0.006, 0.03), "plastic", "#5a5853", [0, Hc + 0.016, lidZ + lidD / 2 - 0.02], [0, 0, 0], { occlude: false });
+    if (r() < 0.4) {
+      const tapeColour = r() < 0.5 ? "#9a9c99" : "#c9a46a";
+      const x = (r() - 0.5) * 0.3;
+      b.add(cube(0.05, 0.003, 0.14), "tape", tapeColour, [x, Hc + 0.019, lidZ + lidD / 2 - 0.06], [0, (r() - 0.5) * 0.3, 0], { occlude: false });
+      b.add(cube(0.05, 0.12, 0.003), "tape", tapeColour, [x, Hc - 0.05, front + 0.002], [0, 0, 0], { occlude: false });
+    }
+    b.info.tops.push({ x: 0, y: Hc + 0.018, z: lidZ, w: W - 0.1, d: lidD - 0.02 });
+  }
+  // The drain hose hooked over the console's back, hanging down behind.
+  const hx = -W / 2 + 0.14;
+  const hook = flat(new THREE.TorusGeometry(0.024, 0.012, 6, 10, Math.PI));
+  b.add(hook, "rubber", "#3c3c3a", [hx, consoleTop - 0.012, -D / 2 - 0.002], [0, Math.PI / 2, 0], { occlude: false });
+  b.add(cylinder(0.012, 0.012, consoleTop - 0.3, 8), "rubber", "#3c3c3a", [hx, (consoleTop + 0.26) / 2, -D / 2 - 0.026], [0, 0, 0], { occlude: false });
+  // A propped lid stands above the console, so nothing leans on an open washer.
+  b.info.lean = open ? 0 : consoleTop;
+  b.info.back = !open;
+  b.info.pair = "laundry";
+  b.info.yaw = 0.25;
+}
+
+// A front-loading dryer: a big round (or squarish) door, often with a smoked window, the lint trap in the top,
+// a timer dial and a few buttons on the console, the vent collar at the back.
+function dryer(b) {
+  const r = b.rng;
+  const W = 0.74, D = 0.64;
+  const { colour, Hc, front, consoleTop, consoleFront } = laundryCabinet(b, { W, D, strip: 1 });
+  const round = r() < 0.7;
+  const doorY = 0.5 + r() * 0.04;
+  const rim = r() < 0.5 ? "#3b3b3a" : "#b9b9b3";
+  if (round) {
+    const R = 0.2 + r() * 0.02;
+    b.add(cylinder(R + 0.02, R + 0.02, 0.012, 28), "plastic", rim, [0, doorY, front + 0.006], [Math.PI / 2, 0, 0], { occlude: false });
+    b.add(cylinder(R, R, 0.03, 28), "enamel", colour, [0, doorY, front + 0.02], [Math.PI / 2, 0, 0], { win: 0.5, occlude: false });
+    if (r() < 0.7) {
+      b.add(cylinder(R * 0.72, R * 0.72, 0.006, 24), "chrome", "#a9aaa6", [0, doorY, front + 0.036], [Math.PI / 2, 0, 0], { occlude: false });
+      b.add(cylinder(R * 0.64, R * 0.64, 0.006, 24), "glass", "#4c5250", [0, doorY, front + 0.039], [Math.PI / 2, 0, 0], { occlude: false });
+    }
+    b.add(rbox(0.035, 0.1, 0.03, 0.01, 1), "plastic", rim, [R * 0.82, doorY, front + 0.05], [0, 0, 0], { occlude: false });
+  } else {
+    const dw = W - 0.16, dh = 0.44;
+    b.add(rbox(dw + 0.02, dh + 0.02, 0.01, 0.06, 2), "plastic", rim, [0, doorY, front + 0.005], [0, 0, 0], { occlude: false });
+    b.add(rbox(dw, dh, 0.03, 0.06, 3), "enamel", colour, [0, doorY, front + 0.02], [0, 0, 0], { win: 0.5, occlude: false });
+    b.add(rbox(0.16, 0.03, 0.02, 0.01, 1), "plastic", rim, [0, doorY + dh / 2 - 0.05, front + 0.04], [0, 0, 0], { occlude: false });
+  }
+  b.add(cube(W - 0.06, 0.004, 0.004), "rubber", "#4a4844", [0, 0.17, front + 0.001], [0, 0, 0], { occlude: false });
+  b.add(rbox(0.32, 0.006, 0.06, 0.003, 1), "grille", "#5a5853", [0, Hc + 0.002, (front + consoleFront) / 2 + 0.06], [0, 0, 0], { occlude: false });
+  b.add(cylinder(0.052, 0.052, 0.05, 12), "chrome", "#b4b3ae", [-W / 2 + 0.2, 0.18, -D / 2 - 0.02], [Math.PI / 2, 0, 0], { occlude: false });
+  b.info.tops.push({ x: 0, y: Hc, z: (front + consoleFront) / 2, w: W - 0.1, d: front - consoleFront - 0.04 });
+  b.info.lean = consoleTop;
+  b.info.back = true;
+  b.info.pair = "laundry";
+  b.info.yaw = 0.25;
+}
+
+const BUILDERS = { couch, mattress, fridge, armchair, dresser, tv, desk, washer, dryer, boxspring, bookshelf, recliner };
 
 function buildItem(kind, seed) {
   const build = BUILDERS[kind];
@@ -1170,13 +1300,18 @@ export function createJunkItem(kind, seed = 1) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Piles. Big items take the back of the footprint, a mattress leans on the back of one of them (or lies flat when
-// none can hold it), and small items either sit on a free top (a seat, a dresser, a flat mattress) or tuck in on the
-// ground beside the rest. Footprint rectangles on the ground never overlap.
+// Piles. Everything on the kerb is bulky, so a heap is laid out on the ground as units: one item, or a washer and a
+// dryer standing side by side. Tall units take the back of the footprint, the street side is +z. A slab (mattress,
+// box spring) leans on the back of a tall unit, a flat-backed one first (dresser, bookcase, fridge, washer and
+// dryer), a second slab leaning on the first; or the slabs lie flat, one on another. Small items (a TV) sit on a
+// free top or tuck in on the ground. Ground rectangles never overlap. A layout that will not fit the footprint is
+// laid again tidier (squarer to the street, slabs stood steeper, small items always up on tops, then a couch stood
+// on end), and grows past the footprint only when even the tidiest will not fit.
 
 // `edge` keeps ground rectangles back from the footprint's edge, room for what overhangs them. Small items go on
 // tops up to stackMaxHeight; when the ground is full, one no taller than highItem may go up to highTop (a fridge).
-const PILE = { width: 5, depth: 2.5, edge: 0.08, clearance: 0.02, squish: -0.16, tries: 500, stackChance: 0.65, stackMaxHeight: 1.1, highTop: 1.8, highItem: 0.65 };
+const PILE = { width: 5, depth: 2.5, edge: 0.08, clearance: 0.02, tries: 400, stackChance: 0.75, stackMaxHeight: 1.15, highTop: 1.8, highItem: 0.65, flatChance: 0.25, slabsPerSupport: 2, support: 0.8 };
+const TIDINESS = [1, 0.5, 0];
 
 // A ground rectangle: centre, half extents, yaw.
 const rectOf = (x, z, hw, hd, yaw) => ({ x, z, hw, hd, yaw });
@@ -1199,76 +1334,174 @@ function gapBetween(a, b) {
   return Math.hypot(Math.max(0, Math.abs(a.x - b.x) - ax - bx), Math.max(0, Math.abs(a.z - b.z) - az - bz));
 }
 
-// The pieces of a pile, laid out but not merged: each its own geometry, kind and size, with the matrix that places it
-// in the pile (centred on its footprint, standing on y = 0, the street side toward +z). footprint {width, depth}
-// bounds the ground it may cover. createJunkPile merges the same layout into one mesh.
-export function layJunkPile(kinds, seed = 1, footprint = {}) {
-  const rng = random(Math.imul(seed | 0, 7919) + 104729);
-  const items = kinds.map((kind, i) => ({ kind, ...buildItem(kind, Math.imul(seed | 0, 1009) + i * 97 + 1) }));
-  const half = { w: (footprint.width ?? PILE.width) / 2, d: (footprint.depth ?? PILE.depth) / 2 };
+// A ground unit: members placed in the unit's frame (x, y, z, each item's footprint centred on its point; `pose`
+// stands an item another way up, `size` is then its box as it stands), the box around them, and the slabs leaning
+// on its back. `lean` is the height a slab can lean on, `back` whether the whole back is flat enough to take one,
+// `yaw` how far it may turn from the street.
+function unitOf(members) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, h = 0;
+  for (const { item, x, y, z, yaw = 0, size = item.size } of members) {
+    const [ex, ez] = extent({ hw: size[0] / 2, hd: size[2] / 2, yaw });
+    x0 = Math.min(x0, x - ex);
+    x1 = Math.max(x1, x + ex);
+    z0 = Math.min(z0, z - ez);
+    z1 = Math.max(z1, z + ez);
+    h = Math.max(h, y + size[1]);
+  }
+  for (const m of members) {
+    m.x -= (x0 + x1) / 2;
+    m.z -= (z0 + z1) / 2;
+  }
+  const items = members.map((m) => m.item);
+  return {
+    members,
+    size: [x1 - x0, h, z1 - z0],
+    lean: members.some((m) => !m.item.lean || m.pose) ? 0 : Math.max(...items.map((it) => it.lean)),
+    back: items.every((it) => it.back),
+    yaw: Math.min(...items.map((it) => it.yaw)),
+    small: items.every((it) => it.small),
+    slabs: [],
+  };
+}
+const single = (item) => unitOf([{ item, x: 0, y: 0, z: 0 }]);
+
+// A couch stood on one arm, seat to the street: how movers stand one when the kerb is short of room.
+function onEnd(item, rng) {
+  const [L, H, D] = item.size, k = rng() < 0.5 ? -1 : 1;
+  const pose = new THREE.Matrix4().makeRotationZ((k * Math.PI) / 2).setPosition((k * H) / 2, L / 2, 0);
+  return unitOf([{ item, x: 0, y: 0, z: 0, pose, size: [H, L, D] }]);
+}
+
+// A washer and a dryer side by side, backs flush, either way round.
+function pairOf(a, b, rng) {
+  const [left, right] = rng() < 0.5 ? [a, b] : [b, a];
+  const d = Math.max(left.size[2], right.size[2]), gap = 0.03;
+  const half = (left.size[0] + right.size[0] + gap) / 2;
+  return unitOf([
+    { item: left, x: -half + left.size[0] / 2, y: 0, z: (left.size[2] - d) / 2 },
+    { item: right, x: half - right.size[0] / 2, y: 0, z: (right.size[2] - d) / 2 },
+  ]);
+}
+
+// Slabs lying flat, the first on the ground and each on the one below, a little askew.
+function flatStack(slabs, rng) {
+  let y = 0;
+  return unitOf(slabs.map((item) => {
+    const m = { item, x: (rng() - 0.5) * 0.08, y, z: (rng() - 0.5) * 0.08, yaw: (rng() - 0.5) * 0.12 };
+    y += item.size[1];
+    return m;
+  }));
+}
+
+function groundUnits(items, half, tidy, rng, upend) {
+  const big = items.filter((it) => !it.slab && !it.small);
+  const units = [];
+  const paired = new Set();
+  for (const item of big) {
+    if (paired.has(item)) continue;
+    const mate = item.pair && big.find((o) => !paired.has(o) && o !== item && o.pair === item.pair && o.kind !== item.kind);
+    if (mate) {
+      paired.add(item).add(mate);
+      units.push(pairOf(item, mate, rng));
+    } else units.push(upend && item.upend ? onEnd(item, rng) : single(item));
+  }
+  // The thinner slab, a box spring as a rule, goes under the other or against the support first.
+  const slabs = items.filter((it) => it.slab).sort((a, b) => a.size[1] - b.size[1]);
+  const room = 2 * (half.d - PILE.edge);
+  const flat = [];
+  if (tidy === 1 && slabs.length && slabs[0].size[2] + 0.05 <= room && rng() < PILE.flatChance) flat.push(...slabs);
+  else {
+    // Flat backs first; once tidying, the shallowest of them takes every slab it can, to save the ground.
+    const supports = units.filter((u) => u.lean >= PILE.support).map((u) => ({ u, k: rng() })).sort((a, b) => b.u.back - a.u.back || (tidy < 1 ? a.u.size[2] - b.u.size[2] : a.k - b.k)).map(({ u }) => u);
+    for (const slab of slabs) {
+      const free = supports.filter((u) => !u.slabs.length);
+      const shared = supports.filter((u) => u.slabs.length && u.slabs.length < PILE.slabsPerSupport);
+      const support = (free.length && (!shared.length || (tidy === 1 && rng() < 0.5)) ? free : shared)[0];
+      if (support) support.slabs.push(slab);
+      else flat.push(slab);
+    }
+  }
+  if (flat.length) units.push(flatStack(flat, rng));
+  units.push(...items.filter((it) => it.small).map(single));
+  // How far behind its unit each slab stands: the first leans on the unit's top edge (or on the unit's back
+  // when the slab is the shorter), each next one on the slab before it.
+  for (const u of units) {
+    if (!u.slabs.length) continue;
+    u.angle = 0.13 + 0.11 * tidy + rng() * 0.08;
+    const c = Math.cos(u.angle), s = Math.sin(u.angle);
+    let z = 0.012 + Math.min(u.lean * Math.tan(u.angle), u.slabs[0].size[2] * s);
+    let rear = 0;
+    u.feet = u.slabs.map(({ size: [, thickness] }) => {
+      const at = z;
+      rear = z + thickness * c;
+      z += (thickness + 0.02) / c;
+      return at;
+    });
+    u.reach = rear + 0.03;
+  }
+  // Those holding slabs and the biggest go down first, so they get the back with room behind.
+  const area = (u) => Math.max(u.size[0], u.slabs.length ? 2 + 0.2 * tidy : 0) * (u.size[2] + (u.reach ?? 0));
+  return units.sort((a, b) => area(b) - area(a));
+}
+
+// One attempt at a layout at the given tidiness: the placements, or null when something would not fit the
+// footprint and `grow` is off.
+function arrange(items, half, tidy, rng, { grow = false, upend = false } = {}) {
   const ground = [];
   const surfaces = [];
   const placements = [];
-
-  const slabs = items.filter((it) => it.slab);
-  const big = items.filter((it) => !it.slab && !it.small).sort((a, b) => b.size[0] * b.size[2] - a.size[0] * a.size[2]);
-  const small = items.filter((it) => it.small).sort((a, b) => b.size[0] * b.size[2] - a.size[0] * a.size[2]);
-
-  // Each slab leans on the support whose back height suits it best, or lies flat with the big items.
-  const leaners = new Map();
-  for (const slab of slabs) {
-    const candidates = big.filter((it) => it.lean > 0.75 && ![...leaners.values()].includes(it));
-    if (!candidates.length || rng() < 0.2) {
-      big.unshift(slab);
-      continue;
-    }
-    // The biggest takes the back row first, so it is the one with room behind it.
-    const support = candidates[0];
-    const angle = 0.24 + rng() * 0.1;
-    const reach = Math.min(support.lean * Math.tan(angle), slab.slab.width * Math.sin(angle)) + slab.slab.thickness * Math.cos(angle) + 0.03;
-    leaners.set(slab, support);
-    support.behind = { slab, angle, reach };
-  }
-
-  const fits = (r, grow) => {
+  // A pile that has to grow spreads along the kerb before it pushes out across the sidewalk.
+  const fits = (r, g) => {
     const [ex, ez] = extent(r);
-    return Math.abs(r.x) + ex <= half.w - PILE.edge + grow && Math.abs(r.z) + ez <= half.d - PILE.edge + grow;
+    return Math.abs(r.x) + ex <= half.w - PILE.edge + g && Math.abs(r.z) + ez <= half.d - PILE.edge + g / 3;
   };
-  // Sacks are round inside their rectangles and give when pressed, so they may push into a neighbour's corner.
-  const clear = (r) => !ground.some((g) => overlaps(r, g, r.soft || g.soft ? PILE.squish : PILE.clearance));
+  const clear = (r) => !ground.some((g) => overlaps(r, g, PILE.clearance));
 
-  const placeOnGround = (item, cost, maxGrow = 3) => {
-    for (let grow = 0; grow <= maxGrow; grow += 0.25) {
+  const placeOnGround = (unit, cost, maxGrow) => {
+    const back = unit.reach ?? 0;
+    const hw = Math.max(unit.size[0] / 2, unit.slabs.length ? Math.max(...unit.slabs.map((s) => s.size[0])) / 2 + 0.1 * tidy + 0.01 : 0);
+    const hd = unit.size[2] / 2 + back / 2;
+    const turn = unit.yaw * tidy;
+    for (let g = 0; g <= maxGrow; g += 0.25) {
       let best = null;
-      for (let t = 0; t < PILE.tries; t++) {
-        const back = item.behind ? item.behind.reach : 0;
-        const hw = Math.max(item.size[0] / 2, item.behind ? item.behind.slab.slab.length / 2 + 0.1 : 0);
-        const hd = item.size[2] / 2 + back / 2;
-        let yaw = (rng() - 0.5) * 2 * item.yaw;
-        let x = (rng() * 2 - 1) * (half.w + grow);
-        let z = (rng() * 2 - 1) * (half.d + grow);
-        // Half the candidates butt up against a side of something already down, so the heap packs tight.
-        if (ground.length && t % 2) {
-          const g = ground[Math.floor(rng() * ground.length)];
+      // Once tidying, the corners square against the footprint's edges and the units already down are tried too.
+      const corners = [];
+      if (tidy < 1) {
+        const xs = [-1, 1].map((k) => k * (half.w - PILE.edge + g - hw));
+        const zs = [-1, 1].map((k) => k * (half.d - PILE.edge + g / 3 - hd));
+        for (const o of ground) {
+          const [ox, oz] = extent(o);
+          xs.push(o.x - ox - hw - PILE.clearance - 0.01, o.x + ox + hw + PILE.clearance + 0.01);
+          zs.push(o.z - oz - hd - PILE.clearance - 0.01, o.z + oz + hd + PILE.clearance + 0.01);
+        }
+        for (const x of xs) for (const z of zs) corners.push([x, z]);
+      }
+      for (let t = 0; t < PILE.tries + corners.length; t++) {
+        let yaw = (rng() - 0.5) * 2 * turn;
+        let x = (rng() * 2 - 1) * (half.w + g);
+        let z = (rng() * 2 - 1) * (half.d + g / 3);
+        if (t >= PILE.tries) [x, z, yaw] = [...corners[t - PILE.tries], 0];
+        // Most candidates butt up against a side of something already down, so the heap packs tight.
+        else if (ground.length && t % 4) {
+          const o = ground[Math.floor(rng() * ground.length)];
           const side = Math.floor(rng() * 4);
-          const across = side < 2 ? g.hw + hw : g.hd + hd;
-          const slide = (rng() * 2 - 1) * (side < 2 ? g.hd : g.hw);
-          const [u, v] = side < 2 ? [(side ? -1 : 1) * (across + 0.05), slide] : [slide, (side === 2 ? -1 : 1) * (across + 0.05)];
-          x = g.x + u * Math.cos(g.yaw) + v * Math.sin(g.yaw);
-          z = g.z - u * Math.sin(g.yaw) + v * Math.cos(g.yaw);
+          const across = side < 2 ? o.hw + hw : o.hd + hd;
+          const slide = (rng() * 2 - 1) * (side < 2 ? o.hd : o.hw);
+          const [u, v] = side < 2 ? [(side ? -1 : 1) * (across + 0.03), slide] : [slide, (side === 2 ? -1 : 1) * (across + 0.03)];
+          x = o.x + u * Math.cos(o.yaw) + v * Math.sin(o.yaw);
+          z = o.z - u * Math.sin(o.yaw) + v * Math.cos(o.yaw);
           // Square up to its neighbour's edges, but never turn away from the street to do it.
-          const square = yaw + g.yaw - yaw - Math.round((g.yaw - yaw) / (Math.PI / 2)) * (Math.PI / 2);
-          if (Math.abs(square) <= item.yaw + 0.15) yaw = square + (rng() - 0.5) * 0.12;
+          const square = o.yaw - Math.round((o.yaw - yaw) / (Math.PI / 2)) * (Math.PI / 2);
+          if (Math.abs(square) <= turn + 0.15) yaw = square + (rng() - 0.5) * 0.12 * tidy;
         }
         const r = rectOf(x, z, hw, hd, yaw);
-        r.soft = item.softTop;
-        // The rectangle covers the room a leaning slab needs behind the item; the item sits at its front.
+        // The rectangle covers the room leaning slabs need behind the unit; the unit stands at its front.
         const off = new THREE.Vector2(0, back / 2).rotateAround(new THREE.Vector2(), -yaw);
         r.cx = x + off.x;
         r.cz = z + off.y;
-        if (!fits(r, grow) || !clear(r)) continue;
-        const near = ground.length ? Math.min(...ground.map((g) => gapBetween(r, g))) : 0;
-        const score = cost(r, near) + rng() * 0.05;
+        if (!fits(r, g) || !clear(r)) continue;
+        const near = ground.length ? Math.min(...ground.map((o) => gapBetween(r, o))) : 0;
+        const score = cost(r, near, unit) + rng() * 0.05;
         if (!best || score < best.score) best = { r, score };
       }
       if (best) return best.r;
@@ -1276,50 +1509,75 @@ export function layJunkPile(kinds, seed = 1, footprint = {}) {
     return null;
   };
 
-  const place = (item, matrix) => {
+  const place = (item, matrix, host, open = true) => {
     placements.push({ item, matrix });
+    if (!open) return;
+    const yaw = Math.atan2(matrix.elements[8], matrix.elements[10]);
     for (const t of item.tops) {
       const c = new THREE.Vector3(t.x, t.y, t.z).applyMatrix4(matrix);
-      const yaw = Math.atan2(matrix.elements[8], matrix.elements[10]);
-      surfaces.push({ x: c.x, y: c.y, z: c.z, yaw, hw: t.w / 2, hd: t.d / 2, soft: !!t.soft, used: false });
+      surfaces.push({ x: c.x, y: c.y, z: c.z, yaw, hw: t.w / 2, hd: t.d / 2, host, used: false });
     }
   };
-  const groundMatrix = (r, y = 0) => new THREE.Matrix4().makeRotationY(r.yaw).setPosition(r.cx ?? r.x, y, r.cz ?? r.z);
+  const groundMatrix = (r) => new THREE.Matrix4().makeRotationY(r.yaw).setPosition(r.cx ?? r.x, 0, r.cz ?? r.z);
 
-  for (const item of big) {
-    const r = placeOnGround(item, (r, near) => 1.4 * (r.z + half.d) + 0.45 * Math.abs(r.x) + 1.5 * near);
-    if (!r) continue;
+  // A slab's lean is worked out with its length along z, as it was built, before it turned to lie along x: its
+  // width (size z) stands up, its thickness (size y) faces the unit.
+  const placeLeaning = (unit, unitMatrix) => {
+    const c = Math.cos(unit.angle), s = Math.sin(unit.angle);
+    const zb = -unit.size[2] / 2;
+    for (const [k, slab] of unit.slabs.entries()) {
+      const [, thickness, width] = slab.size;
+      const z0 = zb - unit.feet[k];
+      const lean = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, c, s), new THREE.Vector3(0, -s, c), new THREE.Vector3(1, 0, 0));
+      lean.setPosition((rng() - 0.5) * 0.2 * tidy, (width / 2) * c + thickness * s, z0 + (width / 2) * s - thickness * c);
+      if (slab.turned) lean.multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2));
+      placements.push({ item: slab, matrix: unitMatrix.clone().multiply(lean) });
+    }
+  };
+
+  // Tall units want the back; everything wants the middle and its neighbours close.
+  // Fully tidied, the units fill in from one end of the kerb, which wastes the least ground.
+  const from = rng() < 0.5 ? -1 : 1;
+  const heap = (r, near, unit) => (0.8 + 0.5 * Math.min(unit.size[1], 1.8)) * (r.z + half.d) + 0.45 * (tidy ? Math.abs(r.x) : half.w - from * r.x) + 1.5 * near;
+  const units = groundUnits(items, half, tidy, rng, upend);
+  for (const unit of units.filter((u) => !u.small)) {
+    const r = placeOnGround(unit, heap, grow ? 3 : 0);
+    if (!r) return null;
     ground.push(r);
     const matrix = groundMatrix(r);
-    place(item, matrix);
-    if (item.behind) placeLeaning(item, matrix);
+    // A top under a leaning slab is no place for anything; in a flat stack only the top slab is open.
+    const top = Math.max(...unit.members.map((m) => m.y));
+    for (const m of unit.members) {
+      const at = new THREE.Matrix4().makeRotationY(m.yaw ?? 0).setPosition(m.x, m.y, m.z);
+      if (m.pose) at.multiply(m.pose);
+      place(m.item, matrix.clone().multiply(at), r, !unit.slabs.length && !m.pose && m.y === top);
+    }
+    if (unit.slabs.length) placeLeaning(unit, matrix);
   }
 
-  function placeLeaning(support, supportMatrix) {
-    const { slab, angle } = support.behind;
-    const { width, thickness } = slab.slab;
-    const zb = -support.size[2] / 2;
-    const z0 = zb - 0.012 - Math.min(support.lean * Math.tan(angle), width * Math.sin(angle));
-    const c = Math.cos(angle), s = Math.sin(angle);
-    const lean = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, c, s), new THREE.Vector3(0, -s, c), new THREE.Vector3(1, 0, 0));
-    lean.setPosition((rng() - 0.5) * 0.2, (width / 2) * c + thickness * s, z0 + (width / 2) * s - thickness * c);
-    // The lean is worked out with the slab's length along z, as it was built, before it turned to lie along x.
-    if (slab.turned) lean.multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2));
-    placements.push({ item: slab, matrix: supportMatrix.clone().multiply(lean) });
-  }
-
+  // An item on a top may overhang its sides a little and its front (the street side) a little more, never its
+  // back, where a console or a seat back stands, and never over the ground something else stands on.
   const stack = (item, maxHeight = PILE.stackMaxHeight) => {
-    const open = surfaces.filter((s) => !s.used && (!s.soft || item.softTop) && s.y <= maxHeight && item.size[0] / 2 <= s.hw + 0.08 && item.size[2] / 2 <= s.hd + 0.1);
-    if (!open.length) return false;
-    const s = open[Math.floor(rng() * open.length)];
-    // The item takes one end of the top; what is left of it stays free for the next.
-    const end = rng() < 0.5 ? -1 : 1;
-    const ox = end * Math.max(0, s.hw - item.size[0] / 2);
-    const oz = Math.max(0, s.hd - item.size[2] / 2) * (rng() * 2 - 1);
+    const turn = (rng() - 0.5) * 0.3 * tidy;
+    const c = Math.cos(turn), sn = Math.abs(Math.sin(turn));
+    const ex = (c * item.size[0] + sn * item.size[2]) / 2, ez = (sn * item.size[0] + c * item.size[2]) / 2;
+    const open = surfaces.filter((s) => !s.used && s.y <= maxHeight && ex <= s.hw + 0.08 && ez <= s.hd + 0.12);
     const axis = new THREE.Vector3(0, 1, 0);
-    const at = new THREE.Vector3(ox, 0, oz).applyAxisAngle(axis, s.yaw).add(new THREE.Vector3(s.x, s.y, s.z));
-    placements.push({ item, matrix: new THREE.Matrix4().makeRotationY(s.yaw + (rng() - 0.5) * 0.3).setPosition(at) });
-    const taken = item.size[0] + 0.04;
+    let s, at, end;
+    while (open.length) {
+      s = open.splice(Math.floor(rng() * open.length), 1)[0];
+      // The item takes one end of the top; what is left of it stays free for the next.
+      end = rng() < 0.5 ? -1 : 1;
+      const ox = end * Math.max(0, s.hw - ex);
+      const oz = ez > s.hd ? ez - s.hd : (s.hd - ez) * (rng() * 2 - 1);
+      at = new THREE.Vector3(ox, 0, oz).applyAxisAngle(axis, s.yaw).add(new THREE.Vector3(s.x, s.y, s.z));
+      const r = rectOf(at.x, at.z, item.size[0] / 2, item.size[2] / 2, s.yaw + turn);
+      if (fits(r, grow ? 3 : PILE.edge) && !ground.some((g) => g !== s.host && overlaps(r, g, 0.01))) break;
+      at = null;
+    }
+    if (!at) return false;
+    placements.push({ item, matrix: new THREE.Matrix4().makeRotationY(s.yaw + turn).setPosition(at) });
+    const taken = 2 * ex + 0.08;
     const shift = new THREE.Vector3((-end * taken) / 2, 0, 0).applyAxisAngle(axis, s.yaw);
     s.hw -= taken / 2;
     s.x += shift.x;
@@ -1328,15 +1586,35 @@ export function layJunkPile(kinds, seed = 1, footprint = {}) {
     return true;
   };
   const tuck = (r, near) => 0.5 * (r.z + half.d) + 0.3 * Math.abs(r.x) + 2.5 * near;
-  // Small items stack by chance, or when the ground inside the footprint is full; the footprint grows only when
-  // nothing else will take them.
-  for (const item of small) {
-    if (rng() < PILE.stackChance && stack(item)) continue;
-    const r = placeOnGround(item, tuck, 0) ?? (stack(item, item.size[1] <= PILE.highItem ? PILE.highTop : PILE.stackMaxHeight) ? null : placeOnGround(item, tuck, 3));
-    if (!r) continue;
+  // Small items stack by chance (always, once tidying), or when the ground inside the footprint is full; one goes
+  // past the footprint only when nothing else will take it.
+  for (const unit of units.filter((u) => u.small)) {
+    const item = unit.members[0].item;
+    if ((tidy < 1 || rng() < PILE.stackChance) && stack(item)) continue;
+    let r = placeOnGround(unit, tuck, 0);
+    if (!r && stack(item, item.size[1] <= PILE.highItem ? PILE.highTop : PILE.stackMaxHeight)) continue;
+    r ??= grow ? placeOnGround(unit, tuck, 3) : null;
+    if (!r) {
+      if (grow) continue;
+      return null;
+    }
     ground.push(r);
-    place(item, groundMatrix(r));
+    place(item, groundMatrix(r), r);
   }
+  return placements;
+}
+
+// The pieces of a pile, laid out but not merged: each its own geometry, kind and size, with the matrix that places it
+// in the pile (centred on its footprint, standing on y = 0, the street side toward +z). footprint {width, depth}
+// bounds the ground it may cover. createJunkPile merges the same layout into one mesh.
+export function layJunkPile(kinds, seed = 1, footprint = {}) {
+  const rng = random(Math.imul(seed | 0, 7919) + 104729);
+  const items = kinds.map((kind, i) => ({ kind, ...buildItem(kind, Math.imul(seed | 0, 1009) + i * 97 + 1) }));
+  const half = { w: (footprint.width ?? PILE.width) / 2, d: (footprint.depth ?? PILE.depth) / 2 };
+  let placements = null;
+  for (const tidy of TIDINESS) placements ??= arrange(items, half, tidy, rng);
+  placements ??= arrange(items, half, 0, rng, { upend: true });
+  placements ??= arrange(items, half, 0, rng, { upend: true, grow: true });
 
   // Centre the whole layout on its footprint, standing on the ground.
   const bounds = new THREE.Box3();

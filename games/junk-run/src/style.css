@@ -69,17 +69,6 @@ canvas {
 .combo.hot {
   color: var(--accent);
 }
-.combo i {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  border-radius: 2px;
-  background: currentColor;
-  transform-origin: left;
-  transform: scaleX(0);
-}
 .score b.pop,
 .combo.pop {
   animation: bump 220ms var(--ease-out);
@@ -110,6 +99,65 @@ canvas {
 .pops div.clean {
   color: var(--stop);
 }
+/* The banked multiplier slams into the stop's payout, holds, then settles into the score. */
+.pops div.bank {
+  font-size: 44px;
+  color: var(--ink);
+  animation-name: slam;
+  animation-duration: 1100ms;
+}
+@keyframes slam {
+  0% {
+    opacity: 0;
+    transform: translate(0, calc(110px + var(--i) * 46px)) scale(2.6);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(0, calc(110px + var(--i) * 46px)) scale(0.92);
+  }
+  20% {
+    transform: translate(-4px, calc(110px + var(--i) * 46px)) scale(1.06);
+  }
+  26% {
+    transform: translate(3px, calc(110px + var(--i) * 46px)) scale(1);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(0, calc(110px + var(--i) * 46px)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.55);
+  }
+}
+/* A clean turn swings in on the turn and hops into the score. */
+.pops div.turn {
+  color: var(--ink);
+  font-size: 28px;
+  animation-name: swing;
+  animation-duration: 820ms;
+}
+@keyframes swing {
+  0% {
+    opacity: 0;
+    transform: translate(70px, 120px) rotate(-18deg) scale(0.6);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(0, 110px) rotate(8deg) scale(1.2);
+  }
+  38% {
+    transform: translate(0, 110px) rotate(-5deg) scale(1);
+  }
+  60% {
+    opacity: 1;
+    transform: translate(0, 104px) rotate(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0) scale(0.5);
+  }
+}
 @keyframes settle {
   0% {
     opacity: 0;
@@ -129,7 +177,9 @@ canvas {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pops div {
+  .pops div,
+  .pops div.turn,
+  .pops div.bank {
     animation-name: fade;
     transform: translate(0, calc(110px + var(--i) * 46px));
   }
@@ -152,16 +202,27 @@ canvas {
   font-size: 64px;
   line-height: 1;
 }
+.clock i {
+  display: block;
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: center;
+}
+.clock.mid {
+  color: var(--drop);
+}
 .clock.low {
   color: #ff6b4a;
 }
 .distance {
   position: absolute;
-  top: 92px;
+  top: 104px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 22px;
-  color: var(--stop);
+  font-size: 30px;
+  color: var(--ink);
 }
 .distance.transfer {
   color: var(--drop);
@@ -424,4 +485,41 @@ button.key:focus-visible {
   pointer-events: none;
   opacity: 0;
   background: radial-gradient(ellipse at center, transparent 52%, rgba(255, 150, 70, 0.6) 100%);
+}
+
+/* At the station the card stands to one side, so the heap stays in shot. */
+.card.aside {
+  left: auto;
+  right: 5vw;
+  transform: translate(0, -50%);
+  animation-name: card-aside;
+}
+@keyframes card-aside {
+  from {
+    opacity: 0;
+    transform: translate(6%, -50%);
+  }
+}
+.card .new-best {
+  font-size: 36px;
+  color: var(--stop);
+  animation: new-best 520ms var(--ease-out) both 250ms;
+}
+@keyframes new-best {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+.tally {
+  position: absolute;
+  bottom: 22%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 64px;
+  color: var(--ink);
+}
+.tally.pop {
+  animation: bump 220ms var(--ease-out);
 }
