@@ -25,7 +25,7 @@ await new Promise((resolve, reject) =>
   spawn(process.execPath, [vite, "build", "--logLevel", "error"], { stdio: "inherit" }).on("exit", (c) => (c ? reject(new Error("build failed")) : resolve())),
 );
 const port = 4800 + Math.floor(Math.random() * 400);
-const url = `http://127.0.0.1:${port}/`;
+const url = `http://127.0.0.1:${port}/breezeway-rush/`;
 const server = spawn(process.execPath, [vite, "preview", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { stdio: "ignore" });
 for (let i = 0; i < 100; i++) {
   try {
