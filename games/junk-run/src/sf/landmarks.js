@@ -10,7 +10,7 @@
 import * as THREE from "three/webgpu";
 import { buildBayBridge } from "./bridges.js";
 import { UNIT_BOX, createParts } from "./landmark-parts.js";
-import { curtainWallMaterial, masonryMaterial } from "./landmark-materials.js";
+import { createCurtainWallMaterial, createPreWarBuildingMaterial } from "./facade-materials.js";
 import { coveredBuildings, landmarkFrames, orientedBox, roofUnder, toLocal, toWorld, transitOpenings, waterLevelOf } from "./landmark-sites.js";
 
 export function buildLandmarks(art, scene, { groundAt }) {
@@ -23,11 +23,17 @@ export function buildLandmarks(art, scene, { groundAt }) {
   // Materials (shared across landmarks: one pipeline each)
   // ---------------------------------------------------------------------------------------------------------------
   const std = (c, roughness = 0.7, metalness = 0.05, extra = {}) => new THREE.MeshStandardNodeMaterial({ color: c, roughness, metalness, ...extra });
+  const rgb = (c) => {
+    const k = new THREE.Color(c);
+    return [k.r, k.g, k.b];
+  };
+  // paint-mode masonry (windows, panel joints and night lights by world position): userData.paint is the default
+  // [wall rgb + surface (3 stone/concrete panels, 1 stucco), trim rgb + lit-window share]
+  // (a seed of its own keeps it apart from the buildings' cached paint material)
   let paintSeed = 501;
-  const based = [];
   const paintMat = (wall, trim, surface = 3, lit = 0.35, opts = {}) => {
-    const m = masonryMaterial(wall, trim, surface, lit, { seed: paintSeed++, ...opts });
-    based.push(m);
+    const m = createPreWarBuildingMaterial({ paint: true, seed: paintSeed++, ...opts });
+    m.userData.paint = [[...rgb(wall), surface], [...rgb(trim), lit]];
     return m;
   };
   const mats = {
@@ -180,8 +186,7 @@ export function buildLandmarks(art, scene, { groundAt }) {
   // ===== Salesforce Tower: square in plan with rounded corners (54 m, OSM's outline), tapering softly in its top
   // third to the roof at 296 m, the crown to 326 m: glass and white aluminium fins. ESTIMATES: the corner radius (9 m),
   // the widths at the roof (41 m) and the crown top (33 m), the taper's start (196 m), 30 fins round the crown =====
-  const sfGlass = curtainWallMaterial({ glassTint: 0x4f6a7e, frameTint: 0xe6ebee, windowWidth: 1.5, floorHeight: 4.2, mullionThickness: 0.12, spandrelRatio: 0.28, litProbability: 0.5, reflectivity: 0.9, seed: 61.3 });
-  based.push(sfGlass);
+  const sfGlass = createCurtainWallMaterial({ glassTint: 0x4f6a7e, frameTint: 0xe6ebee, windowWidth: 1.5, floorHeight: 4.2, mullionThickness: 0.12, spandrelRatio: 0.28, litProbability: 0.5, reflectivity: 0.9, seed: 61.3 });
   const finWhite = std(0xeef1f2, 0.45, 0.4);
   model("Salesforce Tower", (P, s) => {
     const W0 = 54, ROOF = 296, TIP = s.topH || 326;
@@ -511,10 +516,6 @@ export function buildLandmarks(art, scene, { groundAt }) {
     group.add(obj);
     if (res.cover !== false) coverRings.push(s.ring);
     stats.push({ name, slug: s.slug, ...st, ...(res.openings !== undefined ? { openings: res.openings } : {}) });
-  }
-  // The masonry counts its floors from the ground its landmark stands on
-  for (const obj of group.children) {
-    for (const mesh of obj.children) mesh.material.userData.setBase?.(obj.position.y);
   }
   scene.add(group);
 

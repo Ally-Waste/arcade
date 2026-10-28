@@ -44,6 +44,7 @@ const VIEWS = [
   ["16-nob-hill-to-fidi", -1221, -378, 200, -300],
   ["17-west-edge", -1300, -147, -2400, -150],
   ["18-soma-alley", 200, 420, 400, 220],
+  ["19-junk-at-first-stop", -160, 158, -186, 186],
 ];
 
 let server = null;

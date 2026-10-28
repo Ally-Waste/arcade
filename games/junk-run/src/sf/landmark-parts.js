@@ -1,6 +1,6 @@
 // Ports slop-sanfrancisco js/landmarks.js createParts (MIT, see NOTICE.md): geometry gathered per material and merged
-// into one mesh each, so a landmark costs one draw per material. Changed from the source: no per-vertex paint
-// attributes (each landmark's masonry is its own material here, landmark-materials.js).
+// into one mesh each, so a landmark costs one draw per material. Changed from the source: no per-call paint override
+// (its one caller, the Painted Ladies, is outside the art).
 import * as THREE from "three/webgpu";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -16,13 +16,26 @@ export function createParts() {
   const _p = new THREE.Vector3();
   const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
   const P = {
-    // a geometry (cloned, non-indexed) under matrix m
+    // a geometry (cloned, non-indexed) under matrix m; a paint-mode facade material (facade-materials.js
+    // createPreWarBuildingMaterial({ paint: true })) reads its userData.paint [wall rgb + surface, trim rgb + lit share]
+    // from the paintWall / paintTrim attributes
     add(mat, geo, m = null) {
       const g = geo.index ? geo.toNonIndexed() : geo.clone();
       for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal" && k !== "uv") g.deleteAttribute(k);
       if (!g.attributes.uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
       if (!g.attributes.normal) g.computeVertexNormals();
       if (m) g.applyMatrix4(m);
+      if (mat.userData.paint) {
+        const [wall, trim] = mat.userData.paint;
+        const n = g.attributes.position.count;
+        const a = new Float32Array(n * 4), b = new Float32Array(n * 4);
+        for (let i = 0; i < n; i++) {
+          a.set(wall, i * 4);
+          b.set(trim, i * 4);
+        }
+        g.setAttribute("paintWall", new THREE.Float32BufferAttribute(a, 4));
+        g.setAttribute("paintTrim", new THREE.Float32BufferAttribute(b, 4));
+      }
       if (!byMat.has(mat)) byMat.set(mat, []);
       byMat.get(mat).push(g);
       return P;

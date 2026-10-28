@@ -417,7 +417,10 @@ function createCurtainWallMaterial(opts = {}) {
       .mul(filteredPulse(cellUV.y, spandrelRatio + 0.015, 1.0 - mullionThickness * 0.5, fw.y))
       .mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(partial)).mul(float(1.0).sub(coping));
 
-    const louverStripes = sin(vCoord.mul(22.0)).mul(0.5).add(0.5);
+    // Changed from the source: the louvres fade to their mean once a stripe is under a couple of pixels, so they
+    // don't alias into moiré bands on distant towers.
+    const louverPhase = vCoord.mul(22.0);
+    const louverStripes = sin(louverPhase).mul(0.5).mul(float(1.0).sub(smoothstep(0.6, 2.4, fwidth(louverPhase)))).add(0.5);
 
     // Per-Pane Thermal/Wind Glass Warble & Pillow Distortion
     const paneRandX = hash2D(cellId.add(vec2(uSeed, 3.7))).sub(0.5);
