@@ -67,6 +67,8 @@ await page.waitForFunction(() => window.__junk?.ready, null, { timeout: 90000 })
   console.error(errors.join("\n"));
   throw e;
 });
+await page.waitForFunction(() => __junk.run.phase !== "title" || document.querySelector("[data-start]")?.hidden === false, null, { timeout: 90000 });
+if (await page.evaluate(() => __junk.run.phase === "title")) await page.keyboard.press("Enter");
 await page.waitForFunction(() => __junk.run.phase === "driving", null, { timeout: 15000 }).catch((e) => {
   console.error(errors.join("\n"));
   throw e;

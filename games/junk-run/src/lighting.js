@@ -1,7 +1,7 @@
 // Late-afternoon light: a low warm sun from the west-northwest, image-based sky light from the same sky the
 // player sees, peach haze, and a sky dome with the marine layer banked on the western horizon. The sun's shadow box
 // rides ahead of the camera, larger and finer on the high tier.
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import { gpu } from "./gpu.js";
 import { FILL, FOG, SKY, SUN } from "./look.js";
 

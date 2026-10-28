@@ -13,5 +13,8 @@ export default defineConfig({
     target: "es2022",
     chunkSizeWarningLimit: 1400,
   },
+  // Junk Run runs on a newer three.js than Breezeway Rush (WebGPURenderer, TSL, SunLight, SkyMesh, RenderPipeline),
+  // installed as three-junk so Breezeway Rush's build stays on its own version.
+  resolve: { alias: [{ find: /^three(\/.*)?$/, replacement: "three-junk$1" }] },
   server: { host: "127.0.0.1", fs: { allow: [here("../..")] } },
 });

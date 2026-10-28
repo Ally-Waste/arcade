@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "geist": "^1.5.1",
-    "three": "^0.180.0"
+    "three": "^0.180.0",
+    "three-junk": "npm:three@0.186.1"
   },
   "devDependencies": {
     "playwright-core": "^1.57.0",

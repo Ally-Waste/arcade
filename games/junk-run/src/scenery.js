@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { buildOutside } from "./landmarks.js";
 import { PALETTE, hash, southOfMarket } from "./look.js";
 import { createTiles } from "./mesh-builder.js";
-import { buildingMaterial, reachFog, waterMaterial, withHeightFog } from "./shading.js";
+import { buildingMaterial, waterMaterial, withHeightFog } from "./shading.js";
 
 // The shoreline around the district, land on the inside, traced from public maps in the district frame.
 const LAND = [
@@ -40,7 +40,7 @@ const regional = (x, z) => {
   return h;
 };
 
-export function createScenery(district, scene, atlas, cells) {
+export function createScenery(district, scene) {
   const { bounds, terrain: t } = district;
   const outside = (x, z) => Math.hypot(Math.max(bounds.x0 - x, 0, x - bounds.x1), Math.max(bounds.z0 - z, 0, z - bounds.z1));
   const edgeHeight = (x, z) => {
@@ -68,8 +68,8 @@ export function createScenery(district, scene, atlas, cells) {
   const far = createTiles(-1e5, -1e5, 2e5);
   buildOutside(district, near.at(0, 0), far.at(0, 0), groundAt);
   const meshes = [
-    new THREE.Mesh(near.geometries()[0], reachFog(buildingMaterial(atlas, cells), 3.2)),
-    new THREE.Mesh(far.geometries()[0], reachFog(buildingMaterial(atlas, cells), 7)),
+    new THREE.Mesh(near.geometries()[0], buildingMaterial()),
+    new THREE.Mesh(far.geometries()[0], buildingMaterial()),
   ];
   for (const m of meshes) scene.add(m);
   return { groundAt, filler: filler.count };

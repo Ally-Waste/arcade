@@ -3,6 +3,8 @@
 // bench(n): n renders of the current view, each waited on until the GPU is done, with the game loop paused. Frame
 // intervals at vsync only show whether a frame fits; bench shows how much of the frame it used.
 
+import { gpu } from "./gpu.js";
+
 export function createMeasure({ stats, backend, device, finish, renderer }, { draw, frame }) {
   let frames = [];
   let cpu = [];
@@ -29,6 +31,7 @@ export function createMeasure({ stats, backend, device, finish, renderer }, { dr
     const f = take(frames);
     return {
       backend,
+      tier: gpu.tier,
       device: device(),
       viewport: `${innerWidth}x${innerHeight}@${devicePixelRatio}x`,
       frames: f.length,
@@ -78,7 +81,7 @@ export function createMeasure({ stats, backend, device, finish, renderer }, { dr
       tris.push(s.triangles);
       if (frames.length % 30 === 0) {
         const m = summary(300);
-        panel.textContent = `${m.backend}  ${m.fps} fps\nframe p50 ${m.frameMsP50} ms  p95 ${m.frameMsP95} ms\ncpu p50 ${m.cpuMsP50} ms  p95 ${m.cpuMsP95} ms\n${m.draws} draws  ${(m.triangles / 1e6).toFixed(2)} M tris\n${m.gpuMB?.total ?? "?"} MB on the GPU\n${m.transferKB} KB over the wire`;
+        panel.textContent = `${m.backend} ${m.tier}  ${m.fps} fps\nframe p50 ${m.frameMsP50} ms  p95 ${m.frameMsP95} ms\ncpu p50 ${m.cpuMsP50} ms  p95 ${m.cpuMsP95} ms\n${m.draws} draws  ${(m.triangles / 1e6).toFixed(2)} M tris\n${m.gpuMB?.total ?? "?"} MB on the GPU\n${m.transferKB} KB over the wire`;
       }
     },
   };

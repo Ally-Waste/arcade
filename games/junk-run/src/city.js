@@ -4,15 +4,20 @@
 // from their own modules; update(camera) moves the shadow box and the sky and culls tiles the fog has swallowed.
 import * as THREE from "three";
 import { signedArea } from "./collision.js";
-import { facadeAtlas } from "./facades.js";
 import { createFurniture, trackStrips } from "./furniture.js";
 import { sampleGradient, sampleHeight } from "./ground.js";
-import { buildLandmarks } from "./landmarks.js";
+import { artData } from "./art.js";
+import { buildLandmarks as buildDistrictLandmarks } from "./landmarks.js";
 import { createLighting } from "./lighting.js";
-import { ATLAS_CELLS, FOG, PALETTE, STYLES, facadeFor, hash } from "./look.js";
+import { FOG, PALETTE, STYLES, facadeFor, hash } from "./look.js";
 import { ROOF, createTiles, look } from "./mesh-builder.js";
 import { offsetLine, trimLine } from "./lines.js";
 import { createScenery } from "./scenery.js";
+import { buildBuildings } from "./sf/buildings.js";
+import { buildGround } from "./sf/ground.js";
+import { buildLandmarks } from "./sf/landmarks.js";
+import { buildTrees } from "./sf/trees.js";
+import { setGroundField } from "./sf/tsl-common.js";
 import { buildingMaterial, terrainMaterial } from "./shading.js";
 
 export { PALETTE } from "./look.js";
@@ -23,32 +28,49 @@ const REFLECT = { glass: 1, ribbon: 0.55, salesforce: 1, pyramid: 0.3 };
 
 export function buildCity(district, scene) {
   const t0 = performance.now();
+  const art = artData();
   const lighting = createLighting(scene);
   const ground = groundMask(district);
-  const heightAt = (x, z) => sampleHeight(district.terrain, x, z);
+  const d = district.bounds;
+  const inDistrict = (x, z) => x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1;
+  // The district's 4 m ground where the truck drives, the art's 8 m ground past it.
+  const groundAt = (x, z) => (!art || inDistrict(x, z) ? sampleHeight(district.terrain, x, z) : sampleHeight(art.terrain, x, z));
+  if (art) setGroundField(art.terrain);
   const tiles = [];
+  const parts = [];
 
-  const terrain = terrainMaterial(ground.texture, { asphalt: PALETTE.asphalt, asphaltWorn: PALETTE.asphaltWorn, sidewalk: PALETTE.sidewalk, park: PALETTE.park });
-  for (const geometry of terrainTiles(district)) {
-    const mesh = new THREE.Mesh(geometry, terrain);
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    tiles.push(mesh);
+  const sfGround = art ? buildGround(art, district, scene, { groundAt }) : { drawn: false };
+  parts.push(sfGround);
+  if (!sfGround.drawn) {
+    const terrain = terrainMaterial(ground.texture, { asphalt: PALETTE.asphalt, asphaltWorn: PALETTE.asphaltWorn, sidewalk: PALETTE.sidewalk, park: PALETTE.park });
+    for (const geometry of terrainTiles(district)) {
+      const mesh = new THREE.Mesh(geometry, terrain);
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      tiles.push(mesh);
+    }
   }
 
-  const atlas = facadeAtlas();
+  const sfLandmarks = art ? buildLandmarks(art, scene, { groundAt }) : { drawn: false, covers: new Set() };
+  const sfBuildings = art ? buildBuildings(art, scene, { groundAt, covers: sfLandmarks.covers }) : { drawn: false };
+  parts.push(sfLandmarks, sfBuildings);
+
   const built = createTiles(district.bounds.x0, district.bounds.z0, TILE);
-  const landmarks = buildLandmarks(district, built.at);
-  district.buildings.forEach((bld, n) => {
-    if (!landmarks.replaces.has(n)) building(district, bld, n, built.at, landmarks.restyle.get(n));
-  });
-  const kerbLook = look(PALETTE.kerb);
-  for (const ring of district.blocks) kerb(ring, district.terrain, built.at, kerbLook);
+  if (!sfBuildings.drawn) {
+    const landmarks = sfLandmarks.drawn ? { replaces: new Set(), restyle: new Map() } : buildDistrictLandmarks(district, built.at);
+    district.buildings.forEach((bld, n) => {
+      if (!landmarks.replaces.has(n)) building(district, bld, n, built.at, landmarks.restyle.get(n));
+    });
+  }
+  if (!sfGround.drawn) {
+    const kerbLook = look(PALETTE.kerb);
+    for (const ring of district.blocks) kerb(ring, district.terrain, built.at, kerbLook);
+  }
   const looks = new Map();
   const lookOf = (colour) => looks.get(colour) ?? looks.set(colour, look(colour)).get(colour);
   for (const m of [...markings(district), ...trackStrips(district)]) paint(m, district.terrain, built.at, lookOf(m.colour), m.clip === false ? null : ground.onRoad);
 
-  const facades = buildingMaterial(atlas, ATLAS_CELLS);
+  const facades = buildingMaterial();
   let triangles = 0;
   for (const geometry of built.geometries()) {
     const mesh = new THREE.Mesh(geometry, facades);
@@ -59,8 +81,10 @@ export function buildCity(district, scene) {
     triangles += geometry.index.count / 3;
   }
 
-  createScenery(district, scene, atlas, ATLAS_CELLS);
-  const furniture = createFurniture(district, scene, ground);
+  if (!sfGround.drawn) createScenery(district, scene);
+  const sfTrees = art ? buildTrees(art, scene, { groundAt, district }) : { drawn: false };
+  parts.push(sfTrees);
+  const furniture = createFurniture(district, scene, ground, { trees: !sfTrees.drawn });
 
   // A tile shows while the fog at its highest point has not yet hidden it.
   const reach = tiles.map((m) => {
@@ -74,8 +98,10 @@ export function buildCity(district, scene) {
     tileTriangles: triangles,
     tiles: tiles.length,
     furniture: furniture.counts,
+    art: { ground: sfGround.stats, buildings: sfBuildings.stats, landmarks: sfLandmarks.stats, trees: sfTrees.stats },
     update(camera) {
-      lighting.update(camera, heightAt);
+      lighting.update(camera, groundAt);
+      for (const p of parts) p.update?.(camera);
       for (let k = 0; k < tiles.length; k++) {
         const { sphere, far } = reach[k];
         tiles[k].visible = sphere.center.distanceTo(camera.position) - sphere.radius < far;

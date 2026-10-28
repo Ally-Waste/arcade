@@ -59,7 +59,7 @@ const predict = (q, k, w) => {
 
 // A list of flat [x, z, ...] rings as one pool plus per-ring vertex counts. Each ring stores its first vertex and
 // then steps from the vertex before, in decimetres.
-function packRings(rings) {
+export function packRings(rings) {
   const counts = Uint16Array.from(rings, (r) => r.length / 2);
   const pool = new Int16Array(rings.reduce((n, r) => n + r.length, 0));
   let k = 0;
@@ -67,7 +67,7 @@ function packRings(rings) {
     for (let v = 0; v < r.length; v++, k++) pool[k] = dm(r[v]) - (v >= 2 ? dm(r[v - 2]) : 0);
   return { counts, pool };
 }
-function unpackRings(counts, pool) {
+export function unpackRings(counts, pool) {
   const rings = [];
   let k = 0;
   for (const n of counts) {

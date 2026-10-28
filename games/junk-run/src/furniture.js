@@ -118,7 +118,7 @@ function instanced(geometry, spots, material, { shadow = false, scale = () => 1,
   return mesh;
 }
 
-export function createFurniture(d, scene, ground) {
+export function createFurniture(d, scene, ground, { trees: withTrees = true } = {}) {
   const name = (l) => d.names[l.name];
   const market = (l) => name(l) === "MARKET ST";
   const material = withHeightFog(new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -126,7 +126,7 @@ export function createFurniture(d, scene, ground) {
   const golds = curbside(d, ground, { step: 32, inset: 0.7, keep: market });
   const cobras = curbside(d, ground, { step: 44, inset: 0.6, keep: (l) => !market(l) && l.width >= 9 && name(l) !== "THE EMBARCADERO" });
   const leafy = (l) => !market(l) && l.width >= 11 && ["soma", "tenderloin", "union-square"].includes(neighbourhood(l.pts[0], l.pts[1]));
-  const trees = [
+  const trees = !withTrees ? [] : [
     ...curbside(d, ground, { step: 15, inset: 1.6, keep: market, phase: 0.5 }),
     ...curbside(d, ground, { step: 19, inset: 1.5, keep: leafy, phase: 0.3 }).filter((s) => hash(s.n * 7 + 1) < 0.55),
     ...parkTrees(d),
