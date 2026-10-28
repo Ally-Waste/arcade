@@ -2,7 +2,7 @@ import "./style.css";
 import * as THREE from "three";
 import districtUrl from "./data/district.bin.gz?url";
 import { createChaseCamera } from "./chase-camera.js";
-import { PALETTE, VIEW, buildCity } from "./city.js";
+import { buildCity } from "./city.js";
 import { decodeDistrict } from "./district-format.js";
 import { createHud } from "./hud.js";
 import { createInput } from "./input.js";
@@ -35,18 +35,7 @@ const app = document.querySelector("#app");
 app.append(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(PALETTE.fog, 160, VIEW - 20);
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 2000);
-scene.add(new THREE.HemisphereLight("#cfe0ee", "#a08670", 1.75));
-const sun = new THREE.DirectionalLight("#ffd29a", 2.4);
-const SUN_FROM = new THREE.Vector3(-0.62, 0.62, 0.32).normalize().multiplyScalar(160);
-const SHADOW_HALF = 80;
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -SHADOW_HALF, right: SHADOW_HALF, top: SHADOW_HALF, bottom: -SHADOW_HALF, near: 1, far: 420 });
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.04;
-scene.add(sun, sun.target);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 6000);
 
 const city = buildCity(district, scene);
 const model = buildTruck();
@@ -54,7 +43,7 @@ scene.add(model.root);
 const markers = createMarkers(scene, world);
 const chase = createChaseCamera(camera, world);
 const hud = createHud(app);
-const measure = params.has("measure") ? createMeasure(gfx, { draw: () => renderer.render(scene, camera), frame }) : null;
+const measure = params.has("measure") ? createMeasure(gfx, { draw: () => gfx.render(scene, camera), frame }) : null;
 
 let truck;
 let run;
@@ -80,7 +69,7 @@ const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: true };
 
 addEventListener("resize", resize);
 function resize() {
-  renderer.setSize(innerWidth, innerHeight);
+  gfx.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -123,14 +112,6 @@ function poseTruck(alpha, dt) {
   return Object.assign(pose, truck, { x, y, z, heading });
 }
 
-const texel = (SHADOW_HALF * 2) / 2048;
-function placeSun() {
-  const sx = Math.round(truck.x / texel) * texel;
-  const sz = Math.round(truck.z / texel) * texel;
-  sun.target.position.set(sx, truck.y, sz);
-  sun.position.copy(sun.target.position).add(SUN_FROM);
-}
-
 let last = 0;
 let acc = 0;
 function frame(now) {
@@ -155,11 +136,10 @@ function frame(now) {
   }
   chase.update(poseTruck(acc / STEP, dt), dt);
   model.setLoad(run.load);
-  placeSun();
   city.update(camera);
   markers.update(run, truck, now / 1000);
   hud.update(run, distanceToTarget(run, truck.x, truck.z), speedOf(truck), now);
-  renderer.render(scene, camera);
+  gfx.render(scene, camera);
   measure?.frame(now, performance.now() - t0);
 }
 renderer.setAnimationLoop(frame);

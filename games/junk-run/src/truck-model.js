@@ -1,54 +1,163 @@
-// A generic cab-over box truck, 7.2 m long and 3.5 m (11.5 ft) tall, built from boxes and merged by material.
-// Nose along +z, wheels on y = 0. No maker's marks: a charcoal cab and an Ally yellow-green box with the Ally mark.
+// A generic cab-over box truck, 7.2 m long and 3.5 m (11.5 ft) tall: a rounded charcoal cab with a raked
+// windscreen, an Ally Green box with the Ally lockup on a charcoal band, a yellow-green pinstripe, and the roll-up
+// door rolled up so the load shows. No maker's marks. Nose along +z, wheels on y = 0.
+//
+// Parts are vertex coloured and merged by material, so the truck is a handful of draws. `bay` is the load space:
+// an empty group whose origin is the middle of the box floor, x across (±BAY.width / 2), y up (0 to BAY.height),
+// z along (±BAY.length / 2, +z toward the cab). Anything added to it rides the body's squat and roll.
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import logoUrl from "../../../public/ally-logo.svg?url";
+import logoSvg from "../../../public/ally-logo.svg?raw";
 
-export const COLOURS = { box: "#d9e62a", charcoal: "#2e3030", trim: "#1c1d1d", glass: "#26323a", tyre: "#181818", hub: "#9a9d9e" };
+export const COLOURS = {
+  box: "#7eb141",
+  accent: "#d6e21e",
+  charcoal: "#2f3432",
+  trim: "#1d201f",
+  alloy: "#c3c8ca",
+  glass: "#1f2a31",
+  tyre: "#1a1a1a",
+  rim: "#b9bdbf",
+  wood: "#b08c62",
+  floor: "#7d6044",
+};
+export const BAY = { width: 2.3, length: 5.1, height: 2.28 };
+const BOX = { x: 1.225, y0: 1.02, y1: 3.45, z0: -3.55, z1: 1.72 };
 const WHEEL_R = 0.46;
 
-const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+const box = (w, h, d, x, y, z, colour) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), colour);
+function paint(g, colour) {
+  const geo = g.index ? g.toNonIndexed() : g;
+  const c = new THREE.Color(colour);
+  const col = new Float32Array(geo.attributes.position.count * 3);
+  for (let k = 0; k < col.length; k += 3) c.toArray(col, k);
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  if (!geo.attributes.uv) geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+  return geo;
+}
+
+// The cab in side view (z forward, y up), extruded across with rounded edges.
+function cabShell() {
+  const s = new THREE.Shape();
+  s.moveTo(1.84, 0.95);
+  s.lineTo(2.06, 0.95);
+  s.quadraticCurveTo(2.38, 1.26, 2.7, 0.95);
+  s.lineTo(3.0, 0.95);
+  s.lineTo(3.0, 0.8);
+  s.lineTo(3.56, 0.8);
+  s.lineTo(3.6, 1.42);
+  s.lineTo(3.52, 2.02);
+  s.lineTo(3.36, 2.66);
+  s.quadraticCurveTo(3.3, 2.84, 3.08, 2.86);
+  s.lineTo(1.84, 2.86);
+  s.closePath();
+  const bevel = 0.09;
+  const width = 2.24;
+  const g = new THREE.ExtrudeGeometry(s, { depth: width - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 6 });
+  g.rotateY(-Math.PI / 2).translate(width / 2 - bevel, 0, 0);
+  g.deleteAttribute("uv");
+  return paint(g, COLOURS.charcoal);
+}
+
+// A flat panel facing along `normal`, from corner a across to b and up to c (a quad a, b, b + c - a, c).
+function panel(a, b, c, colour, normal) {
+  const d = [b[0] + c[0] - a[0], b[1] + c[1] - a[1], b[2] + c[2] - a[2]];
+  const pos = [a, b, d, a, d, c].flat();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  const n = g.attributes.normal;
+  if (n.getX(0) * normal[0] + n.getY(0) * normal[1] + n.getZ(0) * normal[2] < 0) {
+    const p = g.attributes.position.array;
+    for (let k = 0; k < p.length; k += 9) for (let j = 0; j < 3; j++) [p[k + 3 + j], p[k + 6 + j]] = [p[k + 6 + j], p[k + 3 + j]];
+    g.computeVertexNormals();
+  }
+  return paint(g, colour);
+}
 
 export function buildTruck() {
   const root = new THREE.Group();
   const body = new THREE.Group(); // squats and rolls on the springs; the wheels stay put
   root.add(body);
-  const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05, ...extra });
+  const { x: bx, y0, y1, z0, z1 } = BOX;
+  const len = z1 - z0;
+  const zc = (z0 + z1) / 2;
+  const hy = (y0 + y1) / 2;
 
-  // The box is open at the back: two sides, a roof and a front wall, so the load shows.
-  const paint = mergeGeometries([
-    box(0.06, 2.45, 5.25, -1.195, 2.22, -0.92),
-    box(0.06, 2.45, 5.25, 1.195, 2.22, -0.92),
-    box(2.45, 0.08, 5.25, 0, 3.41, -0.92),
-    box(2.45, 2.45, 0.08, 0, 2.22, 1.69),
-    box(2.2, 0.16, 1.62, 0, 2.86, 2.7), // cab roof cap
+  const A = COLOURS.alloy;
+  // Painted body: the cab and the box skin, with the yellow-green pinstripes.
+  const painted = mergeGeometries([
+    cabShell(),
+    box(0.05, y1 - y0, len, -bx, hy, zc, COLOURS.box),
+    box(0.05, y1 - y0, len, bx, hy, zc, COLOURS.box),
+    paint(new RoundedBoxGeometry(2 * bx + 0.04, 0.1, len + 0.02, 2, 0.04).translate(0, y1 - 0.02, zc), COLOURS.box),
+    box(2 * bx, y1 - y0, 0.06, 0, hy, z1, COLOURS.box),
+    ...[-1, 1].flatMap((s) => [
+      box(0.012, 0.05, len - 0.3, s * (bx + 0.035), y0 + 0.3, zc, COLOURS.accent),
+      box(0.012, 0.06, 1.6, s * 1.126, 1.62, 2.7, COLOURS.accent),
+    ]),
   ]);
-  const inside = mergeGeometries([
-    box(2.32, 2.3, 0.02, 0, 2.22, 1.64),
-    box(0.02, 2.3, 5.2, -1.16, 2.22, -0.92),
-    box(0.02, 2.3, 5.2, 1.16, 2.22, -0.92),
-    box(2.32, 0.02, 5.2, 0, 3.36, -0.92),
-    box(2.32, 0.04, 5.2, 0, 1.06, -0.92),
+  // Bright metal: corner posts and rub rails, the door header and its tracks, steps, fuel tank.
+  const metal = mergeGeometries([
+    ...[-1, 1].flatMap((s) => [
+      paint(new RoundedBoxGeometry(0.11, y1 - y0 + 0.05, 0.11, 2, 0.03).translate(s * (bx + 0.01), hy, z0 + 0.05), A),
+      paint(new RoundedBoxGeometry(0.11, y1 - y0 + 0.05, 0.11, 2, 0.03).translate(s * (bx + 0.01), hy, z1 - 0.05), A),
+      box(0.08, 0.1, len, s * (bx + 0.02), y1 - 0.04, zc, A),
+      box(0.1, 0.16, len, s * (bx + 0.02), y0 + 0.08, zc, A),
+      box(0.5, 0.05, 0.36, s * 1.0, 0.5, 1.95, A),
+      box(0.06, y1 - y0 - 0.4, 0.05, s * (bx - 0.1), hy - 0.1, z0 + 0.06, "#8e9496"),
+    ]),
+    box(2 * bx, 0.06, 0.18, 0, y1 - 0.02, z0 + 0.1, A),
+    box(2 * bx - 0.2, 0.12, 0.05, 0, y1 - 0.42, z0 + 0.06, "#dfe3e4"),
+    paint(new THREE.CylinderGeometry(0.28, 0.28, 1.1, 16).rotateX(Math.PI / 2).translate(-1.0, 0.68, 0.55), A),
   ]);
-  const charcoal = mergeGeometries([
-    box(2.22, 2.0, 1.7, 0, 1.78, 2.7), // cab
-    box(1.0, 0.32, 6.6, 0, 0.72, -0.1), // frame rails
-    box(2.36, 0.34, 0.22, 0, 0.62, 3.62), // bumper
-    box(2.5, 0.12, 5.3, 0, 0.98, -0.92), // box floor lip
-    box(0.08, 0.5, 0.08, -1.17, 2.1, 3.45), // mirror arms
-    box(0.08, 0.5, 0.08, 1.17, 2.1, 3.45),
-    box(0.06, 0.42, 0.22, -1.24, 2.05, 3.45),
-    box(0.06, 0.42, 0.22, 1.24, 2.05, 3.45),
-    box(2.3, 0.5, 0.06, 0, 0.62, -3.56), // rear underride bar
-    box(0.36, 0.5, 1.3, -1.02, 0.7, 0.4), // fuel tank and step
+  // Matte: chassis, rubber, grille, mirrors, and the plywood inside the box.
+  const matte = mergeGeometries([
+    box(2 * bx - 0.1, y1 - y0 - 0.1, 0.02, 0, hy, z1 - 0.045, COLOURS.wood),
+    box(0.02, y1 - y0 - 0.1, len - 0.12, -bx + 0.035, hy, zc, COLOURS.wood),
+    box(0.02, y1 - y0 - 0.1, len - 0.12, bx - 0.035, hy, zc, COLOURS.wood),
+    box(2 * bx - 0.1, 0.02, len - 0.12, 0, y1 - 0.07, zc, "#cbb48f"),
+    box(2 * bx - 0.06, 0.05, len - 0.06, 0, y0 + 0.07, zc, COLOURS.floor),
+    ...[-1, 1].flatMap((s) => [0.75, 1.55].map((h) => box(0.01, 0.07, len - 0.2, s * (bx - 0.05), y0 + h, zc, "#6c6f70"))),
+    box(0.3, 0.05, 0.05, 0, y1 - 0.5, z0 + 0.03, COLOURS.trim),
+    box(2 * bx, 0.34, 0.16, 0, y1 - 0.2, z0 + 0.1, COLOURS.charcoal),
+    box(0.9, 0.24, 6.7, 0, 0.74, -0.1, COLOURS.trim),
+    box(2.5, 0.1, len, 0, y0 - 0.04, zc, COLOURS.charcoal),
+    box(2.3, 0.14, 0.14, 0, 0.6, z0 - 0.02, COLOURS.trim),
+    ...[-1, 1].map((s) => box(0.08, 0.42, 0.08, s * 0.9, 0.78, z0 + 0.04, COLOURS.trim)),
+    box(0.46, 0.5, 0.7, 1.0, 0.68, 0.7, COLOURS.charcoal),
+    paint(new RoundedBoxGeometry(2.4, 0.3, 0.26, 2, 0.05).translate(0, 0.66, 3.7), COLOURS.trim),
+    box(1.3, 0.46, 0.03, 0, 1.2, 3.69, COLOURS.trim),
+    ...[1.06, 1.19, 1.32].map((y) => box(1.22, 0.035, 0.03, 0, y, 3.705, "#4b5150")),
+    ...[-1, 1].flatMap((s) => [
+      box(0.05, 0.05, 0.42, s * 1.26, 2.34, 3.18, COLOURS.trim),
+      box(0.05, 0.05, 0.42, s * 1.26, 1.66, 3.18, COLOURS.trim),
+      paint(new RoundedBoxGeometry(0.09, 0.64, 0.22, 2, 0.03).translate(s * 1.44, 2.0, 3.36), COLOURS.trim),
+      box(0.66, 0.05, 1.3, s * 0.86, y0 - 0.12, -1.75, COLOURS.trim),
+      box(0.6, 0.55, 0.03, s * 0.86, 0.5, -2.5, COLOURS.trim),
+    ]),
   ]);
   const glass = mergeGeometries([
-    box(2.0, 0.9, 0.05, 0, 2.15, 3.56), // windscreen
-    box(0.05, 0.75, 0.9, -1.115, 2.12, 3.0), // door windows
-    box(0.05, 0.75, 0.9, 1.115, 2.12, 3.0),
+    panel([-1.0, 2.06, 3.605], [1.0, 2.06, 3.605], [-0.96, 2.6, 3.47], COLOURS.glass, [0, 0.25, 1]),
+    ...[-1, 1].flatMap((s) => [
+      panel([s * 1.128, 1.86, 2.34], [s * 1.128, 1.86, 3.36], [s * 1.128, 2.64, 2.34], COLOURS.glass, [s, 0, 0]),
+      panel([s * 1.49, 1.74, 3.27], [s * 1.49, 1.74, 3.45], [s * 1.49, 2.26, 3.27], "#9fb2bf", [s, 0, 0]),
+    ]),
   ]);
-  const lamps = mergeGeometries([box(0.42, 0.18, 0.05, -0.82, 1.12, 3.56), box(0.42, 0.18, 0.05, 0.82, 1.12, 3.56)]);
-  const tails = mergeGeometries([box(0.16, 0.36, 0.04, -1.12, 1.25, -3.58), box(0.16, 0.36, 0.04, 1.12, 1.25, -3.58)]);
+  // Lamps are brighter than white so the bloom picks them out.
+  const lamps = mergeGeometries([
+    ...[-1, 1].flatMap((s) => [
+      box(0.36, 0.22, 0.04, s * 0.84, 1.5, 3.69, "#fff4d8"),
+      box(0.12, 0.22, 0.04, s * 1.07, 1.5, 3.68, "#f7a531"),
+      box(0.1, 0.42, 0.04, s * (bx + 0.01), 1.42, z0 - 0.01, "#d22a1e"),
+      box(0.1, 0.12, 0.04, s * (bx + 0.01), 1.12, z0 - 0.01, "#f7a531"),
+    ]),
+    ...[-0.6, -0.3, 0, 0.3, 0.6].map((x) => box(0.12, 0.06, 0.06, x, 2.97, 3.1, "#f7a531")),
+    ...[-0.4, 0, 0.4].map((x) => box(0.1, 0.05, 0.04, x, y1 - 0.1, z0 - 0.03, "#d22a1e")),
+  ]);
+  const hdr = lamps.attributes.color;
+  for (let k = 0; k < hdr.count; k++) hdr.setXYZ(k, hdr.getX(k) * 2.4, hdr.getY(k) * 2.4, hdr.getZ(k) * 2.4);
 
   const shadowed = (geometry, material) => {
     const m = new THREE.Mesh(geometry, material);
@@ -57,47 +166,49 @@ export function buildTruck() {
     body.add(m);
     return m;
   };
-  shadowed(paint, mat(COLOURS.box, { emissive: COLOURS.box, emissiveIntensity: 0.12, roughness: 0.45 }));
-  shadowed(charcoal, mat(COLOURS.charcoal, { roughness: 0.7 }));
-  shadowed(glass, mat(COLOURS.glass, { roughness: 0.15, metalness: 0.3 }));
-  body.add(new THREE.Mesh(inside, new THREE.MeshBasicMaterial({ color: "#5a4a39" })));
+  shadowed(painted, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, metalness: 0, clearcoat: 0.7, clearcoatRoughness: 0.18 }));
+  shadowed(metal, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85 }));
+  shadowed(matte, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }));
+  shadowed(glass, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.04, metalness: 0.1, clearcoat: 1, envMapIntensity: 1.4 }));
+  body.add(new THREE.Mesh(lamps, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true })));
+  body.add(logoPanels(len, zc));
+  body.add(rearDecal(z0));
 
-  // The load, one block per box unit, stacked from the cab end so the open back shows it fill.
-  const cargo = new THREE.InstancedMesh(new THREE.BoxGeometry(1.0, 0.95, 1.15), mat("#a8825a", { roughness: 0.9 }), 8);
+  const bay = new THREE.Group();
+  bay.position.set(0, y0 + 0.095, zc - 0.03);
+  body.add(bay);
+  // Placeholder load: one crate per box unit, stacked from the cab end, until the loop places real items in `bay`.
+  const cargo = new THREE.InstancedMesh(new THREE.BoxGeometry(1.0, 0.95, 1.15), new THREE.MeshStandardMaterial({ color: "#a8825a", roughness: 0.9 }), 8);
   const slot = new THREE.Object3D();
   for (let i = 0; i < 8; i++) {
-    slot.position.set(i % 2 ? 0.56 : -0.56, 1.53, 1.05 - Math.floor(i / 2) * 1.3);
-    slot.rotation.y = (i * 0.37) % 0.3 - 0.15;
+    slot.position.set(i % 2 ? 0.56 : -0.56, 0.48, BAY.length / 2 - 0.7 - Math.floor(i / 2) * 1.3);
+    slot.rotation.y = ((i * 0.37) % 0.3) - 0.15;
     slot.updateMatrix();
     cargo.setMatrixAt(i, slot.matrix);
   }
   cargo.count = 0;
   cargo.castShadow = true;
-  body.add(cargo);
-  body.add(new THREE.Mesh(lamps, new THREE.MeshBasicMaterial({ color: "#fff6dc" })));
-  body.add(new THREE.Mesh(tails, new THREE.MeshBasicMaterial({ color: "#c2271c" })));
+  bay.add(cargo);
 
-  const logo = logoPanels();
-  body.add(logo);
-
-  // Wheels: two steerable fronts and one spinning set of rear duals.
-  const tyre = new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.3, 18).rotateZ(Math.PI / 2);
-  const hub = new THREE.CylinderGeometry(0.2, 0.2, 0.32, 10).rotateZ(Math.PI / 2);
-  const wheel = mergeGeometries([tyre, hub], true);
-  const wheelMats = [mat(COLOURS.tyre, { roughness: 0.9 }), mat(COLOURS.hub, { metalness: 0.6, roughness: 0.35 })];
+  // Wheels: two steerable fronts and one spinning set of rear duals, each a tyre with a steel rim and hub.
+  const wheelGeo = (outer) =>
+    mergeGeometries([
+      paint(new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.3, 22).rotateZ(Math.PI / 2), COLOURS.tyre),
+      paint(new THREE.CylinderGeometry(WHEEL_R * 0.74, WHEEL_R * 0.74, 0.31, 22).rotateZ(Math.PI / 2), "#2a2a2a"),
+      paint(new THREE.CylinderGeometry(0.27, 0.27, 0.32, 10).rotateZ(Math.PI / 2), COLOURS.rim),
+      paint(new THREE.CylinderGeometry(0.1, 0.13, 0.08, 8).rotateZ(Math.PI / 2).translate(outer * 0.18, 0, 0), "#8d9294"),
+    ]);
+  const wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.15 });
   const fronts = [-0.98, 0.98].map((x) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, WHEEL_R, 2.38);
-    const m = new THREE.Mesh(wheel, wheelMats);
+    const m = new THREE.Mesh(wheelGeo(Math.sign(x)), wheelMat);
     m.castShadow = true;
     pivot.add(m);
     root.add(pivot);
     return { pivot, mesh: m };
   });
-  const rear = new THREE.Mesh(
-    mergeGeometries([-1.02, -0.7, 0.7, 1.02].map((x) => wheel.clone().translate(x, 0, 0)), true),
-    wheelMats,
-  );
+  const rear = new THREE.Mesh(mergeGeometries([-1.02, -0.7, 0.7, 1.02].map((x) => wheelGeo(Math.sign(x) * (Math.abs(x) > 0.9 ? 1 : -1)).translate(x, 0, 0))), wheelMat);
   rear.position.set(0, WHEEL_R, -1.75);
   rear.castShadow = true;
   root.add(rear);
@@ -106,10 +217,11 @@ export function buildTruck() {
   return {
     root,
     body,
-    // steer -1..1, distance rolled this frame in metres
+    bay,
     setLoad(units) {
       cargo.count = Math.min(8, units);
     },
+    // steer -1..1, distance rolled this frame in metres
     animate(steer, rolled) {
       spin += rolled / WHEEL_R;
       for (const f of fronts) {
@@ -121,33 +233,54 @@ export function buildTruck() {
   };
 }
 
-// The Ally mark on a charcoal panel down each side of the box.
-function logoPanels() {
+// The Ally lockup, leaf mark in Ally Green and wordmark in white, on a charcoal band edged in yellow-green down
+// each side of the box, and the same lockup small on the door header at the back, where the chase camera sees it.
+function lockup(width, height, band) {
   const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 256;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = COLOURS.charcoal;
-  ctx.fillRect(0, 0, 1024, 256);
+  ctx.fillStyle = "#2b2f2c";
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = COLOURS.accent;
+  ctx.fillRect(0, 0, width, band);
+  ctx.fillRect(0, height - band, width, band);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
-  const img = new Image();
-  img.onload = () => {
-    const w = 760;
-    const h = (w * 178) / 955;
-    ctx.drawImage(img, (1024 - w) / 2, (256 - h) / 2, w, h);
-    texture.needsUpdate = true;
+  const viewBox = logoSvg.match(/viewBox="([^"]+)"/)[1];
+  const [mark, ...word] = logoSvg.match(/<path\b[^>]*\/>/g);
+  const image = (paths, fill) => {
+    const img = new Image();
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${paths.map((p) => p.replace(/fill="[^"]*"/, `fill="${fill}"`)).join("")}</svg>`;
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    return img.decode().then(() => img);
   };
-  img.src = logoUrl;
-  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.6 });
-  const panel = new THREE.PlaneGeometry(4.2, 1.05);
+  Promise.all([image([mark], "#7eb141"), image(word, "#ffffff")]).then((imgs) => {
+    const h = height * 0.56;
+    const w = (h * 955) / 178;
+    for (const img of imgs) ctx.drawImage(img, (width - w) / 2, (height - h) / 2, w, h);
+    texture.needsUpdate = true;
+  });
+  return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.45 });
+}
+
+function logoPanels(len, zc) {
+  const material = lockup(2048, 512, 26);
+  const geometry = new THREE.PlaneGeometry(len - 0.6, 1.2);
   const group = new THREE.Group();
   for (const side of [-1, 1]) {
-    const m = new THREE.Mesh(panel, material);
-    m.position.set(side * 1.232, 2.35, -0.92);
+    const m = new THREE.Mesh(geometry, material);
+    m.position.set(side * (BOX.x + 0.03), 2.3, zc);
     m.rotation.y = side * (Math.PI / 2);
     group.add(m);
   }
   return group;
+}
+
+function rearDecal(z0) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2 * BOX.x - 0.04, 0.3), lockup(1024, 128, 8));
+  m.position.set(0, BOX.y1 - 0.2, z0 - 0.005);
+  m.rotation.y = Math.PI;
+  return m;
 }
