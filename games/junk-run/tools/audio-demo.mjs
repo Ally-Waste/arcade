@@ -1,17 +1,18 @@
 // Records a minute of Junk Run as a player hears it, from the page's own master output, and checks the audio rules
 // on the way: nothing before the first key, the title loop on it, the countdown, the stems on the go, the pause
-// duck, the tension layer and the clock ticks, the result sting, and mute.
+// duck, a stop's sting, the tension layer on the last leg, the finish and result stings, and mute.
 //
 //   node games/junk-run/tools/audio-demo.mjs [--out dir] [--seconds 60] [--no-build] [--url https://…/junk-run/]
 //
-// The drive is the autopilot from autopilot.mjs, with a handbrake slide, a pause and two honks scripted in. To fit
-// the end of a shift into the minute, the clock is cut to 11 s at 44 s into the recording, and again if a stop buys time back. Writes demo-run.wav and
+// The drive is the autopilot from autopilot.mjs along the course, with a handbrake slide, a pause and two honks
+// scripted in. To fit the end of a run into the minute, at 40 s the truck is moved to the station's door with every
+// pile in the box, as if the five stops were done, and drives the last of the finale. Writes demo-run.wav and
 // demo-run.mp3 to --out and prints a JSON summary with the loudness.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { createPilot, plan } from "./autopilot.mjs";
+import { along, createPilot } from "./autopilot.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright-core");
@@ -91,15 +92,16 @@ await wait(300);
 const go = await audio();
 check(go.music.scene === "run" && go.music.voices.length === 4 && go.music.voices[0].name === "base", "the four stems start on the go", go.music.voices.map((v) => v.name));
 
-const graph = await page.evaluate(() => {
-  const d = __junk.district;
-  return { nodes: Array.from(d.roads.nodes), links: d.roads.links.map((l) => ({ a: l.a, b: l.b, pts: Array.from(l.pts) })) };
+const geometry = await page.evaluate(() => {
+  const c = __junk.course;
+  const door = c.transfer.station.at(-6, -c.transfer.sidewalk - 7);
+  return { line: Array.from(c.line), door: { x: door.x, z: door.z } };
 });
 const state = () =>
   page.evaluate(() => {
     const t = __junk.truck;
     const r = __junk.run;
-    return { x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz, phase: r.phase, clock: r.clock, stops: r.stops, target: { name: r.target.name, x: r.target.x, z: r.target.z } };
+    return { x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz, time: r.time, phase: r.phase, stops: r.stops, target: { name: r.target.name, kind: r.target.kind, x: r.target.x, z: r.target.z } };
   });
 const held = new Set();
 const hold = async (key, on) => {
@@ -115,11 +117,11 @@ const release = async () => {
 let slid = false;
 let paused = false;
 let honked = false;
-let cut = false;
+let skipped = false;
+let progress = 0;
 const levels = [];
 let pilot = null;
 let leg = null;
-let stuck = 0;
 while (at() < seconds) {
   const t = await state();
   if (t.phase === "over") {
@@ -129,7 +131,9 @@ while (at() < seconds) {
   }
   if (leg !== t.target.name) {
     leg = t.target.name;
-    pilot = createPilot(plan(graph, t, t.target), 1.25);
+    const route = along(geometry.line, t, t.target, progress, t.target.kind === "transfer" ? geometry.door : null);
+    progress = route.at;
+    pilot = createPilot(route.route, 1.25);
   }
   const speed = Math.hypot(t.vx, t.vz);
   const toStop = Math.hypot(t.target.x - t.x, t.target.z - t.z);
@@ -161,33 +165,36 @@ while (at() < seconds) {
     await page.keyboard.press("Escape");
     continue;
   }
-  // A stop reached after the cut buys time back; cut again so the shift still ends inside the recording.
-  if ((!cut && at() > 44) || (cut && t.clock > 12 && at() < seconds - 9)) {
-    cut = true;
-    await page.evaluate(() => (__junk.run.clock = 11));
+  if (!skipped && at() > 40) {
+    skipped = true;
+    await release();
+    await page.evaluate(({ door }) => {
+      const r = __junk.run;
+      const c = r.course;
+      Object.assign(r, { box: c.jobs.map((j) => j.pile), stops: c.jobs.length, next: c.jobs.length, splits: c.jobs.map((_, i) => r.time * ((i + 1) / 6)), target: { kind: "transfer", index: c.jobs.length, ...c.transfer } });
+      const t = __junk.truck;
+      const x = door.x, z = door.z, heading = Math.atan2(c.transfer.x - x, c.transfer.z - z);
+      Object.assign(t, { x, z, heading, y: __junk.world.heightAt(x, z), groundY: __junk.world.heightAt(x, z), vx: 0, vz: 0, vy: 0, yawRate: 0 });
+    }, geometry);
+    leg = null;
+    progress = 0;
+    continue;
   }
-  const keys = pilot.keys(t, t.target);
+  const keys = pilot.keys(t, t.target, t.time);
   await hold("KeyA", keys.left);
   await hold("KeyD", keys.right);
   await hold("KeyW", keys.gas);
   await hold("KeyS", keys.brake);
-  if (speed < 2 && toStop > 9) {
-    stuck ||= Date.now();
-    if (Date.now() - stuck > 2500) {
-      await page.keyboard.press("KeyR");
-      stuck = 0;
-    }
-  } else stuck = 0;
   if (levels.length < at() * 2) {
     const s = await audio();
-    levels.push({ t: +at().toFixed(1), clock: +t.clock.toFixed(1), mph: Math.round(speed * 2.237), stems: s.music.voices.map((v) => v.gain), scene: s.music.scene, rmsDb: s.rmsDb });
+    levels.push({ t: +at().toFixed(1), leg: t.target.kind, mph: Math.round(speed * 2.237), stems: s.music.voices.map((v) => v.gain), scene: s.music.scene, rmsDb: s.rmsDb });
   }
 }
 await release();
-const tense = levels.filter((l) => l.scene === "run" && l.clock < 8 && l.clock > 1);
-const calm = levels.filter((l) => l.scene === "run" && l.clock > 12);
-check(tense.length && tense.every((l) => l.stems[3] > 0.9), "the tension stem plays under 8 s left", tense.slice(0, 2).map((l) => l.stems));
-check(calm.length && calm.every((l) => l.stems[3] < 0.05), "and stays out above 12 s left");
+const tense = levels.filter((l, i) => l.scene === "run" && l.leg === "transfer" && levels[i - 2]?.leg === "transfer");
+const calm = levels.filter((l, i) => l.scene === "run" && l.leg === "pickup" && levels[i - 2]?.leg === "pickup" && l.t > 3);
+check(tense.length && tense.every((l) => l.stems[3] > 0.9), "the tension stem plays on the last leg, the run to the station", tense.slice(0, 2).map((l) => l.stems));
+check(calm.length && calm.every((l) => l.stems[3] < 0.05), "and stays out before it");
 check(levels.some((l) => l.scene === "run" && l.stems[1] > 0.9), "the lift stem comes in while driving");
 const end = await audio();
 check(end.music.scene === "over" && end.music.voices.some((v) => v.name === "result"), "game over powers the stems down into the result sting", end.music.voices.map((v) => v.name));
@@ -195,7 +202,7 @@ const rec = await page.evaluate(() => __junk.audio.stopRecording());
 const played = end.played;
 const loads = Object.keys(played).filter((n) => n.startsWith("load-"));
 check(loads.length >= 2 && played.airbrake >= 1, "pickups hiss the air brake and thunk their pieces by kind", loads);
-check(["count", "go", "tick", "tick-urgent", "reverse"].every((n) => played[n]), "countdown, go, clock ticks and the reverse beeper all played");
+check(["count", "go"].every((n) => played[n]) && (played["sting:checkpoint"] || played["sting:ahead"]) && played["sting:finish"], "countdown, go, a stop's sting and the finish sting all played", Object.keys(played).filter((n) => n.startsWith("sting")));
 
 // Mute: M silences the master and the choice survives a reload.
 await page.keyboard.press("KeyM");

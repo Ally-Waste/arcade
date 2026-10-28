@@ -65,7 +65,7 @@ const page = await (await browser.newContext({ viewport: { width, height }, devi
 const errors = [];
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 page.on("pageerror", (e) => errors.push(String(e)));
-await page.goto(`${base}${base.includes("?") ? "&" : "?"}measure=1&clock=900`);
+await page.goto(`${base}${base.includes("?") ? "&" : "?"}measure=1`);
 await page.waitForFunction(() => window.__junk?.ready, null, { timeout: 90000 }).catch((e) => {
   console.error(errors.join("\n"));
   throw e;
@@ -86,16 +86,19 @@ for (const [name, ...pose] of VIEWS) {
     const d = __junk.district;
     // "start", "station", ["pile", i] (18 m back from stop i, facing along the street), or [x, z, toward x, z].
     const named = {
-      start: () => [d.start.x, d.start.z, d.start.x + Math.sin(d.start.heading), d.start.z + Math.cos(d.start.heading)],
+      start: () => {
+        const s = __junk.course.start;
+        return [s.x, s.z, s.x + Math.sin(s.heading), s.z + Math.cos(s.heading)];
+      },
       station: () => {
-        const s = __junk.dispatch.transfer;
+        const s = __junk.course.transfer;
         const front = s.station.at(-6, -14);
         return [front.x, front.z, s.x, s.z];
       },
       pile: (i) => {
-        const j = __junk.dispatch.jobs[i];
+        const j = __junk.course.jobs[i];
         // Make it the assigned stop, so its pile is out on the curb.
-        Object.assign(__junk.run, { next: i, target: { kind: "pickup", ...j } });
+        Object.assign(__junk.run, { next: i, target: { kind: "pickup", index: i, ...j } });
         return [j.x - Math.sin(j.heading) * 18, j.z - Math.cos(j.heading) * 18, j.x, j.z];
       },
     };

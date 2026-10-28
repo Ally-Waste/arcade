@@ -10,7 +10,8 @@ Everything the player hears is made in code. The soundtrack is rendered offline 
 | --- | --- | --- |
 | `title` | 32 bars, 59 s | Groove intro, the hook, the chorus, a breakdown with the head as a teaser, the hook again with the bell |
 | `base`, `lift`, `full`, `tension` | 24 bars, 44 s | The run loop as four stems of one arrangement: hook, chorus, groove |
-| `fast`, `ok`, `slow` | 1 to 1.5 s | The rank stings at a stop or the station |
+| `checkpoint`, `ahead` | 1 to 1.5 s | A stop's sting: the gate's two bell pings over a brass nod, or, for a split ahead of the best, a pentatonic run into an Em9 hit |
+| `finish` | 2 s | The watch stops at the dump: the run climbs an octave higher and lands Em9 then Eadd9 |
 | `result` | 7 s | After the stems power down: the head over Cmaj7 and B7, landing on E |
 
 The hook is a funk cell on E, G and A over Em9 and A9, sung twice and then climbing over Cmaj7 to a B7 that leans back into E. It is in `games/junk-run/tools/music/mover.mjs` with the arrangement. The renderer, DSP and instruments are Breezeway Rush's (`tools/music/`), imported and unchanged.
@@ -20,9 +21,9 @@ The hook is a funk cell on E, G and A over Em9 and A9, sung twice and then climb
 | `base` | Kick, clap, open hats, bass riff | Always while driving |
 | `lift` | Stabs, talkbox, brass, risers | From intensity 0.12 to 0.25 |
 | `full` | Closed hats, crashes, pad, bell, arpeggio | From intensity 0.55 to 0.75 |
-| `tension` | 16th root pulse, ticking hats, string tremolo | Under 10 s left, full by 8.5 s |
+| `tension` | 16th root pulse, ticking hats, string tremolo | The last leg, the run to the station |
 
-Intensity is 0.5 × speed (8 to 25 m/s) + 0.35 × multiplier (×1 to ×4) + 0.15 × clock pressure (25 s to 10 s left). It rises with a 0.8 s time constant and falls with a 6 s one, so a stop in a ring keeps the lead playing. Cruising alone reaches 0.5. The full layer needs a trick, and losing the multiplier takes it away. Everything is in `src/audio/music-tracks.js`, the one table the renderer and the player both read.
+Intensity is 0.5 × speed (8 to 25 m/s) + 0.3 × course progress (legs done of six) + 0.2 × lead (0 to 3 s ahead of the personal best at the last split). It rises with a 0.8 s time constant and falls with a 6 s one, so a stop in a ring keeps the lead playing. Cruising at the start reaches 0.5, so the full layer builds through the course, is all in by the last leg, and comes sooner on a run ahead of the best. Being behind never takes music away. Everything is in `src/audio/music-tracks.js`, the one table the renderer and the player both read.
 
 | Shift | Music |
 | --- | --- |
@@ -30,7 +31,7 @@ Intensity is 0.5 × speed (8 to 25 m/s) + 0.35 × multiplier (×1 to ×4) + 0.15
 | Countdown | The title closes down behind a low-pass to 600 Hz and dips 4.4 dB over the three seconds. |
 | Go | The four stems start together. |
 | Paused | The stems duck 10.5 dB behind a 900 Hz low-pass. The truck goes silent. |
-| A stop or the station | The rank sting, over the stems, which dip 4.4 dB while it plays. |
+| A stop or the station | Its sting, over the stems, which dip 4.4 dB while it plays. |
 | Over | The stems slow to a stop over 1.15 s, like a turntable losing power, then the result sting. |
 
 Loops are periodic by construction and padded 0.25 s each side, as Breezeway Rush's are (see `docs/design/audio/soundtrack.md`). One-shots lose their decoder priming silence on load, so a sting lands on its event in Safari too.
@@ -51,15 +52,13 @@ The engine is a turbo inline six behind a five-speed automatic. truck.js has no 
 | --- | --- |
 | Landing after 0.12 s or more of air | Suspension thump, harder up to 0.9 s of air, plus the box rattling |
 | A jolt with no air (a sag at speed) | A lighter thump and rattle |
-| Wall at 0.6 m/s or more | Bump; at 3 m/s or more (the multiplier-losing hit) a crunch |
+| A barrier or wall at 0.6 m/s or more | Bump; at 3 m/s or more a harder knock |
 | Driving with a load | Loose junk knocking now and then, more with a fuller box |
 | Stopping in a ring | Air-brake hiss, once per stop |
 | Each piece reaching the box | Its own thunk: couch, fridge, mattress, armchair, dresser, TV, boxes, bags |
-| The box filling | A two-bell chime |
+| The box filling, and a new best on the result card | A two-bell chime |
 | The station | Door and tip, then a crash per piece as it lands, with its own thunk under it |
 | Countdown and go | Three B beeps and an E |
-| Under 10 s left | A tick each second, harder under 5 |
-| Multiplier | Up chimes on E, G and B for ×2, ×3 and ×4; a soft step down; a falling three-note for a crash |
 | Backing up | The beeper, once a second |
 | H | The horn, a friendly double toot in two tones, 420 and 525 Hz |
 | The last piece of a pile in the box | One bright ding |
@@ -78,7 +77,7 @@ The thunks are timed by `curbside.js`, which reports what it sees land, so each 
 | Horn | 0.3 | Truck bus |
 | Effects | 0.6 | Each sound normalized to its peak in `sfx.js` |
 
-A limiter at -3 dBFS sits on the master. In the recorded minute (`tools/audio-demo.mjs`, Chrome on a Mac, 2026-10-27), driving above 25 mph measures a median -29.7 dBFS RMS of music and -27.3 dBFS RMS of truck. The minute integrates to -18.8 LUFS with a true peak of -4.0 dBTP and never clips. Three earlier recordings landed between -18.6 and -18.8 LUFS. Those are meter readings. Nobody has judged the balance by ear yet.
+A limiter at -3 dBFS sits on the master. The recorded minute (`tools/audio-demo.mjs`, Chrome on a Mac, 2026-10-27) now ends on the dump at the station, which the clock used to cut off: it integrates to -16.7 LUFS with a sample peak of 0.92 and a true peak of -0.7 dBTP, both inside the second of the dump's cascade of crashes. It does not clip, but the limiter does not hold -3 dBFS there. Earlier minutes without the dump landed between -18.6 and -18.8 LUFS with a true peak of -4.0 dBTP. Those are meter readings. Nobody has judged the balance, or the cascade, by ear yet.
 
 ## Browser rules
 
@@ -89,14 +88,14 @@ A limiter at -3 dBFS sits on the master. In the recorded minute (`tools/audio-de
 ## Rebuilding and checking
 
 - `npm run junk-run:music [-- --out DIR]` renders the soundtrack into `src/audio/music/` byte-identically from run to run, with `title-loop.mp3` and `music-run.mp3` to listen to.
-- `node games/junk-run/tools/audio-demo.mjs [--out DIR]` builds, serves and drives the autopilot in Chrome. It records the page's master output to `demo-run.mp3` and checks the rules: nothing before the first key, the title loop, the countdown, the stems on the go, the pause duck, the tension layer, the result sting, mute surviving a reload, and no clipping. It prints the loudness and per-bus levels. To fit the end of a shift into the minute, it cuts the clock to 11 s at 44 s.
-- `npm test` covers the drivetrain model, the intensity mapping, the event mapping, and the bank and voices (finite, at level, click-free, deterministic).
+- `node games/junk-run/tools/audio-demo.mjs [--out DIR]` builds, serves and drives the autopilot in Chrome. It records the page's master output to `demo-run.mp3` and checks the rules: nothing before the first key, the title loop, the countdown, the stems on the go, the pause duck, the tension layer, the result sting, mute surviving a reload, and no clipping. It prints the loudness and per-bus levels.
+- `npm test` covers the drivetrain model, the intensity mapping, the stings for each split, the event mapping, and the bank and voices (finite, at level, click-free, deterministic).
 
 | Shipped audio | Opus | HE-AAC |
 | --- | --- | --- |
 | Title | 402 KB | 357 KB |
 | Four stems | 1,173 KB | 855 KB |
-| Four stings | 96 KB | 86 KB |
-| Total | 1,671 KB | 1,298 KB |
+| Four stings | 107 KB | 95 KB |
+| Total | 1,681 KB | 1,307 KB |
 
 The test fails the build if either total passes 1.8 MB. Junk Run loads lazily and is desktop only, so the music is outside any first-load budget.

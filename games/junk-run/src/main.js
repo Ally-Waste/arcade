@@ -215,11 +215,14 @@ function wideShot() {
   camera.updateProjectionMatrix();
 }
 
-// The title circles the parked truck slowly; Enter hands over to the chase camera.
-function orbit(time) {
-  const a = time * 0.12 + 2.2;
-  camera.position.set(truck.x + Math.sin(a) * 15, truck.y + 5.5, truck.z + Math.cos(a) * 15);
-  camera.lookAt(truck.x, truck.y + 2.2, truck.z);
+// The title looks back up the course at the truck waiting behind the start gantry, drifting slowly across the
+// street; Enter hands over to the chase camera.
+function titleShot(time) {
+  const fx = Math.sin(truck.heading), fz = Math.cos(truck.heading);
+  const side = Math.sin(time * 0.18) * 3;
+  const x = truck.x + fx * 26 - fz * side, z = truck.z + fz * 26 + fx * side;
+  camera.position.set(x, world.heightAt(x, z) + 4.2, z);
+  camera.lookAt(truck.x, truck.y + 3.2, truck.z);
 }
 
 let last = 0;
@@ -295,7 +298,7 @@ function frame(now) {
   const side = Math.sign(run.target.out.x * -Math.cos(truck.heading) + run.target.out.z * Math.sin(truck.heading));
   chase.update(poseTruck(run.phase === "paused" ? 1 : acc / STEP, run.phase === "paused" ? 0 : dt), dt, impacts.shake, loading ? side * 0.3 : 0);
   if (finale && slowMotion) wideShot();
-  if (run.phase === "title") orbit(now / 1000);
+  if (run.phase === "title") titleShot(now / 1000);
   title.show(run.phase === "title");
   city.update(camera);
   cableCarView.update(world.heightAt);
