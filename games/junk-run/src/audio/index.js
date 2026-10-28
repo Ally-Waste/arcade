@@ -39,6 +39,7 @@ export function createAudio({ bells = [] } = {}) {
   let g = null; // the graph, once the worklet module has loaded
   let unlockedBy = null;
   const next = {}; // round-robin variant per sound
+  const played = {}; // plays per sound and sting, for snapshot()
   const bellClock = bells.map(() => 2 + Math.random() * 6);
   let horn = null;
   let duckUntil = 0;
@@ -125,6 +126,7 @@ export function createAudio({ bells = [] } = {}) {
     node.gain.value = gain;
     source.connect(node).connect(to);
     source.start();
+    played[name] = (played[name] ?? 0) + 1;
     if (SOUNDS[name].duck) duck(DUCK.signal);
   }
 
@@ -216,6 +218,7 @@ export function createAudio({ bells = [] } = {}) {
       for (const cue of cues) {
         if (cue.sting) {
           g.music.sting(cue.sting);
+          played[`sting:${cue.sting}`] = (played[`sting:${cue.sting}`] ?? 0) + 1;
           duck(DUCK.sting);
         } else play(cue.sound, cue);
       }
@@ -254,6 +257,7 @@ export function createAudio({ bells = [] } = {}) {
       ready: Boolean(g),
       bank: Object.keys(buffers).length,
       music: g?.music.snapshot(),
+      played: { ...played },
       rmsDb: g && Object.fromEntries(Object.entries(g.meters).map(([name, a]) => [name, rmsDb(a)])),
     }),
     async record() {

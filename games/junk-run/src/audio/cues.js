@@ -20,7 +20,7 @@ export const HEARING = {
   crunch: 3, // m/s into a wall for a crunch: the same speed that loses the multiplier
   hitGap: 0.15, // s between wall sounds
   beep: 1, // s between reverse beeps
-  rattleGap: [0.25, 0.9], // s between loose-load rattles at speed
+  rattleGap: [0.4, 1.4], // s between loose-load rattles at speed
   squeal: [2, 6], // m/s of sideways slip where tyre squeal starts and where it is full
   clockLow: 10, // s left when the clock starts ticking
   clockUrgent: 5,

@@ -192,6 +192,10 @@ check(levels.some((l) => l.scene === "run" && l.stems[1] > 0.9), "the lift stem 
 const end = await audio();
 check(end.music.scene === "over" && end.music.voices.some((v) => v.name === "result"), "game over powers the stems down into the result sting", end.music.voices.map((v) => v.name));
 const rec = await page.evaluate(() => __junk.audio.stopRecording());
+const played = end.played;
+const loads = Object.keys(played).filter((n) => n.startsWith("load-"));
+check(loads.length >= 2 && played.airbrake >= 1, "pickups hiss the air brake and thunk their pieces by kind", loads);
+check(["count", "go", "tick", "tick-urgent", "reverse"].every((n) => played[n]), "countdown, go, clock ticks and the reverse beeper all played");
 
 // Mute: M silences the master and the choice survives a reload.
 await page.keyboard.press("KeyM");
@@ -224,7 +228,7 @@ const summary = execFileSync("sh", ["-c", `ffmpeg -hide_banner -nostats -i "${wa
 const lufs = Number(/I:\s+(-?[\d.]+) LUFS/.exec(summary)?.[1]);
 const truePeak = Number(/Peak:\s+(-?[\d.]+) dBFS/.exec(summary)?.[1]);
 check(rec.peak < 1, "the master output never clips", +rec.peak.toFixed(3));
-const result = { seconds: rec.frames / rec.sampleRate, sampleRate: rec.sampleRate, samplePeak: rec.peak, lufs, truePeak, checks, levels, errors, files: [wav, path.join(out, "demo-run.mp3")] };
+const result = { played, seconds: rec.frames / rec.sampleRate, sampleRate: rec.sampleRate, samplePeak: rec.peak, lufs, truePeak, checks, levels, errors, files: [wav, path.join(out, "demo-run.mp3")] };
 await writeFile(path.join(out, "demo-run.json"), JSON.stringify(result, null, 2));
 console.log(JSON.stringify({ ...result, levels: levels.length }, null, 2));
 await browser.close();
