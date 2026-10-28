@@ -38,13 +38,13 @@ export const drive = ({ speed, multiplier, clock }) =>
   0.5 * ramp(speed, 8, 25) + 0.35 * ramp(multiplier, 1, 4) + 0.15 * ramp(25 - clock, 0, 15);
 
 // Smooths drive() so the music does not drop out at every stop. It rises in about a second and falls over about
-// four, so a two-second stop in a ring keeps the lead playing.
+// six, so a three-second stop in a ring keeps the lead playing.
 export function createIntensity() {
   return {
     level: 0,
     step(dt, state) {
       const want = drive(state);
-      const tau = want > this.level ? 0.8 : 4;
+      const tau = want > this.level ? 0.8 : 6;
       this.level += (want - this.level) * (1 - Math.exp(-dt / tau));
       return this.level;
     },
@@ -55,6 +55,6 @@ export function createIntensity() {
 export const tensionOf = (clock) => ramp(10 - clock, 0, 1.5);
 
 // Gain of each stem in STEMS order. The base groove always plays; the lift (stabs, talkbox, brass) comes in from
-// 0.15 to 0.3, the full layer (pad, bell, arp, closed hats) from 0.55 to 0.75. Cruising alone is 0.5, so the full
+// 0.12 to 0.25, the full layer (pad, bell, arp, closed hats) from 0.55 to 0.75. Cruising alone is 0.5, so the full
 // layer needs a trick: a ×2 starts it, a ×3 brings it almost all the way, and clock pressure finishes it.
-export const stemGains = (level, tension = 0) => [1, ramp(level, 0.15, 0.3), ramp(level, 0.55, 0.75), clamp(tension)];
+export const stemGains = (level, tension = 0) => [1, ramp(level, 0.12, 0.25), ramp(level, 0.55, 0.75), clamp(tension)];

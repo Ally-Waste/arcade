@@ -6,12 +6,13 @@ const KEYS = {
   left: ["KeyA", "ArrowLeft"],
   right: ["KeyD", "ArrowRight"],
   handbrake: ["Space"],
+  horn: ["KeyH"],
 };
 const CAPTURED = new Set(Object.values(KEYS).flat());
 
 export function createInput(onPress) {
   const held = new Set();
-  const controls = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+  const controls = { throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false };
   const any = (name) => KEYS[name].some((k) => held.has(k));
   addEventListener("keydown", (e) => {
     if (CAPTURED.has(e.code)) e.preventDefault();
@@ -29,6 +30,7 @@ export function createInput(onPress) {
       controls.throttle = any("throttle") ? 1 : 0;
       controls.brake = any("brake") ? 1 : 0;
       controls.handbrake = any("handbrake");
+      controls.horn = any("horn");
       return controls;
     },
   };
