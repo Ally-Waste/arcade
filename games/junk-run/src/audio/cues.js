@@ -40,7 +40,6 @@ const ON_EVENT = {
   loaded: (e) => [{ sting: RANK_STINGS[e.rank] }],
   dumped: () => [{ sting: RANK_STINGS.Fast }, { sound: "dump", gain: 1 }],
   best: () => [{ sound: "full", gain: 1, rate: 1.12 }],
-  honk: (e) => [{ sound: "honk", gain: Math.max(0.15, Math.min(1, 12 / (e.near + 6))) }],
   combo: (e) =>
     e.change === "up"
       ? [{ sound: "combo-up", gain: 1, rate: COMBO_RATE[e.level - 1] }]

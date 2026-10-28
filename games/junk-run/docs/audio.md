@@ -62,7 +62,6 @@ The engine is a turbo inline six behind a five-speed automatic. truck.js has no 
 | Multiplier | Up chimes on E, G and B for ×2, ×3 and ×4; a soft step down; a falling three-note for a crash |
 | Backing up | The beeper, once a second |
 | H | The horn, a friendly double toot in two tones, 420 and 525 Hz |
-| A driver braking hard for the truck, or bumped by it | A quick car honk, quieter the farther away |
 | The last piece of a pile in the box | One bright ding |
 | Near the cable car lines | A cable car bell rings now and then, placed in the street with HRTF panning |
 
@@ -76,7 +75,7 @@ The thunks are timed by `curbside.js`, which reports what it sees land, so each 
 | Stings | 0.55 | Beside the music, never ducked |
 | Engine | 0.13 | On the truck bus, ducked 7 dB under signals and stings, silent while paused |
 | Tyres | 0.2 | Truck bus |
-| Horn | 0.3 | Truck bus; honks go to the effects bus |
+| Horn | 0.3 | Truck bus |
 | Effects | 0.6 | Each sound normalized to its peak in `sfx.js` |
 
 A limiter at -3 dBFS sits on the master. In the recorded minute (`tools/audio-demo.mjs`, Chrome on a Mac, 2026-10-27), driving above 25 mph measures a median -29.7 dBFS RMS of music and -27.3 dBFS RMS of truck. The minute integrates to -18.8 LUFS with a true peak of -4.0 dBTP and never clips. Three earlier recordings landed between -18.6 and -18.8 LUFS. Those are meter readings. Nobody has judged the balance by ear yet.

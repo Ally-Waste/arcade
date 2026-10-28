@@ -4,7 +4,6 @@ import { createChaseCamera } from "./chase-camera.js";
 import { buildCity } from "./city.js";
 import { createCurbside } from "./curbside.js";
 import { createAudio } from "./audio/index.js";
-import { artData } from "./art.js";
 import { createDispatch } from "./dispatch.js";
 import { buildPiles } from "./piles.js";
 import { JUNK_KINDS } from "./junk-models.js";
@@ -20,8 +19,8 @@ import { createMeasure } from "./measure.js";
 import { RENDERERS, createRenderer } from "./renderer.js";
 import { loading, title } from "./shell.js";
 import { RULES, crash, createRun, distanceToTarget, press, rating, stepRun } from "./run.js";
-import { createTraffic } from "./traffic.js";
-import { createTrafficView } from "./traffic-view.js";
+import { createCableCars } from "./cable-cars.js";
+import { createCableCarView } from "./cable-car-view.js";
 import { STEP, createTruck, forwardSpeed, speedOf, stepTruck } from "./truck.js";
 import { buildTruck } from "./truck-model.js";
 import { createWorld, nearestRoad } from "./world.js";
@@ -91,10 +90,10 @@ const calloutView = createCalloutView(app);
 const burst = {};
 const burstAnchor = new THREE.Vector3();
 const burstTarget = new THREE.Vector3();
-const traffic = createTraffic(district, { heightAt: world.heightAt, signalNodes: signalNodes(artData()?.streets) });
-const trafficView = createTrafficView(scene, traffic);
+const cableCars = createCableCars(district, { heightAt: world.heightAt });
+const cableCarView = createCableCarView(scene, cableCars);
 // The cable cars ring their bells as they go.
-const audio = createAudio({ bells: traffic.vehicles.filter((v) => v.kind === "cable") });
+const audio = createAudio({ bells: cableCars.cars });
 const measure = params.has("measure") ? createMeasure(gfx, { draw: () => gfx.render(scene, camera), frame }) : null;
 
 const BEST_KEY = "junk-run-best";
@@ -108,13 +107,11 @@ let truck;
 let run;
 let prev;
 let events = [];
-let shiftTime = 0; // s driven this shift, which thickens the traffic
 let newBest = false;
 // The finale: a wide shot of the shed, the load cascading at half speed, the pounds counting up.
 let finale = null; // { lb }
 let resultAt = null; // when the result card comes up, after the shift ends
 function startShift(phase) {
-  shiftTime = 0;
   finale = null;
   hud.tally(null);
   truck = createTruck(district.start, world);
@@ -123,36 +120,8 @@ function startShift(phase) {
   events = [];
   chase.snap();
   hud.hideResult();
-  traffic.populate(truck);
 }
 
-// The district's junctions with traffic signals: the art's signalled nodes, matched to the nearest district node.
-function signalNodes(streets) {
-  const out = new Set();
-  if (!streets) return out;
-  const n = district.roads.nodes;
-  for (let i = 0; i < streets.signals.length; i++) {
-    if (streets.signals[i] !== 1) continue;
-    const x = streets.nodes[2 * i], z = streets.nodes[2 * i + 1];
-    let best = -1, bestD = 8;
-    for (let k = 0; k < n.length / 2; k++) {
-      const d = Math.hypot(n[2 * k] - x, n[2 * k + 1] - z);
-      if (d < bestD) [best, bestD] = [k, d];
-    }
-    if (best >= 0) out.add(best);
-  }
-  return out;
-}
-
-// True where the camera could see a point, so traffic is only ever moved out of sight.
-const viewDir = new THREE.Vector3();
-function inView(x, z) {
-  const dx = x - camera.position.x, dz = z - camera.position.z;
-  const d = Math.hypot(dx, dz);
-  if (d < 60) return true;
-  if (d > 420) return false;
-  return (dx * viewDir.x + dz * viewDir.z) / (d * Math.hypot(viewDir.x, viewDir.z) || 1) > 0.45;
-}
 startShift("title");
 
 const act = (action) => events.push(...press(run, action));
@@ -273,7 +242,6 @@ function frame(now) {
   const controls = input.update(real);
   const moving = run.phase === "driving" || run.phase === "over";
   acc = run.phase === "paused" ? 0 : acc + dt;
-  camera.getWorldDirection(viewDir);
   while (acc >= STEP) {
     prev.x = truck.x;
     prev.y = truck.y;
@@ -282,16 +250,13 @@ function frame(now) {
     const drive = run.phase === "driving" ? controls : IDLE;
     truck.hit = null;
     if (moving) stepTruck(truck, drive, STEP, world);
-    if (run.phase === "driving") shiftTime += STEP;
-    traffic.step(STEP, truck, { view: inView, elapsed: shiftTime });
+    cableCars.step(STEP, truck);
     if (truck.hit) {
       impacts.hit(truck.hit, truck.y);
       callouts.offer("hit", 0, truck.hit.speed);
     }
     if (run.phase !== "paused") audio.step(truck, drive, world, STEP);
     events.push(...stepRun(run, truck, STEP, world));
-    for (const h of traffic.honks) events.push({ type: "honk", near: Math.hypot(h.x - truck.x, h.z - truck.z) });
-    traffic.honks.length = 0;
     acc -= STEP;
   }
   for (const e of events) {
@@ -349,7 +314,7 @@ function frame(now) {
   if (run.phase === "title") orbit(now / 1000);
   title.show(run.phase === "title");
   city.update(camera);
-  trafficView.update(camera, world.heightAt, run.phase === "paused" ? 0 : dt);
+  cableCarView.update(world.heightAt);
   markers.update(run, truck, clock, camera);
   calloutView.update(now / 1000, camera, burstAnchor.set(truck.x, truck.y + 4.2, truck.z), burstTarget.set(run.target.x, truck.y, run.target.z));
   const landings = curbside.update(run, truck, events, clock);
@@ -379,7 +344,7 @@ window.__junk = {
   },
   dispatch,
   audio,
-  traffic,
+  cableCars,
   // For scripted screenshots: offer a call-out as if its moment happened.
   callout: (kind, n = 2, speed = 8) => callouts.offer(kind, n, speed),
   renderer: { kind, backend: gfx.backend, device: gfx.device() },

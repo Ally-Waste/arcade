@@ -9,10 +9,9 @@ and bilinear height sampling.
 
 The city's look is ported from the same project's rendering code: `src/sf/` (TSL materials, the San Francisco
 building massing, fronts and facades, the light rig, sky and post stack, the ground, trees, landmark models and the
-Bay Bridge, and the traffic's cars, Muni bus and cable car in `src/sf/vehicle-models.js`) and `src/lighting.js`. The
-traffic's driving (`src/traffic.js`) follows the source's js/traffic.js and js/sf-transit.js in outline (lanes on
-the road graph, the Intelligent Driver Model, cable cars at the cable's speed with dwells) and is rewritten for this
-game. Each ported file names the source file it comes from at its top. slop-sanfrancisco
+Bay Bridge, and the cable car in `src/cable-car-view.js`) and `src/lighting.js`. The cable cars' running
+(`src/cable-cars.js`) follows the source's js/sf-transit.js in outline (the cable's speed, dwells) and is rewritten
+for this game. Each ported file names the source file it comes from at its top. slop-sanfrancisco
 is itself derived from [slop-newyork](https://github.com/mrdoob/slop-newyork) by Mr.doob. That code is used under the
 MIT License:
 

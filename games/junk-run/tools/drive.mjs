@@ -1,6 +1,6 @@
 // Plays Junk Run in headed Chrome with real key presses and measures it: the title, Enter, the countdown, then
 // stop after stop on the real 60 s clock (planning a route on the district's road graph to each stop, steering
-// along it with W/A/S/D, hanging back from traffic, stopping in the ring and waiting for the crew), the dump at the
+// along it with W/A/S/D, stopping in the ring and waiting for the crew), the dump at the
 // transfer station that ends the shift, a pause, the result card, Enter again to restart, and a run at the crests
 // of Mason St for air.
 //
@@ -104,7 +104,6 @@ const truck = () =>
       x: t.x, z: t.z, y: t.y, heading: t.heading, vx: t.vx, vz: t.vz, grounded: t.grounded, airTime: t.airTime, bump: t.bump,
       phase: r.phase, stops: r.stops, target: { name: r.target.name, kind: r.target.kind, x: r.target.x, z: r.target.z },
       inRing: r.inRing, progress: r.progress, clock: r.clock, score: r.score, units: r.box.reduce((n, i) => n + i.units, 0), combo: r.combo.level, finished: r.finished, capacity: r.capacity,
-      traffic: __junk.traffic.vehicles.filter((v) => v.live && Math.hypot(v.x - t.x, v.z - t.z) < 60).map((v) => ({ x: v.x + v.offX, z: v.z + v.offZ })),
     };
   });
 const phase = () => page.evaluate(() => __junk.run.phase);
@@ -171,15 +170,15 @@ for (let leg = 0; leg < 60; leg++) {
     maxAir = Math.max(maxAir, t.airTime);
     if (t.bump > 2) bumps++;
     const toStop = Math.hypot(stop.x - t.x, stop.z - t.z);
-    const keys = pilot.keys(t, stop, t.traffic);
+    const keys = pilot.keys(t, stop);
     await hold("KeyA", keys.left);
     await hold("KeyD", keys.right);
     await hold("KeyW", keys.gas);
     await hold("KeyS", keys.brake);
-    // Pinned for 2.5 s, or held up behind traffic for 20 s: press R, as a player would.
+    // Pinned for 2.5 s: press R, as a player would.
     if (speed < 2.5 && toStop > 9) {
       stuckSince ||= Date.now();
-      if (Date.now() - stuckSince > (keys.waiting ? 20000 : 2500)) {
+      if (Date.now() - stuckSince > 2500) {
         await page.keyboard.press("KeyR");
         log.push({ event: "reset", x: Math.round(t.x), z: Math.round(t.z) });
         stuckSince = 0;

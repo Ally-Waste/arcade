@@ -10,9 +10,8 @@ export function createPilot(route, pace = 1) {
   let index = 0;
   let reversing = false;
   return {
-    // Which keys to hold now to follow the route and stop at `stop`. traffic: [{x, z}] of vehicles to hang back
-    // from when they sit in the truck's path; `waiting` says the truck is held up by one.
-    keys(t, stop, traffic = []) {
+    // Which keys to hold now to follow the route and stop at `stop`.
+    keys(t, stop) {
       const speed = Math.hypot(t.vx, t.vz);
       const toStop = Math.hypot(stop.x - t.x, stop.z - t.z);
       index = nearestIndex(route, t, index, 40);
@@ -26,18 +25,6 @@ export function createPilot(route, pace = 1) {
       // Brake so as to arrive at a stop: v = sqrt(2 a d) at 7 m/s², about a quarter of full braking, and hold the
       // brake in the ring.
       target = Math.min(target, Math.sqrt(2 * 7 * pace * Math.max(0, toStop - 1.5)));
-      const fx = Math.sin(t.heading), fz = Math.cos(t.heading);
-      let waiting = false;
-      for (const o of traffic) {
-        const dx = o.x - t.x, dz = o.z - t.z;
-        const along = dx * fx + dz * fz;
-        if (along < 0 || along > 12 + speed * 1.5 || Math.abs(dz * fx - dx * fz) > 2.4) continue;
-        const room = Math.sqrt(2 * 6 * Math.max(0, along - 8));
-        if (room < target) {
-          target = room;
-          waiting = room < 2;
-        }
-      }
       // Inside the ring and slow: stop here rather than circle the centre.
       if (toStop < 2 || (toStop < 5 && speed < 8)) return { left: false, right: false, gas: false, brake: speed > 0.2 };
       // Facing well away from the route at a crawl (after a stop, nose to a wall): back round, steering the
@@ -47,7 +34,7 @@ export function createPilot(route, pace = 1) {
       if (reversing) return { left: err < 0, right: err > 0, gas: false, brake: true };
       // Still rolling backwards: the gas is the brake.
       if (t.vx * Math.sin(t.heading) + t.vz * Math.cos(t.heading) < -0.5) return { left: false, right: false, gas: true, brake: false };
-      return { left: err > 0.04, right: err < -0.04, gas: speed < target - 0.5, brake: speed > target + 1 && speed > 0.5, waiting };
+      return { left: err > 0.04, right: err < -0.04, gas: speed < target - 0.5, brake: speed > target + 1 && speed > 0.5 };
     },
   };
 }

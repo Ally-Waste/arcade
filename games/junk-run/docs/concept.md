@@ -129,6 +129,7 @@ Nick on 2026-10-27: Ally's prospects are property managers, and an Ally truck re
 20. The clock is a pickup window (Reliability), said once during the countdown: "5 pickups · window closes in 60". Nowhere else.
 21. Grit. Climbing a steep block (15% or more, as Mason's 20.5%, Jones's 19.3% and Taylor's 18.7% blocks are) by 10 m or more without dropping below 3 m/s or hitting anything pays a small bonus with a GRIT! call-out.
 22. Recycling, honestly. Ally recycles some of what it hauls, but the share is not known and is probably small, so there are no percentages or diversion claims anywhere. In the finale the appliances (fridge, washer, dryer) peel off to a walled recycling bay at the back of the shed. Nothing else changes, and the card shows no recycling stat. The site's 99.7% show-up rate is not quoted either.
+23. No cars (supersedes 6 and 18). Nick: car crashes are too bad a look for this company. The cars and Muni buses are gone, and nothing the truck can hit is a vehicle. The cable cars stay as the city's life on the real California and Powell lines with their bells: one brakes to a stop at least 6 m short of the truck when it is on the rails ahead and waits, and a truck driven into one is halted softly, with no hit, effect, call-out or cost. Hits are only with buildings and walls.
 
 ## Changes from the concept
 

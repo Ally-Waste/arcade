@@ -101,7 +101,7 @@ function bell(out, sr, { at = 0, f, decay = 0.35, gain = 1, index = 2.2 }) {
 }
 
 // A dual-tone horn, two square tones a major third apart, buzzy through the horn's bell resonance, sounded in short
-// toots: the truck's friendly double toot (420 and 525 Hz) and a car's quick honk (higher, 520 and 650 Hz).
+// toots: the truck's friendly double toot, 420 and 525 Hz.
 function toots(sr, { tones, beeps }) {
   const end = beeps[beeps.length - 1][1] + 0.05;
   const out = samples(sr, end);
@@ -219,7 +219,6 @@ export const SOUNDS = {
     },
   },
   horn: { variants: 1, peak: 0.6, render: (sr) => toots(sr, { tones: [420, 525], beeps: [[0, 0.11], [0.19, 0.31]] }) },
-  honk: { variants: 2, peak: 0.35, render: (sr, rand) => toots(sr, { tones: [520 + 30 * rand(), 650 + 30 * rand()], beeps: [[0, 0.22]] }) },
 
   // The load. Each kind lands in the box with its own body: a couch is a soft heavy thud, a fridge a metal boom
   // with its shelves rattling, a washer a deeper boom with its drum knocking, a desk a wooden slam. Kinds without
