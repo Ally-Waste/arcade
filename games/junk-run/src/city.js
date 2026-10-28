@@ -92,7 +92,7 @@ export function buildCity(district, scene, { station = null, keepOut = () => fal
   }
 
   if (!sfGround.drawn) createScenery(district, scene);
-  const sfTrees = art ? buildTrees(art, scene, { groundAt: placeAt, district }) : { drawn: false };
+  const sfTrees = art ? buildTrees(art, scene, { groundAt: placeAt, keepOut }) : { drawn: false };
   parts.push(sfTrees);
   const streets = art ? buildStreets(art, scene, { groundAt: placeAt, district, keepOut: (x, z) => keepOut(x, z) || Boolean(station?.inside(x, z)) }) : { drawn: false };
   const furniture = createFurniture(district, scene, ground, { trees: !sfTrees.drawn, lights: !streets.drawn });

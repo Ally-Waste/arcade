@@ -1050,9 +1050,12 @@ function createTreeField(scene, sites, groundAt) {
 }
 
 // The art's street trees on the sidewalks, on the drawn ground, and Salesforce Park's on the Transit Center's roof. update(camera) re-levels them as the camera moves.
-export function buildTrees(art, scene, { groundAt }) {
+// keepOut(x, z): where no tree may stand (the course).
+export function buildTrees(art, scene, { groundAt, keepOut = () => false }) {
   const t0 = performance.now();
-  const { sites, offSidewalk, snapped } = treeSites(art.trees, blockLocator(art.blocks), groundAt);
+  const found = treeSites(art.trees, blockLocator(art.blocks), groundAt);
+  const { offSidewalk, snapped } = found;
+  const sites = found.sites.filter((s) => !keepOut(s.x, s.z));
   const park = roofParkSites(art);
   const field = createTreeField(scene, [...sites, ...park], groundAt);
   scene.add(field.group);
