@@ -8,6 +8,7 @@ import { RULES, createRun, stepRun } from "../src/run.js";
 import { STEP, createTruck, stepTruck } from "../src/truck.js";
 import { createWorld } from "../src/world.js";
 import { createPilot, plan } from "../tools/autopilot.mjs";
+import { simulate } from "../tools/simulate.mjs";
 
 const district = decodeDistrict(gunzipSync(readFileSync(new URL("../src/data/district.bin.gz", import.meta.url))));
 const world = createWorld(district);
@@ -66,4 +67,12 @@ test("on real streets, key-press steering serves two boxes, up Powell and back d
   assert.equal(run.stops, 9);
   assert.ok(maxY - minY > 25, `climbed ${maxY - minY} m`);
   assert.ok(air > 0.3, `longest air ${air} s`);
+});
+
+test("the clock economy: at the autopilot's pace 1.25 a shift lasts two to four minutes, at 0.8 at least a minute and a half", () => {
+  const steady = simulate(1.25);
+  assert.ok(steady.seconds >= 120 && steady.seconds <= 240, `pace 1.25: ${steady.seconds} s`);
+  assert.ok(steady.dumps >= 1, "it reaches the transfer station");
+  const careful = simulate(0.8);
+  assert.ok(careful.seconds >= 90 && careful.seconds <= steady.seconds, `pace 0.8: ${careful.seconds} s`);
 });

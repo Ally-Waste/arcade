@@ -90,3 +90,14 @@ Nick approved the concept on 2026-10-27 and took the recommended answers:
 3. Careless driving costs speed and the multiplier, nothing more. The game never scolds.
 
 Distances in the HUD are in feet and miles. The name stays Junk Run until one of the names above clears a trademark search.
+
+## Changes from the concept
+
+Made while building the loop on 2026-10-27. Run lengths come from `node games/junk-run/tools/simulate.mjs`, which plays whole shifts with the autopilot at three paces under the real rules.
+
+1. **A rank buys back a share of par, not a fixed time.** Fast returns 1.0 × par, OK 0.7 × par, Slow 0.3 × par; the station still pays 2 s a unit. With +8/+4/+1 s, every simulated shift ended between 80 and 116 s, whatever the pace, because a stop takes 15 to 40 s to reach and +8 s gives back too little of it. Shares of par give 148, 155 and 196 s at the autopilot's paces 0.8, 1 and 1.25 (1.25 tops out at 67 mph and takes corners near 20 mph), and they keep a far stop fair, which is where the long-haul idea in the bigger map was heading. The first stop reads "Fast +18".
+2. **Stops are curb lanes on real blocks, not intersections.** Each stop is written as a block of a named street and a curb side, and resolves at load against the district's centrelines, curb outlines and building fronts to a ring 3 m off the curb. The transfer station is on Harrison St between 4th and 3rd, the block beside the I-80 viaduct, and the district's southernmost stop. Freeways are not in the district file, so the viaduct's place is from the real map, not the data.
+3. **The ramp is three boxes of 4 to 6 stops.** Box one stays on the flats along Market and in SoMa, box two climbs Powell, box three crosses the Financial District to the top of Nob Hill. Each box's items fill the 8 units exactly, so the arrow turns to the station only with a full box, and each box ends in SoMa near the station. After box three the list loops from box two. Legs average about 30 s after the first box, longer than the concept's 20 s, because the station sits at the district's south edge.
+4. **The multiplier falls one step for every 4 s without a trick,** rather than all at once. A reset with R counts as a collision.
+5. **Near misses are built and tested but never fire yet.** No traffic or street furniture exists to pass, so the game hands the detector an empty list until traffic lands.
+6. **The result card shows the score, pounds hauled, communities served (one per stop) and the best multiplier.** The title shows the key row and the personal best, as Breezeway Rush's does. The game pauses itself when the window loses focus.
