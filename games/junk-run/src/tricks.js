@@ -4,10 +4,10 @@
 
 export const TRICKS = {
   air: 0.3, // s off the ground, counted on landing
-  driftSlip: 3, // m/s sideways
+  driftAngle: 0.25, // rad between the nose and the travel; steady cornering on grip peaks at yawLow / grip, 0.17
   driftSpeed: 7, // m/s
   driftHold: 1, // s
-  driftGrace: 0.25, // s the slip may dip under driftSlip, as it does when the slide swings the other way
+  driftGrace: 0.25, // s the slide may straighten, as it does when it swings the other way
   nearSpeed: 9, // m/s
   nearGap: 0.8, // m between the truck's side and the obstacle
   nearCooldown: 3, // s before the same obstacle counts again
@@ -21,7 +21,11 @@ export const TRICKS = {
 export const createCombo = () => ({ level: 1, idle: 0, best: 1 });
 export const createSense = () => ({ air: 0, drift: 0, lapse: 0, drifted: false, close: new Map(), cool: new Map(), time: 0 });
 
-const slip = (t) => t.vz * Math.sin(t.heading) - t.vx * Math.cos(t.heading);
+const slipAngle = (t) => {
+  const fx = Math.sin(t.heading);
+  const fz = Math.cos(t.heading);
+  return Math.atan2(Math.abs(t.vz * fx - t.vx * fz), Math.abs(t.vx * fx + t.vz * fz));
+};
 
 // The tricks finished during this step. `obstacles` are the circles {id, x, z, r} near the truck this step: street
 // furniture and, later, traffic. None exist yet, so the game passes an empty list.
@@ -34,7 +38,7 @@ export function detectTricks(sense, truck, dt, obstacles = [], k = TRICKS) {
     sense.air = 0;
   }
   const speed = Math.hypot(truck.vx, truck.vz);
-  if (Math.abs(slip(truck)) > k.driftSlip && speed > k.driftSpeed) {
+  if (slipAngle(truck) > k.driftAngle && speed > k.driftSpeed) {
     sense.drift += dt;
     sense.lapse = 0;
     if (sense.drift >= k.driftHold && !sense.drifted) {

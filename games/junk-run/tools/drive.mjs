@@ -172,17 +172,16 @@ for (let leg = 0; leg < 60; leg++) {
       midLoadShot = true;
       await shot("03-loading.png");
     }
-    // On the long straight down Market: a handbrake slide, steered into and out of, held past a second.
+    // On the long straight down Market: a handbrake slide, steered into and held past a second.
     if (!slid && loaded === 1 && toStop > 130 && speed > 18) {
       slid = true;
       const before = await truck();
       for (const k of [...held]) await hold(k, false);
       await page.keyboard.down("Space");
-      for (const [key, ms] of [["KeyD", 350], ["KeyA", 700], ["KeyD", 350]]) {
-        await page.keyboard.down(key);
-        await page.waitForTimeout(ms);
-        await page.keyboard.up(key);
-      }
+      await page.keyboard.down("KeyD");
+      await page.waitForTimeout(500);
+      await page.keyboard.up("KeyD");
+      await page.waitForTimeout(1000);
       await page.keyboard.up("Space");
       const after = await truck();
       check(after.combo > before.combo, `a held handbrake slide raises the multiplier (×${before.combo} → ×${after.combo})`);

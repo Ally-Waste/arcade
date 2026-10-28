@@ -18,11 +18,12 @@ test("airtime counts on landing, and only a real jump", () => {
 
 test("a drift counts once it has been held for a second", () => {
   const sense = createSense();
-  const sliding = () => truck({ vx: -5, vz: 12 }); // 5 m/s sideways at 13 m/s
+  const sliding = () => truck({ vx: -5, vz: 12 }); // 23° between the nose and the travel, at 13 m/s
   assert.deepEqual(run(sense, [...repeat(100, sliding), ...repeat(60, () => truck())]), [], "0.8 s and let go");
   assert.deepEqual(run(sense, repeat(130, sliding)), ["drift"]);
   assert.deepEqual(run(sense, repeat(240, sliding)), [], "one drift, one trick");
   assert.deepEqual(run(createSense(), repeat(130, () => truck({ vx: -5, vz: 3 }))), [], "too slow to be a drift");
+  assert.deepEqual(run(createSense(), repeat(240, () => truck({ vx: -2.2, vz: 20 }))), [], "a hard corner on grip is not a drift");
   const swing = [...repeat(60, sliding), ...repeat(18, () => truck()), ...repeat(70, () => truck({ vx: 5, vz: 12 }))];
   assert.deepEqual(run(createSense(), swing), ["drift"], "swinging the slide the other way keeps it going");
 });
