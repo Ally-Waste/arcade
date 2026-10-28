@@ -1,25 +1,28 @@
 // The city's look as data: the light, the fog, the ground colours, which neighbourhood a point is in, and the
 // facade style and colour each building wears. Nothing here touches the GPU, so the tests can read it.
 
-export const SUN = {
-  // From the scene toward the sun: low in the west-northwest, late afternoon.
-  toward: normalize([-0.8, 0.5, -0.34]),
-  colour: "#ffcb8e",
-  intensity: 4.1,
-};
-// Sky light comes mostly from the environment map; the hemisphere adds a little cool lift to the shadows.
-export const FILL = { sky: "#b9cbe8", ground: "#c49c7c", intensity: 0.35, environment: 0.85, floor: "#8b7c6c" };
+// The light is slop-sanfrancisco's golden-hour preset (js/lighting.js, MIT, see NOTICE.md). The sun stands 35 degrees
+// up in the north-northwest, so the chase camera looking southwest down Market St sees it side-lit from the right.
+export const SUN = { toward: normalize([-0.44, 0.58, -0.68]), colour: "#ffca92", intensity: 5.8 };
+// Sky light comes from the sky baked into the environment map; the hemisphere adds the sky's blue and a warm
+// terracotta bounce off the street.
+export const FILL = { sky: "#9abbe6", ground: "#c88a62", intensity: 1.48, environment: 0.54 };
 
-// Fog is thinner with height, so towers and hilltops stand out of the haze that swallows the flats.
-export const FOG = { colour: "#e7cdb6", near: 140, far: 760, lift: 110 };
+// Aerial perspective in post: surfaces fade into the sky's horizon colour through a haze that thins with height
+// (density per metre, scale height in metres). `far` and `lift` are how far city.js still draws small detail.
+export const FOG = { density: 0.00024, height: 900, far: 760, lift: 110 };
 
+// The Preetham sky and its clouds, and the two sky colours the city's materials read.
 export const SKY = {
-  zenith: "#7eaed6",
-  mid: "#b9cde0",
-  horizon: "#f1d3b6",
-  glow: "#ffd9a2",
-  // The marine layer sits on the western horizon.
-  bank: "#f6ebe4",
+  top: "#2c568c",
+  horizon: "#ebd1b5",
+  turbidity: 8,
+  rayleigh: 2.8,
+  mieCoefficient: 0.008,
+  mieDirectionalG: 0.88,
+  cloudCoverage: 0.36,
+  cloudDensity: 0.38,
+  exposure: 0.148,
 };
 
 export const PALETTE = {

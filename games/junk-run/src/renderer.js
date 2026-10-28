@@ -15,7 +15,15 @@ const SLOW_MS = 19.5;
 const SLOW_FRAMES = 240;
 
 export async function createRenderer(kind) {
-  const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: "high-performance", forceWebGL: kind === "webgpu-gl" });
+  // A reversed float depth buffer keeps road paint off the asphalt far away; the WebGL2 backend cannot resolve it.
+  // ?gpuTiming records GPU timestamps for measurement.
+  const renderer = new THREE.WebGPURenderer({
+    antialias: true,
+    powerPreference: "high-performance",
+    reversedDepthBuffer: kind !== "webgpu-gl" && "gpu" in navigator,
+    trackTimestamp: new URLSearchParams(location.search).has("gpuTiming"),
+    forceWebGL: kind === "webgpu-gl",
+  });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;

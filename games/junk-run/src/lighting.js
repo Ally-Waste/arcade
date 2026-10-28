@@ -1,150 +1,172 @@
-// Late-afternoon light: a low warm sun from the west-northwest, image-based sky light from the same sky the
-// player sees, peach haze, and a sky dome with the marine layer banked on the western horizon. The sun's shadow box
-// rides ahead of the camera, larger and finer on the high tier.
+// Ports slop-sanfrancisco js/lighting.js (MIT, see NOTICE.md), golden hour only: a Preetham SkyMesh with clouds, the
+// sky baked into a PMREM environment for image-based light, the r186 SunLight with its two-cascade shadow map, a
+// hemisphere fill, the live uniforms the city's materials read (cityUniforms), and the sky-matched aerial fog that the
+// post stack (sf/post.js) composes from depth. ?fog=clear|haze|marine picks the fog, as the source's settings do.
+// Changed from the source: no time-of-day presets or night sky; the shadow cascades are sized per quality tier.
 import * as THREE from "three/webgpu";
+import { Fn, If, abs, clamp, exp, float, length, max, min, mix, normalize, pmremTexture, select, sin, smoothstep, uniform, vec3, vec4 } from "three/tsl";
+import { SkyMesh } from "three/addons/objects/SkyMesh.js";
+import { SunLight } from "three/addons/lights/SunLight.js";
+import { SunLightNode } from "three/addons/lights/SunLightNode.js";
 import { gpu } from "./gpu.js";
 import { FILL, FOG, SKY, SUN } from "./look.js";
+import { installPost } from "./sf/post.js";
+import { cityUniforms } from "./sf/tsl-common.js";
 
+// The city's materials read these with the light: lit windows, wet roads and the warm bounce in street canyons.
+const CITY = { interiorGlow: 0.48, roadWetness: 0.28, canyonBounce: 0.52 };
+// Per tier: shadow map size per cascade and the reach of the cascades at street level (it grows with altitude).
 const SHADOWS = {
-  high: { half: 150, ahead: 95, map: 4096 },
-  low: { half: 95, ahead: 55, map: 2048 },
+  high: { map: 3072, far: 300 },
+  low: { map: 1536, far: 220 },
 };
-const SUN_DISTANCE = 800;
-const SKY_RADIUS = 1800;
+const FOGS = { clear: 0.25, haze: 1, marine: 0.35 };
 
 export function createLighting(scene) {
-  scene.fog = new THREE.Fog(FOG.colour, FOG.near, FOG.far);
+  const renderer = gpu.renderer;
+  renderer.library.addLight(SunLightNode, SunLight);
   const toward = new THREE.Vector3(...SUN.toward);
-  scene.environment = environment(toward);
+
+  // SkyMesh draws the whole sky, so the scene keeps no background: a colour there would clear the first shadow
+  // cascade while the second renders.
+  scene.background = null;
+  scene.fog = null;
+  const sky = new SkyMesh();
+  sky.scale.setScalar(200000);
+  sky.turbidity.value = SKY.turbidity;
+  sky.rayleigh.value = SKY.rayleigh;
+  sky.mieCoefficient.value = SKY.mieCoefficient;
+  sky.mieDirectionalG.value = SKY.mieDirectionalG;
+  sky.cloudScale.value = 0.00018;
+  sky.cloudSpeed.value = 0.000015;
+  sky.cloudCoverage.value = SKY.cloudCoverage;
+  sky.cloudDensity.value = SKY.cloudDensity;
+  sky.cloudElevation.value = 0.52;
+  sky.sunPosition.value.copy(toward);
+  // SkyMesh's raw radiance (EE = 1000) brought into the exposure-1 range
+  const skyExposure = uniform(SKY.exposure);
+  const rawSky = sky.material.colorNode;
+  sky.material.colorNode = Fn(() => vec4(rawSky.rgb.mul(skyExposure), float(1.0)))();
+  // With a reversed depth buffer the far plane is z = 0, where SkyMesh would put it at z = w.
+  if (renderer.reversedDepthBuffer) {
+    const rawVertex = sky.material.vertexNode;
+    sky.material.vertexNode = Fn(() => {
+      const pos = rawVertex.toVar();
+      pos.z.assign(0.0);
+      return pos;
+    })();
+  }
+  scene.add(sky);
+
+  // The sky without its sun disc, prefiltered into the environment map.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  sky.showSunDisc.value = 0;
+  envScene.add(sky);
+  const env = pmrem.fromScene(envScene, 0, 0.1, 100);
+  sky.showSunDisc.value = 1;
+  scene.add(sky);
+  scene.environment = env.texture;
   scene.environmentIntensity = FILL.environment;
-  scene.add(new THREE.HemisphereLight(FILL.sky, FILL.ground, FILL.intensity));
-  const sun = new THREE.DirectionalLight(SUN.colour, SUN.intensity);
+
+  // The sun shines from its position toward the origin; its shadow cascades fit themselves to the view each frame.
+  const sun = new SunLight(SUN.colour, SUN.intensity);
+  sun.position.copy(toward);
   sun.castShadow = true;
-  sun.shadow.bias = -0.0002;
-  sun.shadow.normalBias = 0.04;
-  scene.add(sun, sun.target);
+  sun.shadow.camera.near = 0.5;
+  sun.shadow.normalBias = 0.05;
+  scene.add(sun);
+  const maxTexture = renderer.backend.device?.limits.maxTextureDimension2D ?? renderer.backend.gl?.getParameter(renderer.backend.gl.MAX_TEXTURE_SIZE) ?? 4096;
   let shadow;
   const fit = () => {
     shadow = SHADOWS[gpu.tier];
-    sun.shadow.mapSize.set(shadow.map, shadow.map);
-    sun.shadow.map?.dispose();
-    sun.shadow.map = null;
-    Object.assign(sun.shadow.camera, { left: -shadow.half, right: shadow.half, top: shadow.half, bottom: -shadow.half, near: 1, far: SUN_DISTANCE * 2 });
-    sun.shadow.camera.updateProjectionMatrix();
+    const map = Math.min(shadow.map, Math.floor(maxTexture / 2));
+    sun.shadow.mapSize.set(map, map);
   };
   fit();
   gpu.onTier(fit);
 
-  // The shadow camera's axes, for snapping its centre to whole texels so shadows do not crawl as it moves.
-  const back = toward.clone().negate();
-  const right = new THREE.Vector3().crossVectors(back, new THREE.Vector3(0, 1, 0)).normalize();
-  const up = new THREE.Vector3().crossVectors(right, back);
-  const centre = new THREE.Vector3();
-  const forward = new THREE.Vector3();
+  scene.add(new THREE.HemisphereLight(FILL.sky, FILL.ground, FILL.intensity));
 
-  const sky = skyDome(toward, SKY_RADIUS);
-  const disc = sunDisc();
-  scene.add(sky, disc);
+  cityUniforms.uSunColor.value.set(SUN.colour);
+  cityUniforms.uSkyTopColor.value.set(SKY.top);
+  cityUniforms.uSkyHorizonColor.value.set(SKY.horizon);
+  cityUniforms.uSkySunDir.value.copy(toward);
+  cityUniforms.uInteriorGlow.value = CITY.interiorGlow;
+  cityUniforms.uRoadWetness.value = CITY.roadWetness;
+  cityUniforms.uCanyonBounce.value = CITY.canyonBounce;
+
+  const preset = new URLSearchParams(location.search).get("fog");
+  const fogKind = preset in FOGS ? preset : "haze";
+  const fog = {
+    density: uniform(FOG.density * FOGS[fogKind]),
+    height: uniform(FOG.height),
+    marine: uniform(fogKind === "marine" ? 1 : 0),
+    layerTop: uniform(200),
+    time: uniform(0),
+  };
+
+  // Sky-matched aerial perspective: distant surfaces fade into the baked sky radiance just above the horizon in their
+  // view direction (sun glow included), through a haze layer that thins with height. The marine preset integrates a
+  // smooth 80 m deck over the west of the city instead.
+  const aerialFog = (positionWorld, cameraPosition) => {
+    const toFrag = positionWorld.sub(cameraPosition);
+    const dist = length(toFrag);
+    const dir = toFrag.div(max(dist, 0.001));
+    const horizonDir = normalize(vec3(dir.x, max(dir.y, 0.015), dir.z));
+    const colour = Fn(() => {
+      const c = vec3(0.7, 0.76, 0.8).toVar();
+      If(fog.marine.lessThan(0.5), () => {
+        c.assign(pmremTexture(env.texture, horizonDir, float(0.3)).rgb);
+      });
+      return c;
+    })();
+    const amount = Fn(() => {
+      const ya = max(positionWorld.y, 0.0);
+      const yb = max(cameraPosition.y, 0.0);
+      const dy = yb.sub(ya);
+      const opticalDepth = float(0).toVar();
+      If(fog.marine.greaterThan(0.5), () => {
+        const primitive = (y) => {
+          const lo = fog.layerTop.sub(40);
+          const t = clamp(y.sub(lo).div(80), 0, 1).toVar();
+          return min(y, lo).add(t.mul(float(1).sub(t.mul(t).mul(float(1).sub(t.mul(0.5))))).mul(80));
+        };
+        const layerMean = select(abs(dy).greaterThan(1), primitive(yb).sub(primitive(ya)).div(dy), float(1).sub(smoothstep(fog.layerTop.sub(40), fog.layerTop.add(40), ya)));
+        const west = float(1).sub(smoothstep(-7000, -500, positionWorld.x.add(cameraPosition.x).mul(0.5)));
+        const drift = sin(positionWorld.x.mul(0.0008).sub(fog.time.mul(0.018)))
+          .mul(sin(positionWorld.z.mul(0.0011).add(fog.time.mul(0.005))))
+          .mul(0.18)
+          .add(0.82);
+        const haze = fog.density.mul(dist).mul(float(900).div(yb.add(900)));
+        opticalDepth.assign(dist.mul(layerMean).mul(mix(0.0015, 0.006, west)).mul(drift).add(haze.mul(haze)));
+      }).Else(() => {
+        const H = fog.height;
+        const ea = exp(ya.div(H).negate());
+        const eb = exp(yb.div(H).negate());
+        const meanDensity = select(abs(dy).greaterThan(1.0), ea.sub(eb).mul(H).div(dy), ea);
+        const tau = fog.density.mul(dist).mul(meanDensity);
+        opticalDepth.assign(tau.mul(tau));
+      });
+      return float(1).sub(exp(opticalDepth.negate()));
+    })();
+    return { colour, amount };
+  };
+  installPost(scene, { aerialFog, marine: fog.marine });
 
   return {
     update(camera, groundAt) {
-      camera.getWorldDirection(forward);
-      forward.y = 0;
-      forward.normalize();
-      centre.copy(camera.position).addScaledVector(forward, shadow.ahead);
-      centre.y = groundAt(centre.x, centre.z);
-      const texel = (shadow.half * 2) / shadow.map;
-      const r = centre.dot(right);
-      const u = centre.dot(up);
-      centre.addScaledVector(right, Math.round(r / texel) * texel - r).addScaledVector(up, Math.round(u / texel) * texel - u);
-      sun.target.position.copy(centre);
-      sun.position.copy(centre).addScaledVector(toward, SUN_DISTANCE);
-      sky.position.copy(camera.position);
-      disc.position.copy(camera.position).addScaledVector(toward, SKY_RADIUS * 0.9);
+      const t = performance.now() / 1000;
+      fog.time.value = t;
+      fog.layerTop.value = 200 + Math.sin(t * 0.006) * 40;
+      // Inside the marine deck the sun dims.
+      const within = fog.marine.value > 0.5 ? 1 - Math.max(0, Math.min(1, (camera.position.y - fog.layerTop.value + 40) / 80)) : 0;
+      sun.intensity = SUN.intensity * (1 - within * 0.68);
+      sky.showSunDisc.value = 1 - within * 0.8;
+      // The cascades split [near, far] between uniform and logarithmic; keep far short at street level so the near
+      // cascade stays sharp, and reach farther with altitude above the ground under the camera.
+      const altitude = Math.max(0, camera.position.y - groundAt(camera.position.x, camera.position.z));
+      sun.shadow.camera.far = Math.max(shadow.far, Math.min(720, shadow.far - 40 + altitude * 1.6));
     },
   };
-}
-
-// Vertex colours on a dense sphere: haze at the horizon matching the fog, blue overhead, a warm glow around the
-// sun, and a lumpy bank of marine layer low in the west.
-const SKY_COLOURS = [FOG.colour, SKY.horizon, SKY.mid, SKY.zenith, SKY.glow, SKY.bank].map((c) => new THREE.Color(c));
-function skyColour(dir, toward, c) {
-  const [fog, horizon, mid, zenith, glow, bank] = SKY_COLOURS;
-  const e = dir.y;
-  if (e < 0.02) c.copy(fog).lerp(horizon, Math.max(0, e / 0.02));
-  else if (e < 0.25) c.copy(horizon).lerp(mid, (e - 0.02) / 0.23);
-  else c.copy(mid).lerp(zenith, Math.min(1, (e - 0.25) / 0.6));
-  const az = Math.atan2(dir.z, dir.x);
-  const west = Math.max(0, -dir.x / (Math.hypot(dir.x, dir.z) || 1));
-  const crest = 0.045 + 0.03 * Math.sin(az * 9) + 0.018 * Math.sin(az * 23 + 1) + 0.012 * Math.sin(az * 41);
-  const inBank = Math.pow(west, 1.5) * (1 - THREE.MathUtils.smoothstep(e, crest * 0.6, crest + 0.03));
-  c.lerp(bank, inBank * 0.85);
-  const sun = Math.max(0, dir.dot(toward));
-  return c.lerp(glow, Math.pow(sun, 5) * 0.55 + Math.pow(sun, 40) * 0.35);
-}
-
-function skyDome(toward, radius) {
-  const geometry = new THREE.SphereGeometry(radius, 96, 48);
-  const pos = geometry.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
-  const c = new THREE.Color();
-  const dir = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) skyColour(dir.fromBufferAttribute(pos, i).normalize(), toward, c).toArray(colors, i * 3);
-  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  const sky = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
-  sky.renderOrder = -1;
-  sky.frustumCulled = false;
-  return sky;
-}
-
-function sunDisc() {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 128;
-  const ctx = canvas.getContext("2d");
-  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0, "rgba(255,250,232,1)");
-  g.addColorStop(0.12, "rgba(255,240,205,1)");
-  g.addColorStop(0.2, "rgba(255,214,150,0.45)");
-  g.addColorStop(1, "rgba(255,200,140,0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, fog: false, depthWrite: false, blending: THREE.AdditiveBlending, transparent: true }));
-  sprite.scale.setScalar(260);
-  sprite.renderOrder = -0.5;
-  sprite.frustumCulled = false;
-  return sprite;
-}
-
-// The same sky as an equirectangular image, with a warm city floor below the horizon, prefiltered for image-based
-// light and reflections.
-function environment(toward) {
-  const W = 256;
-  const H = 128;
-  const data = new Float32Array(W * H * 4);
-  const c = new THREE.Color();
-  const floor = new THREE.Color(FILL.floor);
-  const dir = new THREE.Vector3();
-  for (let j = 0; j < H; j++)
-    for (let i = 0; i < W; i++) {
-      const phi = ((i + 0.5) / W) * Math.PI * 2;
-      const theta = ((j + 0.5) / H) * Math.PI;
-      dir.set(-Math.cos(phi) * Math.sin(theta), Math.cos(theta), Math.sin(phi) * Math.sin(theta));
-      skyColour(dir, toward, c);
-      if (dir.y < -0.02) c.lerp(floor, Math.min(1, (-dir.y - 0.02) * 6));
-      const k = ((H - 1 - j) * W + i) * 4;
-      data[k] = c.r;
-      data[k + 1] = c.g;
-      data[k + 2] = c.b;
-      data[k + 3] = 1;
-    }
-  const texture = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
-  texture.mapping = THREE.EquirectangularReflectionMapping;
-  texture.needsUpdate = true;
-  const pmrem = new THREE.PMREMGenerator(gpu.renderer);
-  const target = pmrem.fromEquirectangular(texture);
-  pmrem.dispose();
-  texture.dispose();
-  return target.texture;
 }
