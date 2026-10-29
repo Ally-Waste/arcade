@@ -17,7 +17,8 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: "index.html",
-        ...Object.fromEntries(GAMES.map(({ slug }) => [slug, `${slug}/index.html`])),
+        // Games with their own site (an href) have no page here.
+        ...Object.fromEntries(GAMES.filter((game) => !game.href).map(({ slug }) => [slug, `${slug}/index.html`])),
       },
       output: {
         manualChunks: {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import worker from "../worker/index.js";
-import { GAMES, previewMedia } from "../src/games.js";
+import { GAMES, gameHref, previewMedia } from "../src/games.js";
 import { galleryHTML } from "../src/gallery-html.js";
 
 const assets = { fetch: async (request) => new Response(`asset ${new URL(request.url).pathname}`) };
@@ -26,13 +26,17 @@ test("the gallery and game pages are served as assets, kept out of search", asyn
   }
 });
 
-test("every game has its page, its preview media, and a card linking to it", () => {
+test("every game has its page or its own site, its preview media, and a card crediting its author", () => {
   const html = galleryHTML(GAMES);
-  for (const { slug } of GAMES) {
-    assert.ok(existsSync(new URL(`../${slug}/index.html`, import.meta.url)), `${slug}/index.html`);
+  for (const game of GAMES) {
+    const { slug, href, author } = game;
+    if (href) assert.match(href, /^https:\/\//, `${slug} links to its own site`);
+    else assert.ok(existsSync(new URL(`../${slug}/index.html`, import.meta.url)), `${slug}/index.html`);
     for (const file of Object.values(previewMedia(slug)))
       assert.ok(existsSync(new URL(`../public${file}`, import.meta.url)), file);
-    assert.match(html, new RegExp(`href="/${slug}/"`));
+    assert.ok(html.includes(`href="${gameHref(game)}"`), `${slug} card links to ${gameHref(game)}`);
+    assert.ok(author, `${slug} has an author`);
+    assert.ok(html.includes(`> by ${author}<`), `${slug} card credits ${author}`);
   }
   assert.ok(readFileSync(new URL("../index.html", import.meta.url), "utf8").includes("<!-- games -->"));
 });

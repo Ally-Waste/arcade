@@ -81,6 +81,14 @@
   color: var(--pale);
   text-shadow: 0 0 14px var(--glow);
 }
+.game-name { display: flex; flex-direction: column; gap: clamp(6px, 1.4cqi, 10px); min-width: 0; }
+/* The author, in the sentence face, under the title. */
+.game-author {
+  font: 500 clamp(12px, 2cqi, 16px)/1.2 var(--sans);
+  text-transform: none;
+  color: var(--ink-mute);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+}
 .game-title svg { color: var(--ink); opacity: 0.7; transition: transform 0.24s var(--ease-out), opacity 0.24s ease; }
 /* The pool of light the card throws on the floor. It holds still while the
    card lifts, so the card rises off it. */
