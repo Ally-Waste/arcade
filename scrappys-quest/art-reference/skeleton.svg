@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Reference mannequin for hero rigs and gear overlays. Not loaded by the game.
+       Every hero squirrel and every gear piece is drawn against exactly this geometry.
+       Facing right. Ground point (256, 490).
+
+       Morphology rule: arms hang from the shoulders at the TOP CORNERS of the torso and run
+       down its sides. They never start in the middle of the chest. The near arm begins with a
+       sleeve cap in the shirt colour that overlaps the torso's top-front edge and has an outline
+       only on its outer edge, so it reads as the shoulder, not a separate tube. -->
+  <rect width="512" height="512" fill="#f4f1e8"/>
+  <line x1="0" y1="490" x2="512" y2="490" stroke="#999" stroke-dasharray="6 6"/>
+
+  <!-- tail: pivot (206 425). Free shape, behind everything. -->
+  <g id="skeleton-tail" data-pivot="206 425" opacity="0.5">
+    <path d="M206 425 Q120 440 70 380 Q30 300 70 200 Q110 140 170 170 Q130 250 180 330 Q205 380 206 425 Z" fill="#c9b49a" stroke="#555" stroke-width="3"/>
+  </g>
+
+  <!-- armBack: pivot (214 318), the far shoulder, tucked behind the torso's top-back corner.
+       Mostly hidden by the body; only the forearm and paw show. Paw centre (196 398), r 18. -->
+  <g id="skeleton-armBack" data-pivot="214 318">
+    <path d="M204 312 Q222 306 226 322 L208 396 L186 392 Z" fill="#b9a58c" stroke="#555" stroke-width="3"/>
+    <circle cx="196" cy="398" r="18" fill="#a8947b" stroke="#555" stroke-width="3"/>
+  </g>
+
+  <!-- legBack: pivot (216 446), hip. Foot: ellipse centre (214 472) radii 36 x 14, sole at y 486. -->
+  <g id="skeleton-legBack" data-pivot="216 446">
+    <rect x="200" y="438" width="30" height="30" fill="#b9a58c" stroke="#555" stroke-width="3"/>
+    <ellipse cx="214" cy="472" rx="36" ry="14" fill="#a8947b" stroke="#555" stroke-width="3"/>
+  </g>
+
+  <!-- body: pivot (244 446). Pear-shaped torso: narrow rounded shoulders at the top
+       (shoulder corners near (214 314) and (288 314)), wider at the hips (x 182-318 at y 420),
+       bottom at y 444. Vests cover this shape; the base shirt is drawn inside it. -->
+  <g id="skeleton-body" data-pivot="244 446">
+    <path d="M222 300 Q250 292 280 300 Q302 308 306 330 Q320 380 318 420 Q316 446 250 446 Q184 446 182 420 Q180 380 196 330 Q200 308 222 300 Z" fill="#d8c8b0" stroke="#555" stroke-width="3"/>
+    <ellipse cx="262" cy="384" rx="30" ry="46" fill="#efe3cf"/>
+  </g>
+
+  <!-- legFront: pivot (272 446), hip. Foot: ellipse centre (278 474) radii 40 x 15, sole at y 488, toe right. -->
+  <g id="skeleton-legFront" data-pivot="272 446">
+    <rect x="258" y="438" width="30" height="30" fill="#c9b49a" stroke="#555" stroke-width="3"/>
+    <ellipse cx="278" cy="474" rx="40" ry="15" fill="#b9a58c" stroke="#555" stroke-width="3"/>
+  </g>
+
+  <!-- head: pivot (254 305), neck. Skull: ellipse centre (262 205) radii 96 x 86 (top at y 119),
+       overlapping the top of the torso so there is no visible neck. Hats sit on the skull top
+       (band about y 150-165, crown up to y 95). Ears rise from about (215 125) and (290 120) to
+       y 70. Snout points right to about x 372 at y 230. Eye at (305 190). -->
+  <g id="skeleton-head" data-pivot="254 305">
+    <ellipse cx="262" cy="205" rx="96" ry="86" fill="#c9b49a" stroke="#555" stroke-width="3"/>
+    <path d="M300 210 Q372 205 372 235 Q360 262 300 258 Z" fill="#efe3cf" stroke="#555" stroke-width="3"/>
+    <circle cx="305" cy="190" r="10" fill="#333"/>
+    <path d="M205 135 L215 70 L240 125 Z" fill="#b9a58c" stroke="#555" stroke-width="3"/>
+    <path d="M280 120 L300 68 L318 128 Z" fill="#b9a58c" stroke="#555" stroke-width="3"/>
+    <line x1="160" y1="158" x2="364" y2="158" stroke="#e33" stroke-width="2" stroke-dasharray="5 4"/>
+  </g>
+
+  <!-- armFront: pivot (288 316), the near shoulder at the torso's top-front corner.
+       Sleeve cap: a rounded cap (centre about (288 324), radius 20) in the SHIRT colour that sits
+       over the torso edge, outlined only on its outer (front and top) edge. The arm then runs down
+       the torso's front edge to the paw. Paw centre (312 402), radius 20.
+       Tools are gripped at the paw, grip point (312 402). In the rest pose a tool's working end
+       points down and forward (toward about (400 488)), like a grabber held at the side. -->
+  <g id="skeleton-armFront" data-pivot="288 316">
+    <path d="M296 330 L322 394 L300 400 L282 338 Z" fill="#b9a58c" stroke="#555" stroke-width="3"/>
+    <path d="M270 322 Q272 304 290 304 Q308 306 310 326 Q306 340 292 342 Q276 340 270 322 Z" fill="#d8c8b0"/>
+    <path d="M270 322 Q272 304 290 304 Q308 306 310 326" fill="none" stroke="#555" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="312" cy="402" r="20" fill="#a8947b" stroke="#555" stroke-width="3"/>
+    <line x1="312" y1="402" x2="400" y2="488" stroke="#e33" stroke-width="3" stroke-dasharray="6 4"/>
+  </g>
+</svg>
