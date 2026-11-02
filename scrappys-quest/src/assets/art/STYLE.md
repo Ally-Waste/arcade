@@ -25,9 +25,9 @@ Each rig SVG has these top-level groups in this order, each with `id="<file>-<pa
 | legFront | 272 446 | near leg, foot ellipse centre (278 474) radii 40 × 15, toe right |
 | head | 254 305 | skull ellipse centre (262 205) radii 96 × 86, ears, face, snout to x 372 |
 | headHurt | 254 305 | the same head with squeezed-shut eyes and an "oof" mouth |
-| armFront | 288 316 | near arm: sleeve cap at the shoulder, then down the torso's front edge, paw centre (312 402) r 20 |
+| armFront | 288 316 | near arm: round shoulder on the pivot, short sleeve, fur forearm, paw centre (312 402) r 19 |
 
-**Morphology (important):** arms hang from the shoulders at the top corners of the torso and run down its sides; they never start in the middle of the chest. The near arm (armFront) begins with a rounded sleeve cap in the shirt colour (centre about (288 324), radius 20) that overlaps the torso's top-front edge and is outlined only on its outer edge, so it reads as the shoulder. The far arm (armBack) sits behind the torso so mostly its paw shows. The skull overlaps the top of the torso so there's no visible neck. Check this in the rendered PNG before finishing.
+**Morphology (important):** arms hang from the shoulders at the top corners of the torso and run down its sides; they never start in the middle of the chest. Each arm is one continuous limb so it reads the same at any rotation: a round shoulder centred on the part's pivot, a short sleeve in the shirt colour that tapers down the arm and ends in a hem, a fur forearm with a slight bend at the elbow (elbow back, paw forward) tapering to the wrist, and a fist with the thumb wrapped over the grip. Everything is outlined all round. Near arm: shoulder (288 321) r 22, elbow (295 360), paw (312 402); far arm: shoulder (214 322) r 20, elbow (208 360), paw (196 398). The far arm sits behind the torso so mostly its forearm and paw show. The skull overlaps the top of the torso so there's no visible neck. Check this in the rendered PNG before finishing.
 
 Paws and feet are bare (gear covers them). The body group includes a simple base shirt so the squirrel never looks undressed.
 
@@ -40,9 +40,9 @@ Paws and feet are bare (gear covers them). The body group includes a simple base
 Each gear piece is one SVG in `gear/<slot>/<id>.svg` with `viewBox="0 0 512 512"`, drawn over the skeleton, and nothing else in the file. Its top-level groups are named `<id>-<part>` with **the same `data-pivot` as that skeleton part**, and `data-layer="above"` (drawn just above that part) or `data-layer="below"` (just below it). The game rotates each group with its part, and also uses the whole SVG, trimmed, as the inventory icon, so the pieces should look good together too.
 
 - **head** (`<id>-head`, above): sits on the skull top. Leave the face (eye at (305 190), snout) visible.
-- **body** (`<id>-body`, above): covers the pear-shaped torso. Vests are open-sided over the shirt; jackets cover it. Sleeves, if any, go on `<id>-armFront`/`<id>-armBack` groups (above) as a sleeve cap matching the arm's shoulder cap.
+- **body** (`<id>-body`, above): covers the pear-shaped torso. Vests are open-sided over the shirt; jackets cover it. Sleeves, if any, go on `<id>-armFront`/`<id>-armBack` groups (above), following the arm's taper a few units wider than the shirt sleeve so it never peeks out.
 - **feet** (`<id>-legFront` and `<id>-legBack`, above): cover each foot ellipse and the lower leg, soles on y 486–488.
-- **hands** (`<id>-armFront` and `<id>-armBack`, above): cover each paw circle plus a cuff up the arm.
+- **hands** (`<id>-armFront` and `<id>-armBack`, above): cover each fist (a little larger than the paw, thumb included on the near arm) plus a cuff that hugs the forearm, following its taper.
 - **weapon** (`<id>-armFront`, **below**, so the paw wraps the handle): gripped at (312 402). In the rest pose the tool's working end points down and forward toward about (400 488). Tools may extend outside the 512 box a little.
 
 Each type must look clearly different in shape, not just colour, because players compare them on the character.

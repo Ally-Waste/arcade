@@ -4,9 +4,9 @@
        Facing right. Ground point (256, 490).
 
        Morphology rule: arms hang from the shoulders at the TOP CORNERS of the torso and run
-       down its sides. They never start in the middle of the chest. The near arm begins with a
-       sleeve cap in the shirt colour that overlaps the torso's top-front edge and has an outline
-       only on its outer edge, so it reads as the shoulder, not a separate tube. -->
+       down its sides. They never start in the middle of the chest. Each arm is one continuous limb:
+       a round shoulder centred on the pivot, a short tapering sleeve in the shirt colour, the fur
+       forearm and the fist, outlined all round so it reads the same at any rotation. -->
   <rect width="512" height="512" fill="#f4f1e8"/>
   <line x1="0" y1="490" x2="512" y2="490" stroke="#999" stroke-dasharray="6 6"/>
 
