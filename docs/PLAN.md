@@ -22,4 +22,4 @@ Each step is one branch, stacked on the previous one, and ends in a check that p
 
 ## Phone numbers
 
-None yet. Open `/?measure=1` on the phone, wait for the card, tap Copy, paste here with the device name.
+None yet. Open `/breezeway-rush/?measure=1` on the phone, wait for the card, tap Copy, paste here with the device name.

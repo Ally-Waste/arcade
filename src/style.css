@@ -1,129 +1,6 @@
-@font-face {
-  font-family: Geist;
-  src: url("../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Geist Pixel";
-  src: url("/geist-pixel-square.woff2") format("woff2");
-  font-weight: 400;
-  font-display: swap;
-}
-
-/* Tokens follow the Ally Waste brand system used on allywaste.com: Night
-   surfaces, Forest as the green-black, Ally Green for marks, Medium Green for
-   buttons with white text, Pale Green for accent text on dark. Geist Pixel is
-   the display face for the lockup and every number; Geist carries sentences. */
-:root {
-  --night: #262626;
-  --night-2: #2b2b2b;
-  --night-3: #202020;
-  --forest: #222e18;
-  --green: #7eb141;
-  --green-deep: #598227;
-  --green-hover: #446b1d;
-  --pale: #daecc8;
-  --ink: #fff;
-  --ink-soft: #f4f4f4;
-  --ink-mute: rgba(244, 244, 244, 0.68);
-  --ink-faint: rgba(244, 244, 244, 0.5);
-  --line: rgba(255, 255, 255, 0.12);
-  --line-faint: rgba(255, 255, 255, 0.08);
-  --sans: Geist, system-ui, sans-serif;
-  --pixel: "Geist Pixel", monospace;
-  --r-button: 8px;
-  --r-block: 12px;
-  --glow: rgba(126, 177, 65, 0.55);
-  --glow-soft: rgba(126, 177, 65, 0.22);
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --gutter: max(clamp(16px, 5vw, 72px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
-  --content: 1160px;
-  --stage-h: clamp(460px, 68vh, 760px);
-  --horizon: var(--stage-h);
-  color-scheme: dark;
-}
-* { box-sizing: border-box; }
-html { background: var(--night); }
-body {
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  font: 400 16px/1.6 var(--sans);
-  color: var(--ink);
-  background: var(--night);
-  -webkit-font-smoothing: antialiased;
-}
-#app { display: contents; }
-main { flex: 1 0 auto; }
-
-/* The light floor. The stage stands on a glowing horizon and a perspective
-   grid in Ally Green recedes beneath the sentence and the footer, the way the
-   light-cycle arenas drew their ground. Pure CSS, and still when the system
-   asks for reduced motion. */
-main { position: relative; }
-.floor {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-.floor::before {
-  content: "";
-  position: absolute;
-  left: -40%;
-  right: -40%;
-  top: var(--horizon);
-  height: 1400px;
-  transform-origin: 50% 0;
-  transform: perspective(520px) rotateX(74deg);
-  background-image:
-    linear-gradient(to right, rgba(126, 177, 65, 0.5) 2px, transparent 2px),
-    linear-gradient(to bottom, rgba(126, 177, 65, 0.5) 2px, transparent 2px);
-  background-size: 120px 120px;
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85), #000 25%, transparent 78%);
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85), #000 25%, transparent 78%);
-  animation: floor 3s linear infinite;
-}
-.floor::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(var(--horizon) - 1px);
-  height: 2px;
-  background: linear-gradient(to right, transparent, var(--green) 20%, var(--pale) 50%, var(--green) 80%, transparent);
-  box-shadow: 0 0 16px 2px var(--glow), 0 0 80px 20px var(--glow-soft);
-}
-@keyframes floor { to { background-position: 0 120px; } }
-.company, footer { position: relative; z-index: 1; }
+.company { position: relative; z-index: 1; }
 /* Above the scanline layer, so the scene itself stays crisp. */
 .game-stage { position: relative; z-index: 61; }
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  pointer-events: none;
-  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 4px);
-}
-button, input, select { font: inherit; }
-button { border: 0; background: none; color: inherit; cursor: pointer; padding: 0; }
-button:disabled { cursor: default; }
-a { color: inherit; }
-h1, h2, h3, p { margin: 0; }
-:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
-[hidden] { display: none !important; }
-.pixel { font-family: var(--pixel); font-weight: 400; }
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
-.skip-link { position: fixed; left: 16px; top: -60px; z-index: 100; padding: 10px 16px; border-radius: var(--r-button); background: var(--green-deep); color: var(--ink); }
-.skip-link:focus { top: 12px; }
-button, a { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
 /* Buttons: the brand's main button, Medium Green with white text, and a
    quiet text link for secondary actions. */
@@ -182,25 +59,6 @@ kbd {
   background: rgba(255, 255, 255, 0.06);
 }
 
-/* Header: the brand lockup and one link out to the company site. */
-.site-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  height: 72px;
-  padding: 0 var(--gutter);
-  max-width: calc(var(--content) + 2 * var(--gutter));
-  margin: 0 auto;
-}
-.brand { display: flex; align-items: center; gap: 14px; text-decoration: none; }
-.brand-art { --h: 24px; display: inline-flex; align-items: center; height: var(--h); gap: calc(var(--h) * 59 / 178); }
-.brand-leaf, .brand-wordmark { display: block; height: 100%; -webkit-mask: url("/ally-logo.svg") no-repeat; mask: url("/ally-logo.svg") no-repeat; -webkit-mask-size: auto 100%; mask-size: auto 100%; }
-.brand-leaf { width: calc(var(--h) * 176 / 178); -webkit-mask-position: left center; mask-position: left center; background: var(--green); }
-.brand-wordmark { width: calc(var(--h) * 720 / 178); -webkit-mask-position: right center; mask-position: right center; background: var(--ink); }
-.arcade-word { font: 20px var(--pixel); color: var(--pale); padding-left: 14px; border-left: 1px solid var(--line); line-height: 24px; text-shadow: 0 0 14px var(--glow); }
-.site-link { font: 500 14px var(--sans); color: var(--ink-mute); text-decoration: none; transition: color 0.2s ease; }
-.site-link:hover { color: var(--ink); }
 
 /* The stage. On desktop a rounded block inside the gutters; on phones it
    fills the screen below the header. */
@@ -408,17 +266,6 @@ main { display: block; }
   padding: 56px var(--gutter) 88px;
 }
 .company p { max-width: 44ch; font-size: 17px; line-height: 1.5; color: var(--ink-soft); text-wrap: balance; text-shadow: 0 1px 12px var(--night), 0 0 24px var(--night); }
-footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  width: 100%;
-  max-width: var(--content);
-  margin: 0 auto;
-  padding: 12px var(--gutter) calc(18px + env(safe-area-inset-bottom, 0px));
-  font-size: 12px;
-  color: rgba(244, 244, 244, 0.34);
-}
 footer .link-button { font-size: 12px; color: rgba(244, 244, 244, 0.34); }
 footer .link-button:hover { color: var(--ink-mute); }
 
@@ -481,10 +328,6 @@ dialog a { color: var(--pale); text-underline-offset: 3px; }
   .keys { display: none; }
 }
 @media (max-width: 760px) {
-  .site-header { height: 56px; }
-  .brand-art { --h: 20px; }
-  .brand-wordmark { display: none; }
-  .arcade-word { font-size: 18px; padding-left: 12px; }
   :root { --stage-h: calc(100dvh - 56px); }
   .game-stage { max-width: none; border-radius: 0; box-shadow: none; }
   .title { background: linear-gradient(180deg, rgba(34, 46, 24, 0.75) 0%, rgba(34, 46, 24, 0.25) 40%, rgba(34, 46, 24, 0.2) 60%, rgba(34, 46, 24, 0.85) 100%); }
@@ -506,7 +349,6 @@ dialog a { color: var(--pale); text-underline-offset: 3px; }
   dialog { padding: 28px 22px 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .floor::before { animation: none; }
   .title-card > * { transition: opacity 0.3s ease; @starting-style { transform: none; } }
   .countdown.pop, .hud-score > strong.pop { animation: none; }
   dialog, dialog::backdrop { transition: none; }
