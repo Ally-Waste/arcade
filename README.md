@@ -33,6 +33,7 @@ The root used to be Breezeway Rush, so `worker/index.js` redirects any request t
 | Pause / resume   | Esc, P              |
 | Start from title | Enter or Play       |
 | Phone            | Swipe left, right, up, down |
+| Body (camera)    | Choose **Play with your body** on the title: raise both hands to start, step left or right, jump, crouch to slide |
 
 Collect the Ally Waste trash cans residents set out for 25 points each (now and then a loose bag, which valets take too and which counts the same), build a multiplier every eight pickups without a collision, and collect the magnet for nine seconds of collection across all lanes. Jump anything waist high, slide under anything striped overhead, and change lanes around anything tall. Three collisions end the shift. A hit gives a brief recovery window and resets the multiplier. Distance and successful obstacle clearances also score points.
 
