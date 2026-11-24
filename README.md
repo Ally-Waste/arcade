@@ -19,6 +19,8 @@ The root page is a gallery of the arcade's games (`index.html`, `src/home.js`, `
 
 To add a game: give it a folder with its `index.html`, add one entry to `GAMES`, and run `node tools/capture-preview.mjs <slug>`, which records the game playing itself in Chrome and writes all three files (`--start`, `--query` and `--warmup` adapt it to a game that starts differently).
 
+Games share one leaderboard database. To give your game a leaderboard, follow [packages/leaderboard/README.md](packages/leaderboard/README.md): a small config file in your game's folder, one line in `worker/games.js`, and `@arcade/leaderboard/client` in your code.
+
 The root used to be Breezeway Rush, so `worker/index.js` redirects any request to `/` that carries a query, such as the booth's `/?input=body`, to `/breezeway-rush/` with the same query.
 
 ## Play
