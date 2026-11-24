@@ -1,23 +1,18 @@
-// The physical district: ground height and the walls the truck can hit, the course's barriers among them.
+// The physical district: ground height and the walls the truck can hit.
 
 import { createWalls } from "./collision.js";
-import { barrierRings } from "./course.js";
 import { sampleGradient, sampleHeight } from "./ground.js";
 
-// course: the closed course (course.js). Its station's walls stand in for the buildings it replaces, and its
-// barriers are walls too, taller than any jump.
+// course: course.js. Its station's walls stand in for the buildings it replaces.
 export function createWorld(district, course = null) {
   const station = course?.transfer.station;
   const walls = createWalls(district.bounds);
   for (const b of district.buildings) if (!station?.covers(b.ring)) walls.addRing(b.ring, b.base + b.height);
   for (const ring of station?.walls ?? []) walls.addRing(ring, 1e4);
-  for (const barrier of course?.barriers ?? []) for (const ring of barrierRings(barrier)) walls.addRing(ring, 1e4);
   const grad = { x: 0, z: 0 };
   return {
     district,
     walls,
-    // On the course's shortcut, for the call-out.
-    onShortcut: course ? course.onShortcut : () => false,
     // The grade along a heading: rise over run, uphill positive.
     gradeAt: (x, z, heading) => {
       sampleGradient(district.terrain, x, z, grad);
@@ -27,7 +22,6 @@ export function createWorld(district, course = null) {
     gradientAt: (x, z, out) => sampleGradient(district.terrain, x, z, out),
   };
 }
-
 // The closest point on any street centreline, facing along the street the way `heading` already points.
 export function nearestRoad(district, x, z, heading) {
   let best = { d: Infinity, x, z, heading };

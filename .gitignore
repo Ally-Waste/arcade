@@ -8,3 +8,4 @@ tools/*-review.png
 tools/.cache/
 .claude/worktrees/
 __pycache__/
+.wrangler/

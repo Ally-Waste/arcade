@@ -1,9 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { course, simulate, world } from "../tools/simulate.mjs";
-import { RULES, createRun, press, stepRun } from "../src/run.js";
-import { STEP, createTruck, stepTruck } from "../src/truck.js";
-import { along, createPilot } from "../tools/autopilot.mjs";
 
 const district = world.district;
 const insideRing = (ring, x, z) => {
@@ -23,54 +20,43 @@ const insideBuilding = (x, z) =>
     return near && insideRing(r, x, z);
   });
 
-test("on real streets, key-press steering drives the whole time trial, up Nob Hill and down to the dump, on the course", () => {
-  const truck = createTruck(course.start, world);
-  const run = createRun(course, RULES);
-  press(run, "start");
-  while (run.phase === "countdown") stepRun(run, truck, STEP);
-  const controls = { throttle: 0, brake: 0, steer: 0, handbrake: false };
-  const door = course.transfer.station.at(-6, -course.transfer.sidewalk - 7);
-  let pilot = null;
-  let target = null;
-  let keys = {};
-  let progress = 0;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  let air = 0;
-  for (let i = 0; i < 300 / STEP && run.phase === "driving"; i++) {
-    if (run.target !== target) {
-      target = run.target;
-      const leg = along(course.line, truck, target, progress, target.kind === "transfer" ? door : null);
-      progress = leg.at;
-      pilot = createPilot(leg.route, 1.5);
-    }
-    if (i % 4 === 0) keys = pilot.keys(truck, target, i * STEP);
-    const want = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-    controls.steer += (want - controls.steer) * (1 - Math.exp(-(want === 0 ? 10 : 5) * STEP));
-    controls.throttle = keys.gas ? 1 : 0;
-    controls.brake = keys.brake ? 1 : 0;
-    stepTruck(truck, controls, STEP, world);
-    stepRun(run, truck, STEP, world);
-    minY = Math.min(minY, truck.y);
-    maxY = Math.max(maxY, truck.y);
-    air = Math.max(air, truck.airTime);
-    if (i % 60 === 0) {
-      assert.ok(!insideBuilding(truck.x, truck.z), `inside a building at ${truck.x}, ${truck.z}`);
-      assert.ok(course.inside(truck.x, truck.z) || course.transfer.station.inside(truck.x, truck.z), `off the course at ${truck.x.toFixed(0)}, ${truck.z.toFixed(0)}`);
-    }
-  }
-  assert.equal(run.stops, 5);
-  assert.ok(run.finished, "it dumped at the station");
-  assert.equal(run.splits.length, 6);
-  assert.ok(maxY - minY > 40, `climbed ${(maxY - minY).toFixed(0)} m`);
-  assert.ok(air > 0.4, `${air.toFixed(2)} s of air`);
+test("a careful stand-in driver finishes the whole road test on empty streets with a perfect safety score", () => {
+  let steps = 0;
+  let minY = Infinity, maxY = -Infinity;
+  const r = simulate({ pace: 1, cars: false, onStep: (t) => {
+    if (steps++ % 60 === 0) assert.ok(!insideBuilding(t.x, t.z), `inside a building at ${t.x.toFixed(0)}, ${t.z.toFixed(0)}`);
+    minY = Math.min(minY, t.y);
+    maxY = Math.max(maxY, t.y);
+  } });
+  assert.ok(r.finished, JSON.stringify(r.stuckAt));
+  assert.equal(r.stops, 5);
+  assert.equal(r.splits.length, 6);
+  assert.deepEqual(r.infractions, {}, "keeping to the limit, the lights and its lane earns no tickets");
+  assert.equal(r.safety, 100);
+  assert.ok(r.time > 120 && r.time < 200, `${r.time} s`);
+  assert.ok(maxY - minY > 40, `came down ${(maxY - minY).toFixed(0)} m`);
 });
 
-test("the course takes a quick stand-in driver about two minutes, and the shortcut is quicker, by a little", () => {
-  const main = simulate(1.8);
-  const cut = simulate(1.8, { shortcut: true });
-  assert.ok(main.finished && cut.finished, `${JSON.stringify(main.stuckAt)} ${JSON.stringify(cut.stuckAt)}`);
-  assert.ok(main.time > 90 && main.time < 140, `main route ${main.time} s`);
-  assert.ok(cut.time < main.time && cut.time > main.time - 15, `shortcut ${cut.time} s against ${main.time} s`);
-  assert.ok(main.tricks.grit >= 1 && main.tricks.air >= 1, `the climb and the jumps: ${JSON.stringify(main.tricks)}`);
+test("the timed lights carry a driver keeping a legal pace: no red light stops it for long", () => {
+  let held = 0;
+  simulate({ pace: 1, cars: false, onStep: (t, run) => {
+    if (Math.hypot(t.vx, t.vz) < 0.5 && run.inRing === "out" && run.progress === 0) held += 1 / 120;
+  } });
+  assert.ok(held < 25, `${held.toFixed(1)} s held at lights`);
+});
+
+test("flooring it is faster, and the examiner tickets every bit of it", () => {
+  const careful = simulate({ pace: 1, cars: false });
+  const reckless = simulate({ pace: 1.4, cars: false, reckless: true });
+  assert.ok(reckless.finished);
+  assert.ok(reckless.time < careful.time - 30, `${reckless.time} s against ${careful.time} s`);
+  assert.ok(reckless.infractions.speeding >= 5, JSON.stringify(reckless.infractions));
+  assert.ok(reckless.safety < 50, `safety ${reckless.safety}`);
+});
+
+test("in traffic, a careful stand-in driver finishes and stays mostly safe", () => {
+  const r = simulate({ pace: 1, seed: 9 });
+  assert.ok(r.finished, JSON.stringify(r.stuckAt));
+  assert.ok(r.safety >= 80, `safety ${r.safety}: ${JSON.stringify(r.infractions)}`);
+  assert.ok(!r.infractions.redLight && !r.infractions.speeding, JSON.stringify(r.infractions));
 });

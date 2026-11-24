@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pileOf } from "../src/dispatch.js";
-import { RULES, boxUnits, createRun, press, ringCover, stepRun } from "../src/run.js";
+import { RULES, boxUnits, createRun, penalize, press, ringCover, stepRun } from "../src/run.js";
+import { INFRACTIONS } from "../src/safety.js";
 
 // Three stops, then the station: 3 + 2 + 3 = 8 units.
 const couch = pileOf(["couch"]); // 3 units
@@ -133,69 +134,40 @@ test("settling fully inside the ring first time is nailed; rolling through it fi
   assert.equal(half.nailed, false, "it stopped half in");
 });
 
-test("a run counts its barrier contacts once each; a scrape is not one", () => {
+test("the time is the score: an infraction is a ticket that costs safety points, never seconds", () => {
   const run = driving();
-  wait(run, at(away, { bump: RULES.contact - 0.5 }), 1);
-  assert.equal(run.contacts, 0, "a scrape");
-  for (let i = 0; i < 30; i++) wait(run, at(away, { bump: RULES.contact + 1 }), STEP);
-  assert.equal(run.contacts, 1, "a contact that goes on is one");
-  wait(run, at(away), 1);
-  wait(run, at(away, { bump: RULES.contact + 1 }), STEP);
-  assert.equal(run.contacts, 2);
+  wait(run, at(away), 4);
+  const before = run.time;
+  const events = penalize(run, "redLight");
+  assert.deepEqual(events, [{ type: "infraction", kind: "redLight", points: INFRACTIONS.redLight.points }]);
+  assert.equal(run.time, before, "the watch is untouched");
+  assert.equal(run.safety, 100 - INFRACTIONS.redLight.points);
+  for (let i = 0; i < 20; i++) penalize(run, "collision");
+  assert.equal(run.safety, 0, "the score never goes below zero");
+  assert.equal(run.infractions.length, 21, "every ticket is kept for the scoresheet");
+  assert.deepEqual(Object.keys(run.infractions[0]), ["kind", "time", "points"]);
 });
 
-test("a restart is a fresh run: the watch, the splits, the box and the contacts start again", () => {
+test("tickets count only while driving, and a stop reached without one is a clean leg", () => {
+  const run = createRun(course);
+  assert.deepEqual(penalize(run, "speeding"), [], "not on the title");
+  press(run, "start");
+  wait(run, at(away), RULES.countdown + 0.01);
+  assert.equal(serve(run).find((e) => e.type === "loaded").clean, true);
+  wait(run, at(away), 1);
+  penalize(run, "speeding");
+  assert.equal(serve(run).find((e) => e.type === "loaded").clean, false);
+  assert.equal(serve(run).find((e) => e.type === "loaded").clean, true, "each leg starts clean");
+  const end = serve(run).find((e) => e.type === "over");
+  assert.deepEqual(end, { type: "over", time: run.time, safety: run.safety });
+});
+
+test("a restart is a fresh run: the watch, the splits, the box and the safety score start again", () => {
   const run = driving();
-  wait(run, at(away, { bump: RULES.contact + 1 }), STEP);
+  penalize(run, "collision");
   serve(run);
   const again = createRun(course, RULES, "countdown");
   assert.equal(again.phase, "countdown");
-  assert.deepEqual([again.time, again.splits.length, again.box.length, again.contacts, again.next], [0, 0, 0, 0, 0]);
+  assert.deepEqual([again.time, again.splits.length, again.box.length, again.safety, again.infractions.length, again.next], [0, 0, 0, 100, 0, 0]);
   assert.equal(again.target.name, "A");
-});
-
-// The truck sweeping 90° at `speed` round a corner centred at the origin, 12 m out; slip: rad of sideways travel.
-function corner({ speed = 8, slip = 0, bump = 0 } = {}) {
-  const run = driving();
-  const events = [];
-  for (let a = 0; a <= Math.PI / 2; a += 0.004 * speed) {
-    const h = -a, vh = h + slip;
-    const truck = { x: 12 * Math.cos(a), z: 12 * Math.sin(a), heading: h, vx: speed * Math.sin(vh), vz: speed * Math.cos(vh), grounded: true, airTime: 0, bump, y: 0 };
-    events.push(...stepRun(run, truck, 0.05));
-  }
-  return events.filter((e) => e.type === "trick").map((e) => e.kind);
-}
-
-test("a corner taken at speed all the way, without sliding or touching anything, is a clean line", () => {
-  assert.deepEqual(corner({ speed: 11 }), ["line"]);
-  assert.deepEqual(corner({ speed: 6 }), [], "too slow");
-  assert.ok(!corner({ speed: 11, slip: 0.3 }).includes("line"), "a slide is not a line");
-  assert.deepEqual(corner({ speed: 11, bump: 1 }), [], "touched a barrier");
-});
-
-test("a run down the shortcut counts once it is well in, once per visit", () => {
-  const run = driving();
-  const tricks = [];
-  for (let i = 0; i < 300; i++) {
-    const x = i * 0.5;
-    const truck = { x, z: 0, heading: Math.PI / 2, vx: 10, vz: 0, grounded: true, airTime: 0, bump: 0, y: 0 };
-    tricks.push(...stepRun(run, truck, 0.05, { onShortcut: (px) => px < 60 || px > 100, gradeAt: () => 0 }).filter((e) => e.type === "trick").map((e) => e.kind));
-  }
-  assert.deepEqual(tricks, ["shortcut", "shortcut"]);
-});
-
-test("a steep climb without stalling or a contact is grit; a stall on the way is not", () => {
-  const climb = (stallAt = -1) => {
-    const run = driving();
-    const out = [];
-    for (let i = 0; i < 200; i++) {
-      const steep = i < 140;
-      const v = i === stallAt ? 1 : 8;
-      const truck = { x: 0, z: -i, y: Math.min(i, 140) * 0.18 * 0.8, heading: Math.PI, vx: 0, vz: -v, grounded: true, airTime: 0, bump: 0 };
-      out.push(...stepRun(run, truck, 0.1, { onShortcut: () => false, gradeAt: () => (steep ? 0.18 : 0) }).filter((e) => e.kind === "grit"));
-    }
-    return out;
-  };
-  assert.equal(climb().length, 1);
-  assert.deepEqual(climb(60), [], "it stalled half way up");
 });

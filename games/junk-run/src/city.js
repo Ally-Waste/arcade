@@ -28,7 +28,7 @@ const TERRAIN_TILES = 4;
 const REFLECT = { glass: 1, ribbon: 0.55, salesforce: 1, pyramid: 0.3 };
 
 // station: the transfer station's site (dispatch.js stationSite); the buildings and street furniture there give way.
-// keepOut(x, z): where no street furniture may stand (the course).
+// keepOut(x, z): where no street furniture may stand.
 export function buildCity(district, scene, { station = null, keepOut = () => false } = {}) {
   const t0 = performance.now();
   const art = artData();
@@ -109,6 +109,8 @@ export function buildCity(district, scene, { station = null, keepOut = () => fal
     tileTriangles: triangles,
     tiles: tiles.length,
     furniture: furniture.counts,
+    // The traffic signal heads' lamps (streets.js), for the live lights.
+    signals: streets.signals ?? [],
     art: { ground: sfGround.stats, buildings: sfBuildings.stats, landmarks: sfLandmarks.stats, trees: sfTrees.stats, streets: streets.stats },
     update(camera) {
       lighting.update(camera, placeAt);

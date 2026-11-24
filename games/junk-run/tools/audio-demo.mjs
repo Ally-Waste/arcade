@@ -4,7 +4,7 @@
 //
 //   node games/junk-run/tools/audio-demo.mjs [--out dir] [--seconds 60] [--no-build] [--url https://…/junk-run/]
 //
-// The drive is the autopilot from autopilot.mjs along the course, with a handbrake slide, a pause and two honks
+// The drive is the autopilot from autopilot.mjs along the guide's route, with a handbrake slide, a pause and two honks
 // scripted in. To fit the end of a run into the minute, at 40 s the truck is moved to the station's door with every
 // pile in the box, as if the five stops were done, and drives the last of the finale. Writes demo-run.wav and
 // demo-run.mp3 to --out and prints a JSON summary with the loudness.
@@ -12,7 +12,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { along, createPilot } from "./autopilot.mjs";
+import { createPilot, densify } from "./autopilot.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright-core");
@@ -95,13 +95,13 @@ check(go.music.scene === "run" && go.music.voices.length === 4 && go.music.voice
 const geometry = await page.evaluate(() => {
   const c = __junk.course;
   const door = c.transfer.station.at(-6, -c.transfer.sidewalk - 7);
-  return { line: Array.from(c.line), door: { x: door.x, z: door.z } };
+  return { door: { x: door.x, z: door.z } };
 });
 const state = () =>
   page.evaluate(() => {
     const t = __junk.truck;
     const r = __junk.run;
-    return { x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz, time: r.time, phase: r.phase, stops: r.stops, target: { name: r.target.name, kind: r.target.kind, x: r.target.x, z: r.target.z } };
+    return { x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz, time: r.time, phase: r.phase, stops: r.stops, target: { name: r.target.name, kind: r.target.kind, x: r.target.x, z: r.target.z, index: r.target.index } };
   });
 const held = new Set();
 const hold = async (key, on) => {
@@ -118,7 +118,6 @@ let slid = false;
 let paused = false;
 let honked = false;
 let skipped = false;
-let progress = 0;
 const levels = [];
 let pilot = null;
 let leg = null;
@@ -131,9 +130,8 @@ while (at() < seconds) {
   }
   if (leg !== t.target.name) {
     leg = t.target.name;
-    const route = along(geometry.line, t, t.target, progress, t.target.kind === "transfer" ? geometry.door : null);
-    progress = route.at;
-    pilot = createPilot(route.route, 1.25);
+    const route = await page.evaluate(({ i, x, z, h }) => __junk.guide.path(i, x, z, h), { i: t.target.index, x: t.x, z: t.z, h: t.heading });
+    pilot = createPilot(densify(route ?? [t.x, t.z, t.target.x, t.target.z]), { pace: 1.25 });
   }
   const speed = Math.hypot(t.vx, t.vz);
   const toStop = Math.hypot(t.target.x - t.x, t.target.z - t.z);
@@ -177,7 +175,6 @@ while (at() < seconds) {
       Object.assign(t, { x, z, heading, y: __junk.world.heightAt(x, z), groundY: __junk.world.heightAt(x, z), vx: 0, vz: 0, vy: 0, yawRate: 0 });
     }, geometry);
     leg = null;
-    progress = 0;
     continue;
   }
   const keys = pilot.keys(t, t.target, t.time);

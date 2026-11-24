@@ -1,19 +1,21 @@
-// Plays Junk Run's time trial in headed Chrome with real key presses and measures it: the title, Enter, the countdown
-// at the start gantry, then the course stop after stop (following the course's route line with W/A/S/D, stopping in
-// each ring and waiting for the crew), the dump at the transfer station that stops the watch, a pause, the result
-// card, Backspace and a held R to restart. Screenshots of the moments worth looking at go to --out.
+// Plays Junk Run's road test in headed Chrome with real key presses and measures it: the title, Enter, the
+// countdown, then stop after stop on the open streets (a stand-in driver following the guide's legal route with
+// W/A/S/D, stopping in each ring and waiting for the crew), the dump at the transfer station, the scoresheet and the
+// leaderboard (initials typed in), a pause, Enter again to restart, and instant restarts.
 //
-//   node games/junk-run/tools/drive.mjs [--pace 1.5] [--shortcut] [--renderer webgpu|webgpu-gl] [--quality high|low]
-//        [--url https://…/junk-run/] [--out dir] [--viewport 1920x1080] [--no-build] [--no-bench] [--throttle]
+// Lap 1 is careful: under the limit, stopped for red lights, hanging back from traffic; it should earn few tickets.
+// Lap 2 floors it and ignores the lights: it should be faster and the examiner should ticket it.
 //
-// Without --url it builds and serves dist/ with vite preview, and stops that server (by its PID) however the drive
-// ends. Prints one JSON summary.
+//   node games/junk-run/tools/drive.mjs [--url http://…/junk-run/] [--no-build] [--renderer webgl|webgpu]
+//        [--laps 2] [--viewport 1920x1080] [--throttle] [--no-bench] [--out dir]
+//
+// Without --url it builds and serves dist/ with vite preview. Writes drive-<renderer>.json and screenshots to --out.
 
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { along, createPilot, plan } from "./autopilot.mjs";
+import { createPilot, densify } from "./autopilot.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright-core");
@@ -25,8 +27,6 @@ const flag = (name, fallback) => {
 };
 const renderer = flag("renderer", "webgpu");
 const quality = flag("quality", "");
-const pace = Number(flag("pace", 1.5));
-const shortcut = args.includes("--shortcut");
 const laps = Number(flag("laps", 2));
 const [width, height] = flag("viewport", "1920x1080").split("x").map(Number);
 const out = path.resolve(flag("out", "tools/.cache/junk-run-drive"));
@@ -99,20 +99,35 @@ async function drive() {
 
   const geometry = await page.evaluate(() => {
     const c = __junk.course;
-    const s = c.transfer.station.at(-6, -c.transfer.sidewalk - 7);
-    return { line: Array.from(c.line), graph: c.graph(true), door: { x: s.x, z: s.z }, stops: [...c.jobs, c.transfer].map((j) => ({ name: j.name, x: j.x, z: j.z })) };
+    return { stops: [...c.jobs, c.transfer].map((j) => ({ name: j.name, x: j.x, z: j.z })) };
   });
+  // The truck, the run, and what a careful driver would look at: the stop line ahead if its light says stop, and
+  // the vehicles near the truck with their velocities.
   const state = () =>
     page.evaluate(() => {
       const t = __junk.truck;
       const r = __junk.run;
+      const tr = __junk.traffic;
+      let hold = Infinity;
+      const on = __junk.roads.along(t.x, t.z, t.heading, 0.6);
+      if (on?.e.signal) {
+        const toLine = on.e.len - on.e.setback - on.s - 3.7;
+        const light = __junk.signalAt(on.e, tr.time);
+        const v = Math.hypot(t.vx, t.vz);
+        if (toLine > -0.5 && (light === "red" || (light === "amber" && toLine > (v * v) / 12))) hold = toLine;
+      }
       return {
         x: t.x, z: t.z, y: t.y, heading: t.heading, vx: t.vx, vz: t.vz, grounded: t.grounded, airTime: t.airTime,
-        phase: r.phase, stops: r.stops, next: r.next, time: r.time, splits: [...r.splits], contacts: r.contacts, finished: r.finished,
-        target: { name: r.target.name, kind: r.target.kind, x: r.target.x, z: r.target.z }, inRing: r.inRing, progress: r.progress,
-        onShortcut: __junk.course.onShortcut(t.x, t.z),
+        phase: r.phase, stops: r.stops, next: r.next, time: r.time, splits: [...r.splits], finished: r.finished,
+        safety: r.safety, tickets: r.infractions.map((f) => f.kind),
+        target: { name: r.target.name, kind: r.target.kind, x: r.target.x, z: r.target.z, index: r.target.index }, inRing: r.inRing, progress: r.progress,
+        hold,
+        traffic: tr.vehicles
+          .filter((v) => v.live && Math.abs(v.x - t.x) < 60 && Math.abs(v.z - t.z) < 60)
+          .map((v) => ({ x: v.x + v.offX, z: v.z + v.offZ, vx: Math.sin(v.heading) * v.v, vz: Math.cos(v.heading) * v.v })),
       };
     });
+  const pathTo = (t) => page.evaluate(({ i, x, z, h }) => __junk.guide.path(i, x, z, h), { i: t.target.index, x: t.x, z: t.z, h: t.heading });
   const phase = () => page.evaluate(() => __junk.run.phase);
   const shot = (name) => page.screenshot({ path: path.join(out, name) });
   const checks = [];
@@ -138,10 +153,9 @@ async function drive() {
   await page.waitForTimeout(1200);
   await shot("00-title.png");
   await page.keyboard.press("Enter");
-  // The countdown runs 3 s: the gantry's start lights come on one by one.
   await page.waitForFunction(() => __junk.run.phase === "countdown" && __junk.run.countdown < 1.4, null, { timeout: 10000 });
-  await shot("01-gantry-countdown.png");
-  check((await phase()) === "countdown", "Enter starts the countdown at the gantry");
+  await shot("01-countdown.png");
+  check((await phase()) === "countdown", "Enter starts the countdown");
   await page.waitForFunction(() => __junk.run.phase === "driving", null, { timeout: 10000 });
   await page.evaluate(() => __junkMeasure.reset());
 
@@ -157,12 +171,9 @@ async function drive() {
   const driveStart = Date.now();
   const runs = [];
 
-  // One whole run of the course from GO to the result card. Lap 1 is the first run and sets the best; lap 2 is
-  // compared against it, so its splits show green or red: it drives a little harder and takes the shortcut.
+  // One whole road test from GO to the result card and the leaderboard. Lap 1 is careful; lap 2 floors it.
   async function lap(n) {
-    const lapPace = n === 2 ? pace + 0.4 : pace;
-    const lapShortcut = shortcut || n === 2;
-    let progress = 0;
+    const careful = n === 1;
     let traced = -1;
     let paused = false;
     for (let leg = 0; leg < 6; leg++) {
@@ -170,34 +181,38 @@ async function drive() {
       if (t.phase !== "driving") break;
       const stop = t.target;
       const transfer = stop.kind === "transfer";
-      const route = transfer && lapShortcut ? [...plan(geometry.graph, t, geometry.door), stop.x, stop.z] : along(geometry.line, t, stop, progress, transfer ? geometry.door : null);
-      if (!Array.isArray(route)) progress = route.at;
-      const pilot = createPilot(Array.isArray(route) ? route : route.route, lapPace);
+      let pilot = createPilot(densify((await pathTo(t)) ?? [t.x, t.z, stop.x, stop.z]), { pace: careful ? 1 : 1.4, cap: careful ? 13 : Infinity });
       const before = t.next;
       const legStart = Date.now();
-      while (Date.now() - legStart < 120000) {
+      let slowSince = null;
+      while (Date.now() - legStart < 150000) {
         t = await state();
         if (t.phase !== "driving" || t.next !== before) break;
         maxAir = Math.max(maxAir, t.airTime);
-        const keys = pilot.keys(t, stop, t.time);
+        const keys = pilot.keys(t, stop, t.time, careful ? { hold: t.hold, traffic: t.traffic } : {});
+        // Stuck off its route a while (shoved by traffic): plan again from here.
+        const speed = Math.hypot(t.vx, t.vz);
+        slowSince = speed < 0.5 && !keys.waiting ? (slowSince ?? t.time) : null;
+        if (slowSince !== null && t.time - slowSince > 8) {
+          slowSince = null;
+          pilot = createPilot(densify((await pathTo(t)) ?? [t.x, t.z, stop.x, stop.z]), { pace: careful ? 1 : 1.4, cap: careful ? 13 : Infinity });
+        }
         if (t.time - traced >= 1) {
           traced = t.time;
-          trace.push([n, Math.round(t.time), Math.round(t.x), Math.round(t.z), Math.round(Math.hypot(t.vx, t.vz)), Object.keys(keys).filter((k) => keys[k]).join("+")]);
+          trace.push([n, Math.round(t.time), Math.round(t.x), Math.round(t.z), Math.round(speed), Object.keys(keys).filter((k) => keys[k]).join("+")]);
         }
         await hold("KeyA", keys.left);
         await hold("KeyD", keys.right);
         await hold("KeyW", keys.gas);
         await hold("KeyS", keys.brake);
-        const speed = Math.hypot(t.vx, t.vz);
-        if (n === 1) {
-          await once("02-climb-air.png", leg === 0 && !t.grounded && t.airTime > 0.12);
-          await once("03-descent-jump.png", leg === 1 && !t.grounded && t.airTime > 0.15);
-          await once("04-barrier-lined-kearny.png", leg === 1 && t.x > -200 && t.z > -260 && speed > 14);
-          await once("05-market-st.png", leg === 2 && t.z > 160 && t.x < -150 && speed > 15);
-          await once("07-finale-harrison.png", transfer && t.x > 290 && t.z > 720 && speed > 6);
+        if (careful) {
+          await once("02-down-california.png", leg === 0 && speed > 9);
+          await once("03-held-at-red.png", t.hold < 3 && speed < 0.5);
+          await once("05-market-st.png", leg === 3 && speed > 9);
+        } else {
+          await once("13-ticket.png", t.tickets.length > 0);
         }
-        await once("06-shortcut.png", t.onShortcut && speed > 3 && transfer && (await page.evaluate(() => __junk.run.shortcut)) > 12);
-        if (n === 1 && !paused && leg === 3 && speed > 8) {
+        if (careful && !paused && leg === 2 && speed > 8) {
           paused = true;
           await release();
           await page.keyboard.press("Escape");
@@ -218,29 +233,38 @@ async function drive() {
         log.push({ lap: n, event: "gave-up", stop: stop.name, at: [Math.round(after.x), Math.round(after.z)] });
         break;
       }
-      // The split is up under the watch for a moment after each stop.
       await page.waitForTimeout(250);
-      if (!transfer) await once(`09-split-lap${n}-${leg + 1}.png`, leg === 0 || leg === 2);
-      log.push({ lap: n, event: transfer ? "dumped" : "loaded", stop: stop.name, split: after.splits.at(-1), contacts: after.contacts });
-      if (transfer) {
+      if (!transfer) await once(`09-split-lap${n}-${leg + 1}.png`, leg === 0 || leg === 3);
+      log.push({ lap: n, event: transfer ? "dumped" : "loaded", stop: stop.name, split: after.splits.at(-1), safety: after.safety });
+      if (transfer)
         for (const [ms, name] of [[300, "a"], [1500, "b"]]) {
           await page.waitForTimeout(ms);
           await shot(`10-finale-lap${n}-${name}.png`);
         }
-      }
     }
     await release();
     const end = await state();
-    runs.push({ time: end.time, splits: end.splits, contacts: end.contacts });
+    runs.push({ time: end.time, safety: end.safety, tickets: end.tickets, splits: end.splits });
     check(end.finished && end.splits.length === 6 && end.stops === 5, `lap ${n}: a whole run, five stops and the dump (${end.splits.length} splits)`);
     if (!end.finished) return end;
     await page.waitForFunction(() => !document.querySelector("[data-card]").hidden, null, { timeout: 10000 });
+    await page.waitForFunction(() => !document.querySelector("[data-board] .board-wait"), null, { timeout: 10000 });
     await page.waitForTimeout(700);
-    const card = await page.evaluate(() => ({ text: document.querySelector("[data-card]").innerText, record: JSON.parse(localStorage.getItem("junk-run-record")), deltas: document.querySelectorAll("[data-card] .delta").length }));
-    check(/\d+\.\d\d/.test(card.text) && card.text.includes("5/5"), `lap ${n}: the result card shows the time and 5/5`);
+    const card = await page.evaluate(() => ({ text: document.querySelector("[data-card]").innerText, record: JSON.parse(localStorage.getItem("junk-run-record")), initials: Boolean(document.querySelector("[data-card] .initials")) }));
+    check(/\d+\.\d\d/.test(card.text) && /SAFETY\s*\d+/i.test(card.text) && /HIRED|PASSED|NOT YET/.test(card.text), `lap ${n}: the scoresheet shows the time, the safety score and a verdict`);
     if (n === 1) check(card.record?.time === end.time, "a first finished run is the personal best, saved");
-    if (n === 2) check(card.deltas === 6 && card.record.time === Math.min(runs[0].time, end.time), `lap 2's card compares every split with the best (${card.deltas} gaps), and the best is the faster run`);
     await shot(`11-result-lap${n}.png`);
+    if (card.initials) {
+      await page.keyboard.type(n === 1 ? "SAF" : "ZIP");
+      await page.waitForTimeout(200);
+      await shot(`11-initials-lap${n}.png`);
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => document.querySelector("[data-card] .leaders li.mine"), null, { timeout: 10000 });
+      await page.waitForTimeout(400);
+      const row = await page.evaluate(() => document.querySelector("[data-card] .leaders li.mine").innerText);
+      check(row.includes(n === 1 ? "SAF" : "ZIP"), `lap ${n}: the run takes its place on the leaderboard (${row.replace(/\s+/g, " ")})`);
+      await shot(`11-board-lap${n}.png`);
+    }
     return end;
   }
 
@@ -293,8 +317,6 @@ async function drive() {
   }
   const result = {
     url,
-    pace,
-    shortcut,
     firstLoad,
     runs,
     seconds: (Date.now() - driveStart) / 1000,
@@ -306,7 +328,7 @@ async function drive() {
     bench,
     errors,
   };
-  await writeFile(path.join(out, `drive-${renderer}${shortcut ? "-shortcut" : ""}.json`), JSON.stringify(result, null, 2));
+  await writeFile(path.join(out, `drive-${renderer}.json`), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result, null, 2));
 }
 

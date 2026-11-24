@@ -91,6 +91,7 @@ export function buildStreets(art, scene, { groundAt, district, keepOut = () => f
   const signal = (node) => S.signals[node] === 1;
   const edges = edgesOf(S, (l) => !(l.flags & ALLEY) && l.pts.some((v, k) => k % 2 === 0 && inRegion(v, l.pts[k + 1])));
   const kinds = Object.fromEntries(Object.keys(MODELS).map((k) => [k, []]));
+  const heads = [];
   const dummy = new THREE.Object3D();
   const put = (kind, x, y, z, ry = 0, sx = 1, sy = 1, sz = 1) => {
     if (keepOut(x, z)) return;
@@ -117,6 +118,11 @@ export function buildStreets(art, scene, { groundAt, district, keepOut = () => f
       put("signalArm", spot.x, base + 6.1, spot.z, out, 1, 1, reach);
       put("signalHead", spot.x - e.rx * reach, base + 5.4, spot.z - e.rz * reach, facing);
       put("signalHead", spot.x, base + 3.2, spot.z, facing);
+      // Where each head's lamps are, for the live lights (signals-view.js): the art's node the approach arrives at,
+      // and the way it arrives.
+      if (!keepOut(spot.x, spot.z))
+        for (const [x, y, z] of [[spot.x - e.rx * reach, base + 5.4, spot.z - e.rz * reach], [spot.x, base + 3.2, spot.z]])
+          heads.push({ x, y, z, facing, node: e.to, dx: e.dx, dz: e.dz });
     } else put("stopSign", spot.x, base, spot.z, facing);
   }
 
@@ -273,7 +279,7 @@ export function buildStreets(art, scene, { groundAt, district, keepOut = () => f
     scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: "#2f2c2a" })));
   }
   counts.wireSegments = wire.length / 6;
-  return { drawn: true, stats: { ...counts, triangles: Math.round(triangles) } };
+  return { drawn: true, signals: heads, stats: { ...counts, triangles: Math.round(triangles) } };
 }
 
 const coloured = (g, colour) => {
@@ -316,10 +322,11 @@ const MODELS = {
       [box(0.36, 1.0, 0.28, 0, 0, 0), "#2b3330"],
       ...[0.31, 0, -0.31].map((y) => [box(0.34, 0.06, 0.18, 0, y + 0.14, 0.2), "#2b3330"]),
     ]),
+    // Unlit lenses; signals-view.js lights the one the junction shows.
     lamp: merged([
-      [new THREE.CircleGeometry(0.11, 12).translate(0, 0.31, 0.145), "#c22d22"],
-      [new THREE.CircleGeometry(0.11, 12).translate(0, 0, 0.145), "#4a3d1b"],
-      [new THREE.CircleGeometry(0.11, 12).translate(0, -0.31, 0.145), "#1e4a33"],
+      [new THREE.CircleGeometry(0.11, 12).translate(0, 0.31, 0.145), "#3a1a17"],
+      [new THREE.CircleGeometry(0.11, 12).translate(0, 0, 0.145), "#3a3119"],
+      [new THREE.CircleGeometry(0.11, 12).translate(0, -0.31, 0.145), "#17332a"],
     ]),
   }),
   stopSign: () => ({

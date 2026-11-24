@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { decodeDistrict } from "../src/district-format.js";
-import { TRICKS, createSense, detectTricks } from "../src/tricks.js";
 import { STEP, createTruck, stepTruck } from "../src/truck.js";
 import { createWorld } from "../src/world.js";
 
@@ -48,16 +47,17 @@ function block(street, from, to) {
   return pts;
 }
 
-// Holds a speed along the line, steering onto it, and returns the air tricks and the longest spell off the ground.
+// Holds a speed along the line, steering onto it, and returns the jumps of 0.3 s or more and the longest spell off
+// the ground.
 function drive(pts, mph) {
   const speed = mph * MPH;
   const t = createTruck({ x: pts[0], z: pts[1], heading: Math.atan2(pts[2] - pts[0], pts[3] - pts[1]) }, world);
   t.vx = Math.sin(t.heading) * speed;
   t.vz = Math.cos(t.heading) * speed;
-  const sense = createSense();
   let k = 2;
   let tricks = 0;
   let longest = 0;
+  let prevAir = 0;
   for (let i = 0; i < 90 / STEP; i++) {
     while (k < pts.length - 2 && Math.hypot(pts[k] - t.x, pts[k + 1] - t.z) < 6) k += 2;
     if (Math.hypot(pts[pts.length - 2] - t.x, pts[pts.length - 1] - t.z) < 10) break;
@@ -65,8 +65,9 @@ function drive(pts, mph) {
     const err = Math.atan2(Math.sin(want - t.heading), Math.cos(want - t.heading));
     const v = Math.hypot(t.vx, t.vz);
     stepTruck(t, { throttle: v < speed ? 1 : 0, brake: v > speed + 1 ? 0.3 : 0, steer: Math.max(-1, Math.min(1, -err * 3)), handbrake: false }, STEP, world);
+    if (prevAir < 0.3 && t.airTime >= 0.3) tricks++;
+    prevAir = t.airTime;
     longest = Math.max(longest, t.airTime);
-    tricks += detectTricks(sense, t, STEP, TRICKS).filter((x) => x === "air").length;
   }
   return { tricks, longest };
 }
