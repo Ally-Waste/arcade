@@ -26,13 +26,15 @@ test("the gallery and game pages are served as assets, kept out of search", asyn
   }
 });
 
-test("every game has its page, its preview media, and a card linking to it", () => {
+test("every game has its page, its preview media, and a card crediting its author", () => {
   const html = galleryHTML(GAMES);
-  for (const { slug } of GAMES) {
+  for (const { slug, author } of GAMES) {
     assert.ok(existsSync(new URL(`../${slug}/index.html`, import.meta.url)), `${slug}/index.html`);
     for (const file of Object.values(previewMedia(slug)))
       assert.ok(existsSync(new URL(`../public${file}`, import.meta.url)), file);
     assert.match(html, new RegExp(`href="/${slug}/"`));
+    assert.ok(author, `${slug} has an author`);
+    assert.ok(html.includes(`> by ${author}<`), `${slug} card credits ${author}`);
   }
   assert.ok(readFileSync(new URL("../index.html", import.meta.url), "utf8").includes("<!-- games -->"));
 });

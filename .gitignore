@@ -8,3 +8,7 @@ tools/*-review.png
 tools/.cache/
 .claude/worktrees/
 __pycache__/
+
+# Scrappy's Quest's baked art sheets and their manifest (made by the build).
+public/scrappys-quest/atlas
+scrappys-quest/src/generated

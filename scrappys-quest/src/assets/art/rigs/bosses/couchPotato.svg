@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 768 768">
+  <g id="couchPotato-armBack" data-pivot="690 491">
+    <g transform="matrix(1.5 0 0 1.5 0 41)">
+      <path d="M450 296 L478 370" fill="none" stroke="#2a1c12" stroke-width="34" stroke-linecap="round"/>
+      <path d="M450 296 L478 370" fill="none" stroke="#6d28d9" stroke-width="20" stroke-linecap="round"/>
+      <circle cx="481" cy="380" r="17" fill="#7c4ff0" stroke="#2a1c12" stroke-width="6"/>
+      <path d="M486 372 C494 378 494 388 488 394 C492 384 490 378 486 372 Z" fill="#6d28d9"/>
+      <path d="M474 390 L476 397 M486 390 L490 396" fill="none" stroke="#2a1c12" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </g>
+  <g id="couchPotato-legBack" data-pivot="601.5 692">
+    <g transform="matrix(1.5 0 0 1.5 0 41)">
+      <path d="M385 424 C385 417 417 417 417 424 L412 457 C412 460 410 462 407 462 L395 462 C392 462 390 460 390 457 Z" fill="#8a4a1c" stroke="#2a1c12" stroke-width="7" stroke-linejoin="round"/>
+      <path d="M406 426 L411 426 L408 455 L403 455 Z" fill="#6b3814"/>
+      <path d="M393 432 L395 452" fill="none" stroke="#b5652b" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </g>
+  <g id="couchPotato-body" data-pivot="384 692">
+    <g transform="matrix(1.5 0 0 1.5 0 41)">
+      <defs>
+        <clipPath id="couchPotato-backClip"><path d="M96 320 L92 170 C90 130 112 112 140 116 C160 92 200 90 222 106 C246 86 290 86 310 104 C334 90 374 96 386 122 C412 124 424 144 420 176 L416 320 Z"/></clipPath>
+      </defs>
+      <!-- back cushion (the face sits on it) -->
+      <path d="M96 320 L92 170 C90 130 112 112 140 116 C160 92 200 90 222 106 C246 86 290 86 310 104 C334 90 374 96 386 122 C412 124 424 144 420 176 L416 320 Z" fill="#8b5cf6"/>
+      <g clip-path="url(#couchPotato-backClip)">
+        <path d="M330 90 C410 120 430 240 400 330 L440 330 L440 80 Z" fill="#6d28d9"/>
+        <path d="M80 290 C180 310 330 310 430 284 L430 330 L80 330 Z" fill="#6d28d9"/>
+        <path d="M116 150 C120 134 134 126 150 128" fill="none" stroke="#c4b5fd" stroke-width="10" stroke-linecap="round"/>
+        <path d="M200 110 C212 104 226 106 234 114" fill="none" stroke="#c4b5fd" stroke-width="8" stroke-linecap="round"/>
+        <path d="M112 180 L114 260" fill="none" stroke="#c4b5fd" stroke-width="8" stroke-linecap="round" opacity="0.8"/>
+      </g>
+      <path d="M96 320 L92 170 C90 130 112 112 140 116 C160 92 200 90 222 106 C246 86 290 86 310 104 C334 90 374 96 386 122 C412 124 424 144 420 176 L416 320 Z" fill="none" stroke="#2a1c12" stroke-width="10" stroke-linejoin="round"/>
+      <path d="M222 106 Q226 120 222 132 M310 104 Q306 118 310 130" fill="none" stroke="#2a1c12" stroke-width="5" stroke-linecap="round"/>
+      <path d="M352 140 C362 136 374 140 378 150 C370 148 360 150 352 140 Z" fill="#6d28d9"/>
+      <circle cx="148" cy="262" r="4" fill="#4c1d95"/>
+      <circle cx="366" cy="258" r="4" fill="#4c1d95"/>
+      <!-- seat well under the front cushion (shows when the cushion flips up) -->
+      <path d="M136 304 Q136 298 144 298 L258 298 L260 366 L136 366 Z" fill="#3b1a78"/>
+      <path d="M136 304 Q136 298 144 298 L258 298 L258 312 L136 316 Z" fill="#2a1c12" opacity="0.45"/>
+      <circle cx="168" cy="350" r="9" fill="#facc15" stroke="#2a1c12" stroke-width="4"/>
+      <path d="M165 346 L168 343" stroke="#fde68a" stroke-width="3" stroke-linecap="round"/>
+      <path d="M204 352 C198 346 204 338 210 342 C214 336 222 340 220 346 C226 350 220 358 214 354 C210 360 202 358 204 352 Z" fill="#fff4c2" stroke="#2a1c12" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M232 334 L246 334 L246 352 C246 358 240 360 234 356 L228 352 C224 348 230 344 232 346 Z" fill="#f1f5f9" stroke="#2a1c12" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="190" cy="360" r="3" fill="#fde68a"/>
+      <circle cx="150" cy="334" r="2.5" fill="#fde68a"/>
+      <!-- back seat cushion -->
+      <path d="M256 314 C256 300 264 294 278 294 L372 292 C390 290 398 298 398 314 L398 372 L256 372 Z" fill="#7c4ff0" stroke="#2a1c12" stroke-width="9" stroke-linejoin="round"/>
+      <path d="M276 304 C310 300 350 300 380 302" fill="none" stroke="#c4b5fd" stroke-width="6" stroke-linecap="round"/>
+      <path d="M340 340 C360 352 384 350 392 336 L392 366 L330 366 Z" fill="#6d28d9" opacity="0.8"/>
+      <!-- base skirt -->
+      <path d="M74 366 L438 366 C448 366 452 374 450 384 L444 420 C442 428 436 432 428 432 L84 432 C76 432 70 428 68 420 L62 384 C60 374 64 366 74 366 Z" fill="#6d28d9" stroke="#2a1c12" stroke-width="10" stroke-linejoin="round"/>
+      <path d="M80 378 L432 378" fill="none" stroke="#8b5cf6" stroke-width="7" stroke-linecap="round"/>
+      <path d="M120 432 L126 420 L132 432 M200 432 L206 420 L212 432 M300 432 L306 420 L312 432 M380 432 L386 420 L392 432" fill="none" stroke="#2a1c12" stroke-width="4" stroke-linejoin="round"/>
+      <!-- rolled arms -->
+      <path d="M44 262 C40 232 62 214 90 216 C116 218 130 238 128 262 L126 420 C126 430 118 434 108 434 L64 434 C54 434 48 428 48 418 Z" fill="#8b5cf6" stroke="#2a1c12" stroke-width="10" stroke-linejoin="round"/>
+      <path d="M62 236 C72 226 88 224 102 228" fill="none" stroke="#c4b5fd" stroke-width="8" stroke-linecap="round"/>
+      <path d="M64 290 L66 400" fill="none" stroke="#c4b5fd" stroke-width="6" stroke-linecap="round" opacity="0.7"/>
+      <path d="M110 260 C116 300 116 380 110 428 L124 428 L126 262 Z" fill="#6d28d9"/>
+      <path d="M386 262 C384 236 400 216 426 216 C452 216 470 234 466 264 L462 418 C462 428 456 434 446 434 L404 434 C394 434 388 430 388 420 Z" fill="#7c4ff0" stroke="#2a1c12" stroke-width="10" stroke-linejoin="round"/>
+      <path d="M404 232 C414 224 428 222 440 226" fill="none" stroke="#c4b5fd" stroke-width="7" stroke-linecap="round"/>
+      <path d="M440 264 C450 300 450 380 444 428 L460 428 L464 264 Z" fill="#6d28d9"/>
+      <path d="M420 300 L446 296 L448 326 L422 330 Z" fill="#facc15" stroke="#2a1c12" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M426 304 L430 300 M440 324 L444 320" fill="none" stroke="#2a1c12" stroke-width="3" stroke-linecap="round"/>
+    </g>
+  </g>
+  <g id="couchPotato-legFront" data-pivot="166.5 692">
+    <g transform="matrix(1.5 0 0 1.5 0 41)">
+      <path d="M95 424 C95 417 127 417 127 424 L122 457 C122 460 120 462 117 462 L105 462 C102 462 100 460 100 457 Z" fill="#8a4a1c" stroke="#2a1c12" stroke-width="7" stroke-linejoin="round"/>
+      <path d="M116 426 L121 426 L118 455 L113 455 Z" fill="#6b3814"/>
+      <path d="M103 432 L105 452" fill="none" stroke="#b5652b" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </g>
+  <g id="couchPotato-face" data-pivot="360 362">
+    <g transform="matrix(1.5 0 0 1.5 0 41)">
+      <defs>
+        <clipPath id="couchPotato-eyeL"><ellipse cx="200" cy="200" rx="28" ry="30"/></clipPath>
+        <clipPath id="couchPotato-eyeR"><ellipse cx="282" cy="196" rx="30" ry="32"/></clipPath>
+      </defs>
+      <ellipse cx="166" cy="250" rx="20" ry="10" fill="#f9a8d4" opacity="0.8"/>
+      <ellipse cx="316" cy="246" rx="20" ry="10" fill="#f9a8d4" opacity="0.8"/>
+      <ellipse cx="200" cy="200" rx="28" ry="30" fill="#fff"/>
+      <g clip-path="url(#couchPotato-eyeL)">
+        <ellipse cx="188" cy="210" rx="15" ry="17" fill="#2a1c12"/>
+        <circle cx="183" cy="205" r="5" fill="#fff"/>
+        <path d="M166 160 L236 160 L236 202 L166 198 Z" fill="#8b5cf6"/>
+        <path d="M166 198 L236 202" stroke="#2a1c12" stroke-width="6"/>
+      </g>
+      <ellipse cx="200" cy="200" rx="28" ry="30" fill="none" stroke="#2a1c12" stroke-width="5"/>
+      <ellipse cx="282" cy="196" rx="30" ry="32" fill="#fff"/>
+      <g clip-path="url(#couchPotato-eyeR)">
+        <ellipse cx="268" cy="206" rx="16" ry="18" fill="#2a1c12"/>
+        <circle cx="263" cy="201" r="5.5" fill="#fff"/>
+        <path d="M248 154 L316 154 L316 196 L248 194 Z" fill="#8b5cf6"/>
+        <path d="M248 194 L316 196" stroke="#2a1c12" stroke-width="6"/>
+      </g>
+      <ellipse cx="282" cy="196" rx="30" ry="32" fill="none" stroke="#2a1c12" stroke-width="5"/>
+      <path d="M174 168 Q192 162 214 170" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round"/>
+      <path d="M256 152 Q280 136 306 148" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round"/>
+      <path d="M206 262 Q240 280 290 256" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round"/>
+      <path d="M290 256 Q300 250 300 240" fill="none" stroke="#2a1c12" stroke-width="5" stroke-linecap="round"/>
+      <path d="M206 262 Q200 262 198 256" fill="none" stroke="#2a1c12" stroke-width="5" stroke-linecap="round"/>
+    </g>
+  </g>
+  <g id="couchPotato-faceHurt" data-pivot="360 362">
+    <g transform="matrix(1.5 0 0 1.5 0 41)">
+      <ellipse cx="166" cy="250" rx="22" ry="11" fill="#f9a8d4"/>
+      <ellipse cx="316" cy="246" rx="22" ry="11" fill="#f9a8d4"/>
+      <path d="M182 184 L216 200 L182 216" fill="none" stroke="#2a1c12" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M300 178 L264 196 L300 214" fill="none" stroke="#2a1c12" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M176 164 Q194 152 214 162" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round"/>
+      <path d="M262 156 Q282 146 304 156" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round"/>
+      <path d="M198 254 Q208 242 219 251 Q230 260 241 250 Q252 240 263 250 Q274 260 285 250 Q292 244 298 248" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M328 140 C320 154 318 164 328 168 C338 164 336 154 328 140 Z" fill="#93c5fd" stroke="#2a1c12" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M325 156 L325 160" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    </g>
+  </g>
+  <g id="couchPotato-lid" data-pivot="393 587">
+    <g transform="matrix(1.5 0 0 1.5 0 41)">
+      <path d="M130 312 C130 298 140 292 156 292 L250 294 C262 294 266 304 266 316 L264 366 L130 366 Z" fill="#8b5cf6" stroke="#2a1c12" stroke-width="9" stroke-linejoin="round"/>
+      <path d="M146 304 C180 300 220 300 246 304" fill="none" stroke="#c4b5fd" stroke-width="7" stroke-linecap="round"/>
+      <path d="M140 316 L140 350" fill="none" stroke="#c4b5fd" stroke-width="5" stroke-linecap="round" opacity="0.7"/>
+      <path d="M200 342 C220 354 246 352 258 340 L258 362 L196 362 Z" fill="#6d28d9" opacity="0.6"/>
+      <g transform="rotate(-24 262 318)">
+        <rect x="248" y="270" width="30" height="74" rx="9" fill="#3a3f4b" stroke="#2a1c12" stroke-width="6"/>
+        <rect x="252" y="274" width="8" height="60" rx="4" fill="#6b7385"/>
+        <circle cx="263" cy="285" r="5" fill="#ef4444"/>
+        <circle cx="257" cy="300" r="3.5" fill="#facc15"/>
+        <circle cx="269" cy="300" r="3.5" fill="#22c55e"/>
+        <circle cx="257" cy="311" r="3.5" fill="#3b82f6"/>
+        <circle cx="269" cy="311" r="3.5" fill="#cbd5e1"/>
+      </g>
+    </g>
+  </g>
+  <g id="couchPotato-armFront" data-pivot="81 491">
+    <g transform="matrix(1.5 0 0 1.5 0 41)">
+      <path d="M68 294 L36 370" fill="none" stroke="#2a1c12" stroke-width="34" stroke-linecap="round"/>
+      <path d="M68 294 L36 370" fill="none" stroke="#8b5cf6" stroke-width="20" stroke-linecap="round"/>
+      <path d="M60 300 L46 336" fill="none" stroke="#c4b5fd" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="32" cy="380" r="17" fill="#8b5cf6" stroke="#2a1c12" stroke-width="6"/>
+      <path d="M38 371 C46 377 46 388 40 394 C44 384 42 377 38 371 Z" fill="#6d28d9"/>
+      <path d="M26 372 C22 375 21 379 22 382" fill="none" stroke="#c4b5fd" stroke-width="4" stroke-linecap="round"/>
+      <path d="M24 390 L22 397 M34 393 L34 400" fill="none" stroke="#2a1c12" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

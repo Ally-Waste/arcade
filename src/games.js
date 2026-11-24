@@ -1,8 +1,12 @@
-// The arcade's games in gallery order. Each slug is a page at /<slug>/ (its
-// own <slug>/index.html) and owns its gallery media in public/previews/, made
-// by `node tools/capture-preview.mjs <slug>`. Read at build time only: the
-// gallery's markup comes from here, so no game data ships to the browser.
-export const GAMES = [{ slug: "breezeway-rush", title: "Breezeway Rush" }];
+// The arcade's games in gallery order, each credited to its author on its card.
+// Each slug is a page at /<slug>/ (its own <slug>/index.html) and owns its
+// gallery media in public/previews/, made by `node tools/capture-preview.mjs
+// <slug>`. Read at build time only: the gallery's markup comes from here, so no
+// game data ships to the browser.
+export const GAMES = [
+  { slug: "breezeway-rush", title: "Breezeway Rush", author: "Nick Randall" },
+  { slug: "scrappys-quest", title: "Scrappy's Quest", author: "Matthew Williamson" },
+];
 
 export const previewMedia = (slug) => ({
   poster: `/previews/${slug}.webp`,
