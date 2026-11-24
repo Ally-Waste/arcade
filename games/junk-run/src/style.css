@@ -114,6 +114,47 @@ canvas {
   color: var(--ink-mute);
 }
 /* The countdown and GO, under the watch. */
+/* The next turn, under the truck: which way and how far; filled in once the arrow has swung into it. */
+.turn {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 6px 10px;
+  border-radius: 8px;
+  background: rgba(38, 38, 38, 0.72);
+  color: var(--accent);
+  font-size: 26px;
+  line-height: 1;
+  transform: translateX(-50%);
+  transition: background 0.2s var(--ease-out), color 0.2s var(--ease-out);
+}
+.turn[hidden] {
+  display: none;
+}
+.turn svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.turn.right svg {
+  transform: scaleX(-1);
+}
+.turn.near {
+  background: var(--accent);
+  color: var(--night);
+  text-shadow: none;
+  animation: bump 260ms var(--ease-out);
+}
+.hud.done .turn {
+  display: none;
+}
 .callout {
   position: absolute;
   top: 168px;

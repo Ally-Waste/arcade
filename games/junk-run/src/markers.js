@@ -9,6 +9,7 @@
 import * as THREE from "three/webgpu";
 import { float, positionLocal, smoothstep, uniform } from "three/tsl";
 import { RULES } from "./run.js";
+import { turnReach } from "./guide.js";
 
 const COLOURS = { pickup: "#8ed53f", transfer: "#f2a23a" };
 const ARROW = "#d6e21e";
@@ -141,11 +142,14 @@ export function createMarkers(scene, world) {
       pulse.visible = run.progress === 0;
 
       // Over the cab, a little ahead of it, easing round to the route's bearing so a junction's choice of way does
-      // not flick it.
+      // not flick it. Once the next turn is within reach (guide.js turnReach), it points down the street to turn
+      // into, so the turn is called in time to brake for it rather than as the truck reaches the corner.
       const dt = lastTime === null ? 1 : Math.min(0.1, Math.max(0, time - lastTime));
       lastTime = time;
       at.set(truck.x + Math.sin(truck.heading) * 1.6, truck.y + 3.9 + Math.sin(time * 3) * 0.08, truck.z + Math.cos(truck.heading) * 1.6);
-      want.set(way.bearing.x, 0, way.bearing.z);
+      const turning = way.turn && way.turn.metres <= turnReach(Math.hypot(truck.vx, truck.vz));
+      if (turning) want.set(way.turn.exit.x, 0, way.turn.exit.z);
+      else want.set(way.bearing.x, 0, way.bearing.z);
       bearing.lerp(want, 1 - Math.exp(-8 * dt)).normalize();
       toCamera.copy(camera.position).sub(at).normalize();
       arrowBasis(bearing, toCamera, basis);

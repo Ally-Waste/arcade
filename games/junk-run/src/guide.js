@@ -1,12 +1,27 @@
 // The way to the next stop by the shortest legal route: one-way streets only their way, alleys a little dearer than
 // streets. For each target the distance from every junction to it is worked out once (Dijkstra over the reversed
 // lane graph), so each frame only has to pick, from where the truck stands, the cheapest way on and read a point
-// some metres down it. The arrow over the cab points at that point (markers.js); the autopilot follows it too.
+// some metres down it, and the next turn on it. The arrow over the cab points at that point, or down the street to
+// turn into once that turn is near (markers.js); the autopilot follows the route too.
 
 import { pointOn } from "./traffic.js";
 
 const ALLEY_COST = 1.5;
 const TURN_ROUND = 40; // m: what facing the wrong way costs, so a truck pointed away is told to turn round
+// A turn: where the route's direction, read SPAN_IN m before a point against SPAN_OUT m after it, swings by more
+// than TURN_ANGLE. Reading across a stretch, not edge by edge, sees a junction split into short edges as one turn
+// and lets a long gentle curve pass.
+const TURN_ANGLE = 0.6; // rad, about 35°
+const SAMPLE = 4; // m between the points the route ahead is read at
+const SPAN_IN = 12;
+const SPAN_OUT = 16;
+// A turn nearer than this is the one being made; the bearing already shows it.
+const TURN_NEAR = 12;
+
+// How far ahead the next turn is read, and how near it is when the arrow stops pointing down the road and swings
+// into the turn: 3.5 s at the truck's speed, never under 45 m, so there is time to brake for it.
+export const TURN_PREVIEW = 150; // m
+export const turnReach = (speed) => Math.max(45, speed * 3.5);
 
 const cost = (e) => e.len * (e.alley ? ALLEY_COST : 1);
 
@@ -50,10 +65,67 @@ export function createGuide(net, index, targets) {
   // Metres to the target from s along edge e, and whether that runs through e's end (else it is further along e).
   const remaining = (plan, e, s) => (e === plan.edge && s <= plan.s + 1 ? plan.s - s : (e.len - s) * (e.alley ? ALLEY_COST : 1) + plan.dist[e.to]);
 
+  // The route ahead from s along edge e, as points every SAMPLE m along the centreline, up to `metres` or the target.
+  function routeAhead(plan, e, s, metres, out = []) {
+    out.length = 0;
+    for (let hops = 0; hops < 40 && (out.length / 2) * SAMPLE <= metres; hops++) {
+      const last = e === plan.edge && s <= plan.s + 1;
+      const end = last ? plan.s : e.len;
+      for (; s <= end && (out.length / 2) * SAMPLE <= metres; s += SAMPLE) {
+        pointOn(e, s, 0, scratch);
+        out.push(scratch.x, scratch.z);
+      }
+      if (last) break;
+      s -= end;
+      e = plan.via[e.to];
+      if (!e) break;
+    }
+    return out;
+  }
+  const line = [];
+  const angle = (ax, az, bx, bz) => Math.atan2(ax * bz - az * bx, ax * bx + az * bz);
+
+  // The first turn on the route within `within` m: { metres to it, side: "left" | "right", exit: the unit direction
+  // of the street it turns into }, or null.
+  function nextTurn(plan, e, s, within) {
+    routeAhead(plan, e, s, within + 3 * SPAN_OUT, line);
+    const n = line.length / 2;
+    const back = SPAN_IN / SAMPLE, on = SPAN_OUT / SAMPLE;
+    for (let k = TURN_NEAR / SAMPLE; k + 1 < n && k * SAMPLE <= within; k++) {
+      const i = Math.max(0, k - back), j = Math.min(n - 1, k + on);
+      if (j - k < 2) break;
+      const ix = line[2 * k] - line[2 * i], iz = line[2 * k + 1] - line[2 * i + 1];
+      const ox = line[2 * j] - line[2 * k], oz = line[2 * j + 1] - line[2 * k + 1];
+      const turn = angle(ix, iz, ox, oz);
+      if (Math.abs(turn) < TURN_ANGLE || Math.hypot(ix, iz) < 1 || Math.hypot(ox, oz) < 1) continue;
+      // A jog (a street that steps sideways across a junction, as 2nd St does crossing Market) swings one way and
+      // straight back: over a longer stretch the way on barely changes, so it is not a turn to call.
+      const far = Math.min(n - 1, k + 3 * on);
+      if (far - k > on && Math.abs(angle(ix, iz, line[2 * far] - line[2 * k], line[2 * far + 1] - line[2 * k + 1])) < TURN_ANGLE) {
+        k += on;
+        continue;
+      }
+      // The corner itself is where the swing is sharpest just past here.
+      let at = k;
+      for (let m = k + 1; m < Math.min(n - 1, k + back); m++) {
+        const mi = Math.max(0, m - back), mj = Math.min(n - 1, m + on);
+        const a = angle(line[2 * m] - line[2 * mi], line[2 * m + 1] - line[2 * mi + 1], line[2 * mj] - line[2 * m], line[2 * mj + 1] - line[2 * m + 1]);
+        if (Math.abs(a) > Math.abs(turn)) at = m;
+      }
+      // The street turned into, read from just past the corner.
+      const a = Math.min(n - 2, at + 1), b = Math.min(n - 1, a + on);
+      const ex = line[2 * b] - line[2 * a], ez = line[2 * b + 1] - line[2 * a + 1];
+      const d = Math.hypot(ex, ez) || 1;
+      // In this frame (x east, z south) a positive turn is to the driver's right.
+      return { metres: at * SAMPLE, side: turn > 0 ? "right" : "left", exit: { x: ex / d, z: ez / d } };
+    }
+    return null;
+  }
+
   // Where the route from (x, z, heading) to target i goes: { bearing: {x, z} unit vector toward a point `ahead` m
-  // down it, metres: how far by road, edge: the edge it starts on }. Near the target, or off the streets, it points
-  // straight at the target.
-  function route(i, x, z, heading, ahead = 28) {
+  // down it, metres: how far by road, edge: the edge it starts on, turn: the next turn within `preview` m (see
+  // nextTurn) or null }. Near the target, or off the streets, it points straight at the target.
+  function route(i, x, z, heading, ahead = 28, preview = 0) {
     const plan = plans[i];
     const t = plan.target.aim ?? plan.target;
     const straight = Math.hypot(t.x - x, t.z - z);
@@ -65,7 +137,7 @@ export function createGuide(net, index, targets) {
       const total = left + (h.ux * fx + h.uz * fz < 0 ? TURN_ROUND : 0);
       if (!best || total < best.total) best = { ...h, total, left };
     }
-    const out = { bearing: { x: 0, z: 0 }, metres: straight, edge: best?.e ?? null };
+    const out = { bearing: { x: 0, z: 0 }, metres: straight, edge: best?.e ?? null, turn: null };
     let px = t.x, pz = t.z;
     if (best && straight > 25) {
       out.metres = best.left;
@@ -88,6 +160,8 @@ export function createGuide(net, index, targets) {
       }
       px = scratch.x;
       pz = scratch.z;
+      // Facing the wrong way, the turn that matters is the turn round, which the bearing already shows.
+      if (preview > 0 && best.ux * fx + best.uz * fz > 0) out.turn = nextTurn(plan, best.e, best.s, preview);
     }
     const dx = px - x, dz = pz - z;
     const d = Math.hypot(dx, dz) || 1;

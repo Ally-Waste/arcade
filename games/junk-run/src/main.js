@@ -22,7 +22,7 @@ import { RULES, createRun, penalize, press, stepRun } from "./run.js";
 import { isBest, loadRecord, saveRecord, splitDelta } from "./records.js";
 import { artData } from "./art.js";
 import { MIN_BLOCK_AREA, ringArea } from "./dispatch.js";
-import { createGuide, paceTimes } from "./guide.js";
+import { TURN_PREVIEW, createGuide, paceTimes, turnReach } from "./guide.js";
 import { cleanInitials, fetchBoard, isAllowedInitials, qualifies, submitRun } from "./leaderboard.js";
 import { createRoadIndex } from "./road-index.js";
 import { SAFETY, createSafety } from "./safety.js";
@@ -455,7 +455,9 @@ function frame(now) {
   city.update(camera);
   trafficView.update(camera, world.heightAt, run.phase === "paused" ? 0 : dt);
   signalsView.update(traffic.time);
-  markers.update(run, truck, clock, camera, guide.route(run.target.index, truck.x, truck.z, truck.heading));
+  const way = guide.route(run.target.index, truck.x, truck.z, truck.heading, 28, TURN_PREVIEW);
+  markers.update(run, truck, clock, camera, way);
+  hud.turn(run.phase === "driving" ? way.turn : null, way.turn !== null && way.turn.metres <= turnReach(speedOf(truck)));
   calloutView.update(now / 1000, camera, burstAnchor.set(truck.x, truck.y + 4.2, truck.z), burstTarget.set(run.target.x, truck.y, run.target.z));
   const landings = curbside.update(run, truck, events, clock);
   for (const land of landings) {
