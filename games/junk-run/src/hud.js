@@ -33,6 +33,7 @@ export function createHud(root) {
       <div class="watch pixel"><span data-watch>0.00</span><div class="split" data-split></div></div>
       <div class="meter" data-meter><i></i></div>
       <div class="speed pixel"><span data-speed>0</span><small>mph</small></div>
+      <div class="turn pixel" data-turn hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 19v-6a4 4 0 0 0-4-4H6m5-5L6 9l5 5"/></svg><span></span></div>
       <div class="callout pixel" data-callout></div>
       <div class="tally pixel" data-tally hidden></div>
     </div>
@@ -47,6 +48,8 @@ export function createHud(root) {
   const fill = $("meter").firstElementChild;
   const speed = $("speed");
   const callout = $("callout");
+  const turnEl = $("turn");
+  const turnText = turnEl.querySelector("span");
   const paused = $("paused");
   const card = $("card");
   const tallyEl = $("tally");
@@ -81,6 +84,19 @@ export function createHud(root) {
       split.classList.toggle("behind", delta !== null && delta >= 0);
       pop(split);
       splitUntil = now + SPLIT_SHOWN * 1000;
+    },
+    // The next turn on the route, like a sat-nav: which way and how far, to the nearest 10 m. near: close enough
+    // that the arrow has swung into it. null hides it.
+    turn(turn, near) {
+      const shown = turn ? `${turn.side} ${Math.max(10, Math.round(turn.metres / 10) * 10)} m ${near ? "near" : ""}` : "";
+      if (last.turn === shown) return;
+      last.turn = shown;
+      turnEl.hidden = !turn;
+      if (!turn) return;
+      turnEl.classList.toggle("right", turn.side === "right");
+      turnEl.classList.toggle("near", near);
+      turnText.textContent = `${Math.max(10, Math.round(turn.metres / 10) * 10)} m`;
+      turnEl.setAttribute("aria-label", `Turn ${turn.side} in ${turnText.textContent}`);
     },
     // The pounds counting up as the load lands on the tipping floor; null hides it.
     tally(lb) {
