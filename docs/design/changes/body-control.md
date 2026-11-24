@@ -12,13 +12,15 @@ Nothing here has seen a real person. The real-model runs used a rendered stand-i
 
 ## Body mode
 
-Status: built on the `body-mode` branch. Add `?input=body` to the game's URL and the webcam plays it. Without the parameter nothing changes. The game never asks for the camera, and MediaPipe, the model and the WASM never download.
+Status: shipped as one of the game's ways to play. On a computer with a camera (a fine pointer and at least one video input), the title offers **Play with your body** under Play. Choosing it asks for the camera and loads the pose model (the preview says "Starting camera…" and "Video stays on this device" meanwhile), then the hands-free flow below runs. **Stop camera** on the preview, shown on the title and at game over, turns it off and puts the keyboard hint back. If the camera is blocked, missing, or the model fails to load, the title says so and keyboard and touch carry on. `?input=body` skips the button and starts body mode straight away, for the booth. Phones are not offered it: the pose model and the 3D world together are too heavy there.
+
+Until a player chooses it, nothing changes: the game never asks for the camera, and MediaPipe, the model and the WASM never download.
 
 ![The title screen in body mode, waiting for the player to raise both hands](body-control/game-title-hands.webp)
 
 ### Running it at the booth
 
-1. Open `https://arcade.allywaste.com/?input=body` in Chrome on the booth machine and allow the camera once. Chrome remembers the grant for the site.
+1. Open `https://arcade.allywaste.com/breezeway-rush/?input=body` in Chrome on the booth machine and allow the camera once. Chrome remembers the grant for the site.
 2. For a booth nobody touches, launch Chrome with `--kiosk --autoplay-policy=no-user-gesture-required` and that URL. Kiosk keeps the window full screen. The autoplay flag lets sound start without a click. Without it the game runs silent until someone presses a key.
 3. Click the expand button once so the stage fills the TV. Full screen lasts until the page reloads.
 4. Put tape on the floor 2.5 m from the camera. Aim the camera so the aisle behind the player is out of frame where you can.
@@ -53,7 +55,7 @@ The entry grew 1,510 bytes, or 0.84 kB gzipped. That is the dynamic import and V
 
 - `src/game/body-input.js` is still pure. `BodyDetector` gains a `start` event (`handsUpLift`, `handsUpMs`). `lockPlayer` picks the player. `BodyPilot` owns the detector and the lock, and turns each frame plus the game's state and lane into actions. Its `prompt` says which cue to show.
 - `src/game/body-mode.js` loads only in body mode. It owns the camera, the landmarker (3 poses, GPU with a CPU fallback), the preview and the cue. It calls `input.dispatch(action, "body")`, and `beginRun` for a start.
-- `src/main.js` adds one dynamic import, behind `?input=body`.
+- `src/main.js` offers the title's **Play with your body** where a camera exists and imports body mode when it is chosen, or at once with `?input=body`.
 - The lab logs the wrists too, and `body-replay.mjs` replays them, so a replay reproduces starts. Older logs replay without starts.
 
 ### How body mode was verified

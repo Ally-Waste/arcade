@@ -34,10 +34,13 @@ const browser = await chromium.launch({
     "--autoplay-policy=no-user-gesture-required",
   ],
 });
-const summary = { url, clip, body: {}, normal: {} };
+// The game's page in the arcade.
+const game = new URL("breezeway-rush/", url).href;
+const summary = { url: game, clip, body: {}, normal: {}, button: {} };
 try {
   summary.body = await playBody();
   summary.normal = await playNormal();
+  summary.button = await playFromButton();
 } finally {
   await browser.close();
   server?.kill();
@@ -73,7 +76,7 @@ function bodyFiles(requests) {
 
 async function playBody() {
   const { page, requests, errors } = await newPage();
-  await page.goto(`${url}?input=body&debug=1`, { waitUntil: "load" });
+  await page.goto(`${game}?input=body&debug=1`, { waitUntil: "load" });
   await page.waitForFunction(() => window.__model && !document.querySelector("#play-button").disabled, null, { timeout: 120000 });
   const t0 = Date.now();
   const timeline = [];
@@ -157,16 +160,38 @@ function endRunWithCart(page) {
 
 async function playNormal() {
   const { page, requests, errors } = await newPage();
-  await page.goto(url, { waitUntil: "load" });
+  await page.goto(game, { waitUntil: "load" });
   await page.waitForFunction(() => !document.querySelector("#play-button").disabled, null, { timeout: 120000 });
+  await page.waitForTimeout(500);
+  const offered = await page.evaluate(() => !document.querySelector("#body-button").hidden);
   await page.keyboard.press("Enter");
   await page.waitForTimeout(5000);
   return {
     cameraCalls: await page.evaluate(() => window.__cameraCalls),
     bodyRequests: bodyFiles(requests),
     bodyCam: await page.evaluate(() => Boolean(document.querySelector(".body-cam"))),
+    offered,
     errors,
   };
+}
+
+// Without the parameter: the title offers body mode; choosing it starts the camera and the cues, and Stop camera
+// turns it off and puts the keyboard hint back.
+async function playFromButton() {
+  const { page, requests, errors } = await newPage();
+  await page.goto(`${game}?debug=1`, { waitUntil: "load" });
+  await page.waitForFunction(() => !document.querySelector("#play-button").disabled && !document.querySelector("#body-button").hidden, null, { timeout: 120000 });
+  await page.click("#body-button");
+  await page.waitForSelector(".body-cam", { timeout: 5000 });
+  const loading = await page.evaluate(() => ({ cue: document.querySelector(".body-cue span")?.textContent, note: document.querySelector(".body-private")?.textContent }));
+  await page.waitForSelector(".body-cam.live", { timeout: 120000 });
+  await page.waitForFunction(() => document.querySelector(".body-cue:not([hidden]) span")?.textContent === "Raise both hands", null, { timeout: 60000 });
+  await page.screenshot({ path: path.join(outDir, "button-hands.png") });
+  const hint = await page.evaluate(() => ({ body: !document.querySelector("#body-hint").hidden, keys: !document.querySelector("#keys-hint").hidden, button: !document.querySelector("#body-button").hidden }));
+  await page.click(".body-stop");
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => ({ cam: Boolean(document.querySelector(".body-cam")), keys: !document.querySelector("#keys-hint").hidden, button: !document.querySelector("#body-button").hidden }));
+  return { loading, hint, after, cameraCalls: await page.evaluate(() => window.__cameraCalls), bodyRequests: bodyFiles(requests).length, errors };
 }
 
 function run(cmd, argv) {

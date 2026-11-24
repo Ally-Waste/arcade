@@ -38,6 +38,7 @@ const icon = (name, size = 20) => {
     lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',
     jump: '<path d="M12 21V3m-7 7 7-7 7 7"/>',
     slide: '<path d="M3 16h18M6 12l6-7 6 7m-6-7v11"/>',
+    body: '<circle cx="12" cy="4.5" r="2"/><path d="M5 9l7 1 7-1M12 10v5m0 0-4 6m4-6 4 6"/>',
     vest: '<path d="M8 3 5 4 3 11v10h18V11l-2-7-3-1-4 5-4-5Zm4 5v13M3 15h18M7 4v11m10-11v11"/>',
     leaf: '<path d="M20 3C8 1 2 8 5 15s17 3 15-12ZM5 20 16 8"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.6a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1 .9-1 1.6M12 16.8h.01"/>',
@@ -115,7 +116,9 @@ document.querySelector("#app").innerHTML = `
           <h1 class="lockup">Breezeway<span>Rush</span></h1>
           <p class="game-message" role="status"></p>
           <button class="play-button" id="play-button">Play ${icon("play", 20)}</button>
-          <p class="keys" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd><span>move</span><kbd>↑</kbd><span>jump</span><kbd>↓</kbd><span>slide</span></p>
+          <p class="keys" id="keys-hint" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd><span>move</span><kbd>↑</kbd><span>jump</span><kbd>↓</kbd><span>slide</span></p>
+          <p class="keys" id="body-hint" aria-hidden="true" hidden><span>step left or right</span><span>jump</span><span>crouch to slide</span><span>both hands up to start</span></p>
+          <button class="link-button body-button" id="body-button" hidden>${icon("body", 18)} Play with your body</button>
           <button class="best" id="intro-best" data-dialog="records" hidden></button>
         </div>
         <div class="stage-tools"><button id="sound-button" aria-label="Mute sound">${icon("sound", 18)}</button><button data-dialog="how" aria-label="How to play">${icon("help", 18)}</button><button data-dialog="settings" aria-label="Settings">${icon("settings", 18)}</button><button id="fullscreen-button" aria-label="Expand game">${icon("expand", 18)}</button></div>
@@ -581,7 +584,7 @@ function openDialog(type) {
   if (model.state === "running") model.command("pause");
   if (type === "how")
     $("#dialog-content").innerHTML =
-      `<h2 id="dialog-title">How to play</h2><p class="dialog-intro">Collect trash cans. Avoid obstacles. Three collisions end your shift.</p><div class="guide-grid"><div><h3>Move</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Change lanes around anything tall.</p></div><div><h3>Jump</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Clear anything waist high.</p></div><div><h3>Slide</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Pass under anything striped overhead.</p></div></div><details class="scoring-guide"><summary>Scoring and bonuses</summary><p>Cans earn 25 points. Every 8 consecutive cans increases your multiplier, up to 5×. A collision resets your streak.</p><p><b>Clean Sweep · +250</b><br>Collect every green-ringed can in a stretch.</p><p><b>Safe Service · +500</b><br>Complete a community without collisions. Missed goals reset at the next stretch or community.</p><p><b>Magnet</b><br>Collect cans from every lane for 9 seconds.</p></details><p class="dialog-note">Pause with <kbd>Esc</kbd>. On a phone, swipe.</p><div class="guide-actions"><button class="play-button" id="guide-done">Done</button><button class="link-button" id="guide-practice">Try the magnet</button></div>`;
+      `<h2 id="dialog-title">How to play</h2><p class="dialog-intro">Collect trash cans. Avoid obstacles. Three collisions end your shift.</p><div class="guide-grid"><div><h3>Move</h3><p><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><br>Change lanes around anything tall.</p></div><div><h3>Jump</h3><p><kbd>↑</kbd> <kbd>W</kbd> or <kbd>space</kbd><br>Clear anything waist high.</p></div><div><h3>Slide</h3><p><kbd>↓</kbd> or <kbd>S</kbd><br>Pass under anything striped overhead.</p></div></div><details class="scoring-guide"><summary>Scoring and bonuses</summary><p>Cans earn 25 points. Every 8 consecutive cans increases your multiplier, up to 5×. A collision resets your streak.</p><p><b>Clean Sweep · +250</b><br>Collect every green-ringed can in a stretch.</p><p><b>Safe Service · +500</b><br>Complete a community without collisions. Missed goals reset at the next stretch or community.</p><p><b>Magnet</b><br>Collect cans from every lane for 9 seconds.</p></details><p class="dialog-note">Pause with <kbd>Esc</kbd>. On a phone, swipe.</p><details class="scoring-guide"><summary>Play with your body</summary><p>On a computer with a camera, choose <b>Play with your body</b> and stand 2 to 3 metres back. Raise both hands to start. Step left or right to change lanes, jump to jump and crouch to slide. Step out of frame to pause. The camera picture never leaves your device.</p></details><div class="guide-actions"><button class="play-button" id="guide-done">Done</button><button class="link-button" id="guide-practice">Try the magnet</button></div>`;
   if (type === "credits")
     $("#dialog-content").innerHTML =
       `<h2 id="dialog-title">Game credits</h2><div class="credits-content"><h3>Our valets</h3><p>The squirrel valet is an original character, modelled, rigged and animated for this game.</p><p>The human valet is based on <a href="https://studio.blender.org/characters/snow/v4/" target="_blank" rel="noopener">Snow v4</a>. Snow Rig (CC) Blender Foundation | <a href="https://studio.blender.org" target="_blank" rel="noopener">studio.blender.org</a>.</p><p>Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>. Adapted for Ally Waste with safety workwear, branding, game animation, materials, and web optimization. Blender Foundation does not endorse this game.</p><h3>World &amp; sound</h3><p>Original community scenery, Ally Waste trash cans and bags, gameplay effects, synthesized arcade sounds, and an original soundtrack composed for the game. Selected environment textures and daylight lighting from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p><h3>Type &amp; technology</h3><p>Geist and Geist Pixel by Vercel. Built with Three.js and Meshoptimizer. <a href="/SNOW-LICENSE.txt" target="_blank" rel="noopener">Character attribution and license</a>.</p></div>`;
@@ -778,12 +781,55 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-if (params.get("input") === "body")
-  import("./game/body-mode.js")
-    .then(({ startBodyMode }) =>
-      startBodyMode({ stage, input, model, start: beginRun }),
-    )
-    .catch((error) => console.error("Body mode is unavailable:", error));
+// Body mode: the webcam plays the game (src/game/body-mode.js, loaded only when chosen). Offered on the title to
+// computers with a camera; phones are left out, where the pose model and the 3D world together are too heavy.
+// ?input=body starts it straight away (the booth).
+const BODY_FAILED = {
+  blocked: "Camera blocked. Allow it in the address bar to play with your body.",
+  missing: "No camera found.",
+  failed: "Couldn’t start body mode.",
+};
+let body = null; // the running body mode, or "starting"
+function showBodyMode(on) {
+  $("#keys-hint").hidden = on;
+  $("#body-hint").hidden = !on;
+  $("#body-button").hidden = on || !bodyOffered;
+}
+async function startBody() {
+  if (body) return;
+  body = "starting";
+  showBodyMode(true);
+  $(".game-message").textContent = "";
+  try {
+    const { startBodyMode } = await import("./game/body-mode.js");
+    body = await startBodyMode({
+      stage,
+      input,
+      model,
+      start: beginRun,
+      onStop: () => {
+        body = null;
+        showBodyMode(false);
+      },
+    });
+  } catch (error) {
+    console.error("Body mode is unavailable:", error);
+    body = null;
+    showBodyMode(false);
+    $(".game-message").textContent = BODY_FAILED[error.reason] ?? BODY_FAILED.failed;
+  }
+}
+let bodyOffered = false;
+$("#body-button").addEventListener("click", startBody);
+if (params.get("input") === "body") startBody();
+else if (matchMedia("(hover: hover) and (pointer: fine)").matches)
+  navigator.mediaDevices
+    ?.enumerateDevices()
+    .then((devices) => {
+      bodyOffered = devices.some((d) => d.kind === "videoinput");
+      if (!body) showBodyMode(false);
+    })
+    .catch(() => {});
 if (params.has("measure") && world)
   startMeasurement({
     model,

@@ -5,7 +5,21 @@ import { BodyPilot } from "./body-input.js";
 import "./body-mode.css";
 
 const MODEL = "/body/pose_landmarker_lite.task";
-const CUES = { stand: "Stand in frame", hands: "Raise both hands" };
+const CUES = { loading: "Starting camera…", stand: "Stand in frame", hands: "Raise both hands" };
+
+// Why body mode could not start, for the title's message: the camera refused, missing, or anything else.
+export class BodyModeError extends Error {
+  constructor(reason, cause) {
+    super(reason, { cause });
+    this.reason = reason;
+  }
+}
+const reasonOf = (error) =>
+  error?.name === "NotAllowedError" || error?.name === "SecurityError"
+    ? "blocked"
+    : error?.name === "NotFoundError" || error?.name === "OverconstrainedError" || !navigator.mediaDevices?.getUserMedia
+      ? "missing"
+      : "failed";
 
 async function createLandmarker() {
   let failure;
@@ -26,50 +40,72 @@ async function createLandmarker() {
   throw failure;
 }
 
-export async function startBodyMode({ stage, input, model, start }) {
+// Starts the camera and plays the game with the body until stop(). The preview, with the player's skeleton, sits at
+// the top right with a cue while waiting and shrinks to the bottom right during a run. Nothing leaves the device: the
+// pose model runs in the page. onStop: called when the player turns the camera off from the preview.
+export async function startBodyMode({ stage, input, model, start, onStop = () => {} }) {
   const view = document.createElement("div");
-  view.className = "body-cam";
-  view.setAttribute("aria-hidden", "true");
-  view.innerHTML = `<div class="body-feed"><video muted playsinline></video><canvas></canvas></div><p class="body-cue" hidden><span></span><i></i></p>`;
+  view.className = "body-cam waiting";
+  view.innerHTML = `<div class="body-feed" aria-hidden="true"><video muted playsinline></video><canvas></canvas></div><p class="body-cue" role="status"><span>${CUES.loading}</span><i></i></p><p class="body-private">Video stays on this device</p><button class="body-stop" type="button">Stop camera</button>`;
   stage.append(view);
+  const video = view.querySelector("video"),
+    canvas = view.querySelector("canvas"),
+    cue = view.querySelector(".body-cue");
+  let stream = null;
+  let landmarker = null;
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    for (const track of stream?.getTracks() ?? []) track.stop();
+    landmarker?.close();
+    view.remove();
+  };
+  view.querySelector(".body-stop").addEventListener("click", () => {
+    stop();
+    onStop();
+  });
   try {
-    const video = view.querySelector("video"),
-      canvas = view.querySelector("canvas"),
-      cue = view.querySelector(".body-cue");
-    video.srcObject = await navigator.mediaDevices.getUserMedia({
+    if (!navigator.mediaDevices?.getUserMedia) throw new BodyModeError("missing");
+    stream = await navigator.mediaDevices.getUserMedia({
       video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } },
       audio: false,
     });
+    video.srcObject = stream;
     await video.play();
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
-    const landmarker = await createLandmarker();
-    const pilot = new BodyPilot({ aspect: video.videoWidth / video.videoHeight });
-    const ctx = canvas.getContext("2d");
-    let shown = null;
-    const onFrame = (now, metadata) => {
-      const t = metadata.captureTime ?? metadata.presentationTime ?? now;
-      const { landmarks: poses } = landmarker.detectForVideo(video, performance.now());
-      const actions = pilot.update({ t, poses, game: { state: model.state, lane: model.lane } });
-      for (const action of actions)
-        if (action === "start") start();
-        else input.dispatch(action, "body");
-      draw(ctx, poses, pilot.player);
-      const prompt = pilot.prompt;
-      view.classList.toggle("waiting", Boolean(prompt));
-      cue.hidden = !prompt;
-      if (prompt) {
-        if (prompt.cue !== shown) cue.firstChild.textContent = CUES[prompt.cue];
-        cue.style.setProperty("--progress", prompt.progress);
-      }
-      shown = prompt?.cue ?? null;
-      video.requestVideoFrameCallback(onFrame);
-    };
-    video.requestVideoFrameCallback(onFrame);
+    landmarker = await createLandmarker();
   } catch (error) {
-    view.remove();
-    throw error;
+    stop();
+    throw error instanceof BodyModeError ? error : new BodyModeError(reasonOf(error), error);
   }
+  if (stopped) return { stop };
+  view.classList.add("live");
+  const pilot = new BodyPilot({ aspect: video.videoWidth / video.videoHeight });
+  const ctx = canvas.getContext("2d");
+  let shown = "loading";
+  const onFrame = (now, metadata) => {
+    if (stopped) return;
+    const t = metadata.captureTime ?? metadata.presentationTime ?? now;
+    const { landmarks: poses } = landmarker.detectForVideo(video, performance.now());
+    const actions = pilot.update({ t, poses, game: { state: model.state, lane: model.lane } });
+    for (const action of actions)
+      if (action === "start") start();
+      else input.dispatch(action, "body");
+    draw(ctx, poses, pilot.player);
+    const prompt = pilot.prompt;
+    view.classList.toggle("waiting", Boolean(prompt));
+    cue.hidden = !prompt;
+    if (prompt) {
+      if (prompt.cue !== shown) cue.firstChild.textContent = CUES[prompt.cue];
+      cue.style.setProperty("--progress", prompt.progress);
+    }
+    shown = prompt?.cue ?? null;
+    video.requestVideoFrameCallback(onFrame);
+  };
+  video.requestVideoFrameCallback(onFrame);
+  return { stop };
 }
 
 function draw(ctx, poses, player) {
