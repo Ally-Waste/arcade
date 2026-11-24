@@ -4,6 +4,10 @@
   "compatibility_date": "2026-10-25",
   // run_worker_first: otherwise asset paths skip the worker and its noindex header.
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true },
+  // Junk Run's shared leaderboard. No database_id: `wrangler deploy` finds the database by name, or creates it on
+  // the first deploy. Previews get no binding (`previews` lists none), so their API answers 503 and the game keeps
+  // a local board. Schema: migrations/, applied with `wrangler d1 migrations apply LEADERBOARD_DB --remote`.
+  "d1_databases": [{ "binding": "LEADERBOARD_DB", "database_name": "ally-arcade-leaderboard", "migrations_dir": "migrations" }],
   "preview_urls": true,
   // Workers Builds runs `wrangler preview` for every branch except main.
   "previews": {},

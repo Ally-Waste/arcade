@@ -35,7 +35,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: "index.html",
-        ...Object.fromEntries(GAMES.map(({ slug }) => [slug, `${slug}/index.html`])),
+        ...Object.fromEntries(GAMES.filter((g) => !g.build).map(({ slug }) => [slug, `${slug}/index.html`])),
       },
       output: {
         manualChunks: {
