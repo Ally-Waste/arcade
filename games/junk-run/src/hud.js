@@ -26,6 +26,29 @@ export function scoresheet(run) {
   return [...rows.values()].sort((a, b) => b.count - a.count);
 }
 
+// Why the stamp says what it says, in one line: the worst of what the run did, counted, against what an Ally driver
+// does instead ("We bring everyone home safely, every day"). Worst first: hurting people's cars beats breaking the
+// rules of the road beats style points. A clean run is still not approved; it is just suspicious.
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const WHY = [
+  ["collision", (n) => `${plural(n, "car")} in the rear-view. Ally drivers bring everyone home safely.`],
+  ["redLight", (n) => `${plural(n, "red light")} run. Ally drivers stop for every one.`],
+  ["building", (n) => `${plural(n, "building")} hit. Ally drivers leave the city standing.`],
+  ["sidewalk", () => "Sidewalks are for people. Ally drivers keep off them."],
+  ["wrongWay", () => "One way means one way. Ally drivers read the signs."],
+  ["cutOff", (n) => `${plural(n, "driver")} cut off. Ally drivers wait their turn.`],
+  ["airborne", (n) => `Airborne ${n === 1 ? "once" : `${n} times`}. Ally trucks keep their wheels on the road.`],
+  ["speeding", (n, run) => `Top speed ${formatSpeed(run.top ?? 0)} mph. Ally drivers keep to the limit.`],
+  ["tailgating", () => "Too close for comfort. Ally drivers leave room to stop."],
+  ["skid", () => "Drifting a box truck. Ally drivers keep it straight."],
+];
+export function verdictLine(run) {
+  const counts = {};
+  for (const f of run.infractions) counts[f.kind] = (counts[f.kind] ?? 0) + 1;
+  const worst = WHY.find(([kind]) => counts[kind]);
+  return worst ? worst[1](counts[worst[0]], run) : "Suspiciously clean. Still not approved: we are checking the dashcam.";
+}
+
 export function createHud(root) {
   root.insertAdjacentHTML(
     "beforeend",
@@ -127,13 +150,14 @@ export function createHud(root) {
       const rows = scoresheet(run);
       const tally = rows.length
         ? rows.map((r) => `<li><span>${escape(r.label)}</span><b>${r.count}</b></li>`).join("")
-        : `<li class="none"><span>Suspiciously clean</span></li>`;
+        : `<li class="none"><span>Nothing. Really?</span></li>`;
       card.innerHTML = `<div class="sheet">
           <div class="pixel heading">Road test</div>
           <div class="pixel big">${formatTime(run.time)}</div>
           ${best ? `<div class="pixel new-best">New best</div>` : record ? `<div class="pixel best-line">Best ${formatTime(record.time)}</div>` : ""}
           <ol class="infractions pixel"><li class="top"><span>TOP SPEED</span><b>${formatSpeed(run.top)} mph</b></li>${tally}</ol>
           <div class="stamp pixel">NOT ALLY<br />APPROVED</div>
+          <p class="why">${escape(verdictLine(run))}</p>
         </div>
         <div class="board" data-board></div>
         <div class="key pixel" data-again>Enter</div>`;

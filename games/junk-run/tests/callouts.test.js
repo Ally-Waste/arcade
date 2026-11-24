@@ -8,10 +8,12 @@ const show = (c, t, suppressed = false) => {
   return b && b.word;
 };
 
-test("bursts are for good moments only; unsafe driving is a ticket, never a burst", () => {
-  for (const kind of Object.keys(INFRACTIONS)) assert.equal(CALLOUTS[kind], undefined, `${kind} is a ticket`);
-  for (const gone of ["hit", "air", "drift", "line", "shortcut", "grit"]) assert.equal(CALLOUTS[gone], undefined, `${gone} is not a moment on a road test`);
-  for (const { tone } of Object.values(CALLOUTS)) assert.equal(tone, "good");
+test("good moments burst yellow-green; wild ones burst orange under the infraction's own name, except the long-running ones", () => {
+  for (const kind of ["nailed", "hustle", "finale"]) assert.equal(CALLOUTS[kind].tone, "good", kind);
+  for (const [kind, c] of Object.entries(CALLOUTS)) if (c.tone === "hit") assert.ok(INFRACTIONS[kind], `${kind} is an infraction`);
+  for (const kind of ["collision", "airborne", "redLight", "wrongWay", "building"]) assert.equal(CALLOUTS[kind]?.tone, "hit", kind);
+  for (const kind of ["speeding", "tailgating"]) assert.equal(CALLOUTS[kind], undefined, `${kind} goes on too long to be a moment`);
+  assert.ok(CALLOUTS.finale.priority > CALLOUTS.nailed.priority && CALLOUTS.nailed.priority > CALLOUTS.collision.priority);
 });
 
 test("words rotate so none comes twice in a row", () => {
