@@ -54,9 +54,17 @@ test("flooring it is faster, and the examiner tickets every bit of it", () => {
   assert.ok(reckless.safety < 50, `safety ${reckless.safety}`);
 });
 
-test("in traffic, a careful stand-in driver finishes and stays mostly safe", () => {
+test("in traffic, a careful stand-in driver finishes without running a red or speeding, with a scrape or two at most", () => {
+  // The truck now ploughs on through a touch instead of stopping dead, so squeezing past an oncoming bus on a narrow
+  // street can count as a collision even for a careful driver.
   const r = simulate({ pace: 1, seed: 9 });
   assert.ok(r.finished, JSON.stringify(r.stuckAt));
-  assert.ok(r.safety >= 80, `safety ${r.safety}: ${JSON.stringify(r.infractions)}`);
+  assert.ok((r.infractions.collision ?? 0) <= 3, JSON.stringify(r.infractions));
   assert.ok(!r.infractions.redLight && !r.infractions.speeding, JSON.stringify(r.infractions));
+});
+
+test("in traffic, driving wild is about twice as fast as driving carefully", () => {
+  const careful = simulate({ pace: 1, seed: 9 });
+  const wild = simulate({ pace: 1.4, reckless: true, seed: 9 });
+  assert.ok(wild.finished && wild.time < careful.time * 0.65, `${wild.time} s wild against ${careful.time} s careful`);
 });

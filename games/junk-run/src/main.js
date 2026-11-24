@@ -11,7 +11,7 @@ import { buildStation } from "./station.js";
 import { decodeDistrict } from "./district-format.js";
 import { createHud } from "./hud.js";
 import { createImpactFx } from "./impact-fx.js";
-import { createCallouts } from "./callouts.js";
+import { CALLOUTS, createCallouts } from "./callouts.js";
 import { createCalloutView } from "./callout-view.js";
 import { createInput } from "./input.js";
 import { createMarkers } from "./markers.js";
@@ -423,7 +423,9 @@ function frame(now) {
       e.delta = splitDelta(record, e.index, e.split);
       hud.split(e.type === "dumped" ? null : e.split, e.delta, now);
       if (e.nailed) callouts.offer("nailed");
+      if (e.hustled) callouts.offer("hustle");
     }
+    if (e.type === "infraction" && CALLOUTS[e.kind]) callouts.offer(e.kind);
     if (e.type === "dumped") {
       callouts.offer("finale");
       finale = { lb: 0 };
@@ -440,7 +442,12 @@ function frame(now) {
       title.best(record.time);
     }
   }
-  if (callouts.take(now / 1000, finale !== null && slowMotion, burst)) calloutView.show(burst, now / 1000);
+  if (callouts.take(now / 1000, finale !== null && slowMotion, burst)) {
+    // A wild moment shows how many of them so far.
+    const count = burst.tone === "hit" ? run.infractions.filter((f) => f.kind === burst.kind).length : 0;
+    if (count > 1) burst.word = `${burst.word} ×${count}`;
+    calloutView.show(burst, now / 1000);
+  }
   if (resultAt !== null && now >= resultAt) {
     resultAt = null;
     hud.showResult(run, { record: beaten, best: newBest, aside: true });
