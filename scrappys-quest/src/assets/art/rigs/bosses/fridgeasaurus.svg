@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 768 768">
+  <g id="fridgeasaurus-tail" data-pivot="595.5 653">
+    <g transform="matrix(1.5 0 0 1.5 -1.5 41)">
+      <path d="M384 402 C390 405 395 408 400 410 C440 430 470 420 476 392 C482 366 462 350 446 360" fill="none" stroke="#2a1c12" stroke-width="20" stroke-linecap="round"/>
+      <path d="M384 402 C390 405 395 408 400 410 C440 430 470 420 476 392 C482 366 462 350 446 360" fill="none" stroke="#3a3f4b" stroke-width="9" stroke-linecap="round"/>
+      <path d="M420 418 C444 424 462 414 468 396" fill="none" stroke="#6b7385" stroke-width="3" stroke-linecap="round"/>
+      <g transform="rotate(-30 440 362)">
+        <rect x="422" y="350" width="34" height="26" rx="7" fill="#3a3f4b" stroke="#2a1c12" stroke-width="6"/>
+        <path d="M430 350 L430 336 M448 350 L448 336" fill="none" stroke="#2a1c12" stroke-width="10" stroke-linecap="round"/>
+        <path d="M430 350 L430 338 M448 350 L448 338" fill="none" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g id="fridgeasaurus-armBack" data-pivot="598.5 449">
+    <g transform="matrix(1.5 0 0 1.5 -1.5 41)">
+      <path d="M388 268 L430 284 L434 302" fill="none" stroke="#2a1c12" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M388 268 L430 284 L434 302" fill="none" stroke="#5fb894" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M430 318 L434 330 M446 314 L452 324" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round"/>
+    </g>
+  </g>
+  <g id="fridgeasaurus-legBack" data-pivot="487.5 695">
+    <g transform="matrix(1.5 0 0 1.5 -1.5 41)">
+      <path d="M326 420 L326 446" fill="none" stroke="#2a1c12" stroke-width="32" stroke-linecap="round"/>
+      <path d="M326 420 L326 446" fill="none" stroke="#5fb894" stroke-width="19" stroke-linecap="round"/>
+      <path d="M290 432 C280 448 286 462 306 462 L354 462 C366 462 368 450 360 440 Z" fill="#5fb894" stroke="#2a1c12" stroke-width="8" stroke-linejoin="round"/>
+      <path d="M304 450 L302 459 M318 451 L317 460" fill="none" stroke="#2a1c12" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </g>
+  <g id="fridgeasaurus-body" data-pivot="384 695">
+    <g transform="matrix(1.5 0 0 1.5 -1.5 41)">
+      <!-- back plates -->
+      <path d="M352 66 L366 30 L386 62 Z M384 92 L414 62 L418 104 Z M392 156 L426 136 L420 176 Z M392 228 L428 214 L418 252 Z M394 300 L428 292 L414 326 Z" fill="#22c55e" stroke="#2a1c12" stroke-width="8" stroke-linejoin="round"/>
+      <path d="M366 40 L372 58 M412 72 L410 92 M422 146 L414 162" fill="none" stroke="#86efac" stroke-width="4" stroke-linecap="round"/>
+      <!-- side panel -->
+      <path d="M366 92 L400 76 L404 420 C404 430 398 436 390 438 L366 440 Z" fill="#5fb894" stroke="#2a1c12" stroke-width="10" stroke-linejoin="round"/>
+      <path d="M346 72 L380 58 C394 58 400 66 400 76 L366 92 C366 80 358 72 346 72 Z" fill="#d4f7e6" stroke="#2a1c12" stroke-width="8" stroke-linejoin="round"/>
+      <!-- freezer compartment behind the jaw door (shows when the head opens wider) -->
+      <g transform="rotate(10 366 190)">
+        <path d="M150 72 L346 72 C358 72 366 80 366 92 L366 190 L128 190 L128 94 C128 82 138 72 150 72 Z" fill="#5fb894" stroke="#2a1c12" stroke-width="8" stroke-linejoin="round"/>
+        <path d="M156 88 L340 88 C346 88 350 92 350 98 L350 192 L144 192 L144 100 C144 92 150 88 156 88 Z" fill="#ffd66b" stroke="#2a1c12" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M300 90 L348 90 L348 190 L322 190 C334 150 322 112 300 90 Z" fill="#f0a73a"/>
+        <path d="M164 104 C210 98 260 98 300 102" fill="none" stroke="#fff4c2" stroke-width="8" stroke-linecap="round"/>
+        <path d="M150 140 L350 140" fill="none" stroke="#f0a73a" stroke-width="5" stroke-linecap="round"/>
+      </g>
+      <!-- inside the fridge (shows when the door opens) -->
+      <path d="M128 214 L366 214 L366 420 C366 432 358 440 346 440 L148 440 C136 440 128 432 128 420 Z" fill="#f1f5f9"/>
+      <path d="M310 214 L366 214 L366 440 L300 440 C320 380 324 280 310 214 Z" fill="#cbd5e1"/>
+      <circle cx="248" cy="228" r="9" fill="#fff4c2" stroke="#2a1c12" stroke-width="4"/>
+      <path d="M136 292 L362 292 M136 366 L362 366" fill="none" stroke="#8a96a8" stroke-width="7" stroke-linecap="round"/>
+      <path d="M162 286 L162 248 L176 236 L196 236 L196 286 Z" fill="#fff" stroke="#2a1c12" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M162 262 L196 262 L196 274 L162 274 Z" fill="#3b82f6"/>
+      <circle cx="318" cy="272" r="15" fill="#ef4444" stroke="#2a1c12" stroke-width="4"/>
+      <path d="M318 257 Q322 250 328 250" fill="none" stroke="#2a1c12" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="312" cy="266" r="4" fill="#fca5a5"/>
+      <path d="M236 360 L296 360 L296 340 Z" fill="#facc15" stroke="#2a1c12" stroke-width="4" stroke-linejoin="round"/>
+      <circle cx="270" cy="352" r="4" fill="#ca9a06"/>
+      <rect x="170" y="320" width="40" height="42" rx="8" fill="#22c55e" stroke="#2a1c12" stroke-width="4"/>
+      <rect x="166" y="312" width="48" height="12" rx="4" fill="#cbd5e1" stroke="#2a1c12" stroke-width="4"/>
+      <path d="M176 412 C200 400 240 402 260 412 L260 432 L176 432 Z" fill="#86efac" stroke="#2a1c12" stroke-width="4" stroke-linejoin="round"/>
+      <!-- glowing mouth -->
+      <path d="M130 148 L366 190 L366 216 L128 216 Z" fill="#ffd66b" stroke="#2a1c12" stroke-width="8" stroke-linejoin="round"/>
+      <path d="M150 170 L330 196" fill="none" stroke="#fff4c2" stroke-width="8" stroke-linecap="round"/>
+      <path d="M148 168 C150 184 148 200 144 212" fill="none" stroke="#f0a73a" stroke-width="10" stroke-linecap="round"/>
+    </g>
+  </g>
+  <g id="fridgeasaurus-legFront" data-pivot="277.5 695">
+    <g transform="matrix(1.5 0 0 1.5 -1.5 41)">
+      <path d="M188 420 L188 446" fill="none" stroke="#2a1c12" stroke-width="32" stroke-linecap="round"/>
+      <path d="M188 420 L188 446" fill="none" stroke="#9ee6c4" stroke-width="19" stroke-linecap="round"/>
+      <path d="M150 432 C140 448 146 462 166 462 L214 462 C226 462 228 450 220 440 Z" fill="#9ee6c4" stroke="#2a1c12" stroke-width="8" stroke-linejoin="round"/>
+      <path d="M158 446 C160 442 164 440 168 440" fill="none" stroke="#d4f7e6" stroke-width="4" stroke-linecap="round"/>
+      <path d="M164 450 L162 459 M178 451 L177 460" fill="none" stroke="#2a1c12" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </g>
+  <g id="fridgeasaurus-head" data-pivot="547.5 326">
+    <g transform="matrix(1.5 0 0 1.5 -1.5 41)">
+      <defs>
+        <clipPath id="fridgeasaurus-topClip"><path d="M150 72 L346 72 C358 72 366 80 366 92 L366 190 L128 190 L128 94 C128 82 138 72 150 72 Z"/></clipPath>
+      </defs>
+      <g transform="rotate(10 366 190)">
+        <path d="M150 72 L346 72 C358 72 366 80 366 92 L366 190 L128 190 L128 94 C128 82 138 72 150 72 Z" fill="#9ee6c4"/>
+        <g clip-path="url(#fridgeasaurus-topClip)">
+          <path d="M300 72 L380 72 L380 200 L296 200 C316 160 316 110 300 72 Z" fill="#5fb894"/>
+          <path d="M148 90 C164 82 190 80 214 82" fill="none" stroke="#d4f7e6" stroke-width="10" stroke-linecap="round"/>
+        </g>
+        <path d="M150 72 L346 72 C358 72 366 80 366 92 L366 190 L128 190 L128 94 C128 82 138 72 150 72 Z" fill="none" stroke="#2a1c12" stroke-width="10" stroke-linejoin="round"/>
+        <path d="M134 190 L144 210 L156 190 Z M170 190 L180 210 L192 190 Z M206 190 L216 208 L228 190 Z M242 190 L250 204 L260 190 Z" fill="#fff" stroke="#2a1c12" stroke-width="4" stroke-linejoin="round"/>
+        <rect x="140" y="104" width="16" height="56" rx="8" fill="#cbd5e1" stroke="#2a1c12" stroke-width="6"/>
+        <ellipse cx="184" cy="168" rx="16" ry="8" fill="#f9a8d4" opacity="0.8"/>
+        <ellipse cx="208" cy="132" rx="24" ry="27" fill="#fff" stroke="#2a1c12" stroke-width="5"/>
+        <ellipse cx="274" cy="128" rx="26" ry="29" fill="#fff" stroke="#2a1c12" stroke-width="5"/>
+        <ellipse cx="198" cy="136" rx="14" ry="16" fill="#2a1c12"/>
+        <ellipse cx="263" cy="132" rx="15" ry="17" fill="#2a1c12"/>
+        <circle cx="193" cy="130" r="5.5" fill="#fff"/>
+        <circle cx="258" cy="125" r="6" fill="#fff"/>
+        <path d="M182 100 L228 112" fill="none" stroke="#2a1c12" stroke-width="8" stroke-linecap="round"/>
+        <path d="M252 108 L298 94" fill="none" stroke="#2a1c12" stroke-width="8" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g id="fridgeasaurus-headHurt" data-pivot="547.5 326">
+    <g transform="matrix(1.5 0 0 1.5 -1.5 41)">
+      <defs>
+        <clipPath id="fridgeasaurus-topClipHurt"><path d="M150 72 L346 72 C358 72 366 80 366 92 L366 190 L128 190 L128 94 C128 82 138 72 150 72 Z"/></clipPath>
+      </defs>
+      <g transform="rotate(10 366 190)">
+        <path d="M150 72 L346 72 C358 72 366 80 366 92 L366 190 L128 190 L128 94 C128 82 138 72 150 72 Z" fill="#9ee6c4"/>
+        <g clip-path="url(#fridgeasaurus-topClipHurt)">
+          <path d="M300 72 L380 72 L380 200 L296 200 C316 160 316 110 300 72 Z" fill="#5fb894"/>
+          <path d="M148 90 C164 82 190 80 214 82" fill="none" stroke="#d4f7e6" stroke-width="10" stroke-linecap="round"/>
+        </g>
+        <path d="M150 72 L346 72 C358 72 366 80 366 92 L366 190 L128 190 L128 94 C128 82 138 72 150 72 Z" fill="none" stroke="#2a1c12" stroke-width="10" stroke-linejoin="round"/>
+        <path d="M134 190 L144 210 L156 190 Z M170 190 L180 210 L192 190 Z M206 190 L216 208 L228 190 Z M242 190 L250 204 L260 190 Z" fill="#fff" stroke="#2a1c12" stroke-width="4" stroke-linejoin="round"/>
+        <rect x="140" y="104" width="16" height="56" rx="8" fill="#cbd5e1" stroke="#2a1c12" stroke-width="6"/>
+        <ellipse cx="186" cy="166" rx="18" ry="9" fill="#f9a8d4"/>
+        <path d="M192 116 L226 132 L192 148" fill="none" stroke="#2a1c12" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M292 110 L256 128 L292 146" fill="none" stroke="#2a1c12" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M186 104 Q204 90 226 100" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round"/>
+        <path d="M254 98 Q276 84 298 96" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round"/>
+        <path d="M322 96 C314 110 312 120 322 124 C332 120 330 110 322 96 Z" fill="#93c5fd" stroke="#2a1c12" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M319 112 L319 116" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g id="fridgeasaurus-lid" data-pivot="547.5 362">
+    <g transform="matrix(1.5 0 0 1.5 -1.5 41)">
+      <defs>
+        <clipPath id="fridgeasaurus-mainClip"><path d="M128 214 L366 214 L366 420 C366 432 358 440 346 440 L148 440 C136 440 128 432 128 420 Z"/></clipPath>
+      </defs>
+      <path d="M128 214 L366 214 L366 420 C366 432 358 440 346 440 L148 440 C136 440 128 432 128 420 Z" fill="#9ee6c4"/>
+      <g clip-path="url(#fridgeasaurus-mainClip)">
+        <path d="M300 214 L380 214 L380 450 L290 450 C320 380 320 280 300 214 Z" fill="#5fb894"/>
+        <path d="M120 420 L380 420 L380 450 L120 450 Z" fill="#5fb894"/>
+        <path d="M158 248 L158 400" fill="none" stroke="#d4f7e6" stroke-width="12" stroke-linecap="round"/>
+      </g>
+      <path d="M128 214 L366 214 L366 420 C366 432 358 440 346 440 L148 440 C136 440 128 432 128 420 Z" fill="none" stroke="#2a1c12" stroke-width="10" stroke-linejoin="round"/>
+      <circle cx="276" cy="296" r="13" fill="#ef4444" stroke="#2a1c12" stroke-width="5"/>
+      <circle cx="272" cy="292" r="4" fill="#fca5a5"/>
+      <rect x="296" y="330" width="26" height="22" rx="4" transform="rotate(10 309 341)" fill="#facc15" stroke="#2a1c12" stroke-width="5"/>
+      <path d="M252 360 C232 346 230 330 240 326 C246 324 250 328 252 332 C254 328 258 324 264 326 C274 330 272 346 252 360 Z" fill="#3b82f6" stroke="#2a1c12" stroke-width="5" stroke-linejoin="round"/>
+      <rect x="140" y="246" width="16" height="84" rx="8" fill="#cbd5e1" stroke="#2a1c12" stroke-width="6"/>
+      <path d="M146 254 L146 300" fill="none" stroke="#f1f5f9" stroke-width="4" stroke-linecap="round"/>
+      <path d="M144 214 L156 192 L168 214 Z M186 214 L198 194 L210 214 Z M228 214 L238 198 L250 214 Z M268 214 L276 202 L286 214 Z" fill="#fff" stroke="#2a1c12" stroke-width="4" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g id="fridgeasaurus-armFront" data-pivot="196.5 455">
+    <g transform="matrix(1.5 0 0 1.5 -1.5 41)">
+      <path d="M148 272 L100 288 L96 306" fill="none" stroke="#2a1c12" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M148 272 L100 288 L96 306" fill="none" stroke="#9ee6c4" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M128 280 L106 288" fill="none" stroke="#d4f7e6" stroke-width="5" stroke-linecap="round"/>
+      <path d="M82 318 L76 330 M98 322 L96 334" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

@@ -1,3 +1,4 @@
+import "./site.css";
 import "./style.css";
 import { RunnerModel, STEP } from "./game/model.js";
 import { InputController } from "./game/input.js";

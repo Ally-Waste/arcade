@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <g id="bagGrunt-armBack" data-pivot="370 312">
+    <path d="M370 312 L398.7 348.7" fill="none" stroke="#2a1c12" stroke-width="40" stroke-linecap="round"/><path d="M370 312 L398.7 348.7" fill="none" stroke="#3a3f4b" stroke-width="26" stroke-linecap="round"/><path d="M378.5 311.9 L404 344.6" fill="none" stroke="#262a33" stroke-width="7.8" stroke-linecap="round"/><path d="M376.2 329.2 L392.1 340.3" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity="0.5"/><circle cx="392.3" cy="364" r="8.7" fill="#3a3f4b" stroke="#2a1c12" stroke-width="6"/><circle cx="405.7" cy="357.7" r="19" fill="#3a3f4b" stroke="#2a1c12" stroke-width="8"/><path d="M419.6 349.7 A16 16 0 0 1 398.9 372.2 A20.8 20.8 0 0 0 419.6 349.7 Z" fill="#262a33"/><ellipse cx="398.9" cy="350.9" rx="5.7" ry="3.8" fill="#6b7385" opacity="0.75"/>
+  </g>
+  <g id="bagGrunt-legBack" data-pivot="292 436">
+    <path d="M292 436 L292 462" fill="none" stroke="#2a1c12" stroke-width="36" stroke-linecap="round"/><path d="M292 436 L292 462" fill="none" stroke="#3a3f4b" stroke-width="22" stroke-linecap="round"/><path d="M297.7 440.4 L297.7 462" fill="none" stroke="#262a33" stroke-width="6.6" stroke-linecap="round"/><path d="M312 486 L268 486 C254 486 250 470 262 464 C272 459 280 454 288 452 C300 450 314 454 316 466 C318 476 318 484 312 486 Z" fill="#ef4444" stroke="#2a1c12" stroke-width="8" stroke-linejoin="round"/><path d="M300 455 C310 457 313 464 313 474 C306 474 304 464 300 455 Z" fill="#b91c1c"/><path d="M259 479 L311 479" fill="none" stroke="#f1f5f9" stroke-width="5" stroke-linecap="round"/><ellipse cx="267" cy="469" rx="7" ry="3.5" fill="#fca5a5" opacity="0.8"/><path d="M280 460 L286 466 M288 457 L294 463" fill="none" stroke="#2a1c12" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <g id="bagGrunt-body" data-pivot="256 440">
+    <defs>
+      <path id="bagGrunt-bag" d="M224 178 C166 200 116 272 118 352 C120 426 176 452 256 452 C336 452 392 426 394 352 C396 272 346 200 288 178 Z"/>
+      <clipPath id="bagGrunt-bagClip"><use href="#bagGrunt-bag"/></clipPath>
+    </defs>
+    <path d="M250 162 C232 130 202 116 180 124 C186 152 222 166 250 168 Z" fill="#3a3f4b" stroke="#2a1c12" stroke-width="9" stroke-linejoin="round"/>
+    <path d="M262 162 C280 126 308 108 332 114 C330 144 296 164 262 168 Z" fill="#262a33" stroke="#2a1c12" stroke-width="9" stroke-linejoin="round"/>
+    <path d="M194 130 C212 130 228 140 238 152" fill="none" stroke="#6b7385" stroke-width="5" stroke-linecap="round"/>
+    <path d="M300 126 C312 122 320 122 324 124" fill="none" stroke="#3a3f4b" stroke-width="5" stroke-linecap="round"/>
+    <use href="#bagGrunt-bag" fill="#3a3f4b"/>
+    <g clip-path="url(#bagGrunt-bagClip)">
+      <path d="M328 186 C404 252 424 382 334 462 L430 462 L430 176 Z" fill="#262a33"/>
+      <path d="M100 404 C170 462 340 462 420 396 L420 470 L100 470 Z" fill="#262a33"/>
+      <path d="M154 282 C138 316 136 352 146 390" fill="none" stroke="#6b7385" stroke-width="18" stroke-linecap="round"/>
+      <path d="M154 304 C148 326 148 348 152 368" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity="0.55"/>
+      <path d="M192 220 C180 230 172 242 166 254" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity="0.5"/>
+    </g>
+    <use href="#bagGrunt-bag" fill="none" stroke="#2a1c12" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M234 196 Q230 214 218 228 M278 196 Q286 212 300 224 M256 198 L256 216 M350 404 Q364 420 358 440 M162 410 Q176 424 186 432" fill="none" stroke="#2a1c12" stroke-width="5" stroke-linecap="round"/>
+    <path d="M232 182 C228 166 240 154 256 154 C272 154 284 166 280 182 C272 192 240 192 232 182 Z" fill="#3a3f4b" stroke="#2a1c12" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M242 166 Q250 160 260 161" fill="none" stroke="#6b7385" stroke-width="4" stroke-linecap="round"/>
+    <path d="M234 184 Q256 194 278 184" fill="none" stroke="#2a1c12" stroke-width="13" stroke-linecap="round"/>
+    <path d="M234 184 Q256 194 278 184" fill="none" stroke="#facc15" stroke-width="6" stroke-linecap="round"/>
+    <path d="M276 184 L292 196" fill="none" stroke="#2a1c12" stroke-width="12" stroke-linecap="round"/>
+    <path d="M276 184 L292 196" fill="none" stroke="#facc15" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <g id="bagGrunt-legFront" data-pivot="220 436">
+    <path d="M220 436 L220 462" fill="none" stroke="#2a1c12" stroke-width="36" stroke-linecap="round"/><path d="M220 436 L220 462" fill="none" stroke="#3a3f4b" stroke-width="22" stroke-linecap="round"/><path d="M225.7 440.4 L225.7 462" fill="none" stroke="#262a33" stroke-width="6.6" stroke-linecap="round"/><path d="M240 486 L196 486 C182 486 178 470 190 464 C200 459 208 454 216 452 C228 450 242 454 244 466 C246 476 246 484 240 486 Z" fill="#ef4444" stroke="#2a1c12" stroke-width="8" stroke-linejoin="round"/><path d="M228 455 C238 457 241 464 241 474 C234 474 232 464 228 455 Z" fill="#b91c1c"/><path d="M187 479 L239 479" fill="none" stroke="#f1f5f9" stroke-width="5" stroke-linecap="round"/><ellipse cx="195" cy="469" rx="7" ry="3.5" fill="#fca5a5" opacity="0.8"/><path d="M208 460 L214 466 M216 457 L222 463" fill="none" stroke="#2a1c12" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <g id="bagGrunt-face" data-pivot="244 318">
+    <defs>
+      <clipPath id="bagGrunt-eyeL"><ellipse cx="210" cy="304" rx="24" ry="28"/></clipPath>
+      <clipPath id="bagGrunt-eyeR"><ellipse cx="274" cy="302" rx="27" ry="31"/></clipPath>
+    </defs>
+    
+    <ellipse cx="182" cy="354" rx="19" ry="10" fill="#f28b82" opacity="0.55"/>
+    <ellipse cx="306" cy="350" rx="19" ry="10" fill="#f28b82" opacity="0.55"/>
+    
+    <ellipse cx="210" cy="304" rx="24" ry="28" fill="#fff"/>
+    <ellipse cx="274" cy="302" rx="27" ry="31" fill="#fff"/>
+    <ellipse cx="200" cy="311" rx="13" ry="16" fill="#2a1c12"/>
+    <ellipse cx="262" cy="309" rx="14" ry="18" fill="#2a1c12"/>
+    <circle cx="196" cy="305" r="5" fill="#fff"/>
+    <circle cx="257" cy="302" r="5.5" fill="#fff"/>
+    <circle cx="268" cy="318" r="2.5" fill="#fff"/>
+    <path d="M180 299 Q210 285 240 293 L240 268 L180 268 Z" fill="#3a3f4b" clip-path="url(#bagGrunt-eyeL)"/>
+    <path d="M244 292 Q274 281 304 295 L304 264 L244 264 Z" fill="#3a3f4b" clip-path="url(#bagGrunt-eyeR)"/>
+    <path d="M187 298 Q210 286 233 293 M249 291 Q274 282 299 294" fill="none" stroke="#2a1c12" stroke-width="5" stroke-linecap="round"/>
+    <ellipse cx="210" cy="304" rx="24" ry="28" fill="none" stroke="#2a1c12" stroke-width="5"/>
+    <ellipse cx="274" cy="302" rx="27" ry="31" fill="none" stroke="#2a1c12" stroke-width="5"/>
+    <path d="M182 266 Q206 268 230 279" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round"/>
+    <path d="M250 258 Q276 240 304 252" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round"/>
+    <path d="M206 346 Q248 394 308 334 Q256 362 206 346 Z" fill="#2a1c12" stroke="#2a1c12" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M232 366 Q248 360 266 366 Q256 378 244 376 Q236 374 232 366 Z" fill="#f28b82"/>
+    <path d="M262 352 L268 364 L276 349 Z" fill="#fff"/>
+    <path d="M308 334 Q316 330 318 320" fill="none" stroke="#2a1c12" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <g id="bagGrunt-faceHurt" data-pivot="244 318">
+    <ellipse cx="182" cy="354" rx="19" ry="10" fill="#f28b82" opacity="0.55"/>
+    <ellipse cx="306" cy="350" rx="19" ry="10" fill="#f28b82" opacity="0.55"/>
+    
+    <path d="M190 290 L220 304 L190 318" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M298 286 L266 302 L298 318" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M184 276 Q204 270 226 258" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round"/>
+    <path d="M262 256 Q284 266 304 274" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round"/>
+    <path d="M214 352 Q224 342 234 352 Q244 362 254 352 Q264 342 274 352 Q280 382 246 386 Q212 384 214 352 Z" fill="#2a1c12" stroke="#2a1c12" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M230 376 Q246 368 262 376 Q256 384 246 384 Q236 384 230 376 Z" fill="#f28b82"/>
+    <path d="M316 284 C322 296 326 304 322 310 C318 314 310 312 310 304 C310 298 314 292 316 284 Z" fill="#93c5fd" stroke="#2a1c12" stroke-width="4" stroke-linejoin="round"/>
+  </g>
+  <g id="bagGrunt-armFront" data-pivot="142 312">
+    <path d="M142 312 L118.7 352.4" fill="none" stroke="#2a1c12" stroke-width="40" stroke-linecap="round"/><path d="M142 312 L118.7 352.4" fill="none" stroke="#3a3f4b" stroke-width="26" stroke-linecap="round"/><path d="M145.3 319.9 L124.6 355.7" fill="none" stroke="#262a33" stroke-width="7.8" stroke-linecap="round"/><path d="M128.3 324.2 L124 343.1" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity="0.5"/><circle cx="101.7" cy="352.7" r="8.7" fill="#3a3f4b" stroke="#2a1c12" stroke-width="6"/><circle cx="113" cy="362.2" r="19" fill="#3a3f4b" stroke="#2a1c12" stroke-width="8"/><path d="M126.9 354.2 A16 16 0 0 1 106.2 376.7 A20.8 20.8 0 0 0 126.9 354.2 Z" fill="#262a33"/><ellipse cx="106.2" cy="355.4" rx="5.7" ry="3.8" fill="#6b7385" opacity="0.75"/>
+  </g>
+</svg>

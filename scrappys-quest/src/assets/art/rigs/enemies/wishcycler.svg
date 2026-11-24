@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <g id="wishcycler-armBack" data-pivot="366 300">
+    <path d="M366 300 L390.7 339.5" fill="none" stroke="#2a1c12" stroke-width="38" stroke-linecap="round"/><path d="M366 300 L390.7 339.5" fill="none" stroke="#3b82f6" stroke-width="24" stroke-linecap="round"/><path d="M373.8 300.8 L396 336.2" fill="none" stroke="#1d4ed8" stroke-width="7.2" stroke-linecap="round"/><path d="M370.7 317.6 L385.1 330.5" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity="0.5"/><circle cx="382.6" cy="353.7" r="8.7" fill="#3b82f6" stroke="#2a1c12" stroke-width="6"/><circle cx="396.7" cy="349.2" r="19" fill="#3b82f6" stroke="#2a1c12" stroke-width="8"/><path d="M410.6 341.2 A16 16 0 0 1 390 363.7 A20.8 20.8 0 0 0 410.6 341.2 Z" fill="#1d4ed8"/><ellipse cx="389.9" cy="342.3" rx="5.7" ry="3.8" fill="#93c5fd" opacity="0.75"/>
+  </g>
+  <g id="wishcycler-legBack" data-pivot="296 418">
+    <path d="M296 418 L296 462" fill="none" stroke="#2a1c12" stroke-width="36" stroke-linecap="round"/><path d="M296 418 L296 462" fill="none" stroke="#3b82f6" stroke-width="22" stroke-linecap="round"/><path d="M301.7 422.4 L301.7 462" fill="none" stroke="#1d4ed8" stroke-width="6.6" stroke-linecap="round"/><path d="M316 486 L272 486 C258 486 254 470 266 464 C276 459 284 454 292 452 C304 450 318 454 320 466 C322 476 322 484 316 486 Z" fill="#f97316" stroke="#2a1c12" stroke-width="8" stroke-linejoin="round"/><path d="M304 455 C314 457 317 464 317 474 C310 474 308 464 304 455 Z" fill="#c2560c"/><path d="M263 479 L315 479" fill="none" stroke="#f1f5f9" stroke-width="5" stroke-linecap="round"/><ellipse cx="271" cy="469" rx="7" ry="3.5" fill="#fdba74" opacity="0.8"/><path d="M284 460 L290 466 M292 457 L298 463" fill="none" stroke="#2a1c12" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <g id="wishcycler-body" data-pivot="256 420">
+    <defs>
+      <path id="wishcycler-bin" d="M152 184 L360 184 L338 444 C337 452 331 456 323 456 L190 456 C182 456 176 452 175 444 Z"/>
+      <clipPath id="wishcycler-binClip"><use href="#wishcycler-bin"/></clipPath>
+    </defs>
+    <g transform="translate(0 -26)">
+      <path d="M360 184 L392 196 L370 440 L338 444 Z" fill="#1d4ed8" stroke="#2a1c12" stroke-width="10" stroke-linejoin="round"/>
+      <path d="M372 210 L356 420" fill="none" stroke="#93c5fd" stroke-width="5" stroke-linecap="round" opacity="0.6"/>
+      <circle cx="362" cy="442" r="26" fill="#3a3f4b" stroke="#2a1c12" stroke-width="9"/>
+      <circle cx="362" cy="442" r="9" fill="#cbd5e1" stroke="#2a1c12" stroke-width="4"/>
+      <path d="M344 430 A20 20 0 0 1 362 420" fill="none" stroke="#6b7385" stroke-width="5" stroke-linecap="round"/>
+      <use href="#wishcycler-bin" fill="#3b82f6"/>
+      <g clip-path="url(#wishcycler-binClip)">
+        <path d="M300 184 L370 184 L350 470 L290 470 C318 380 320 270 300 184 Z" fill="#1d4ed8"/>
+        <path d="M150 420 L360 420 L360 470 L150 470 Z" fill="#1d4ed8" opacity="0.7"/>
+        <path d="M176 210 L190 400" fill="none" stroke="#93c5fd" stroke-width="12" stroke-linecap="round"/>
+        <path d="M178 230 L186 330" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+        <path d="M150 178 L362 178 L360 198 L152 198 Z" fill="#1b2340"/>
+      </g>
+      <use href="#wishcycler-bin" fill="none" stroke="#2a1c12" stroke-width="10" stroke-linejoin="round"/>
+      <path d="M184 404 L328 404" fill="none" stroke="#2a1c12" stroke-width="5" stroke-linecap="round"/>
+      <path d="M256 340 C260 334 266 334 270 340 L290 374 C293 380 290 386 283 386 L243 386 C236 386 233 380 236 374 Z" fill="#93c5fd" stroke="#2a1c12" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M263 354 L276 376 L250 376 Z" fill="#3b82f6"/>
+    </g>
+  </g>
+  <g id="wishcycler-legFront" data-pivot="216 418">
+    <path d="M216 418 L216 462" fill="none" stroke="#2a1c12" stroke-width="36" stroke-linecap="round"/><path d="M216 418 L216 462" fill="none" stroke="#3b82f6" stroke-width="22" stroke-linecap="round"/><path d="M221.7 422.4 L221.7 462" fill="none" stroke="#1d4ed8" stroke-width="6.6" stroke-linecap="round"/><path d="M236 486 L192 486 C178 486 174 470 186 464 C196 459 204 454 212 452 C224 450 238 454 240 466 C242 476 242 484 236 486 Z" fill="#f97316" stroke="#2a1c12" stroke-width="8" stroke-linejoin="round"/><path d="M224 455 C234 457 237 464 237 474 C230 474 228 464 224 455 Z" fill="#c2560c"/><path d="M183 479 L235 479" fill="none" stroke="#f1f5f9" stroke-width="5" stroke-linecap="round"/><ellipse cx="191" cy="469" rx="7" ry="3.5" fill="#fdba74" opacity="0.8"/><path d="M204 460 L210 466 M212 457 L218 463" fill="none" stroke="#2a1c12" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <g id="wishcycler-face" data-pivot="250 238">
+    <g transform="translate(0 -26)">
+      <ellipse cx="196" cy="298" rx="17" ry="10" fill="#f9a8d4" opacity="0.75"/>
+      <ellipse cx="300" cy="296" rx="17" ry="10" fill="#f9a8d4" opacity="0.75"/>
+      <ellipse cx="216" cy="254" rx="27" ry="32" fill="#fff" stroke="#2a1c12" stroke-width="5"/>
+      <ellipse cx="282" cy="252" rx="29" ry="34" fill="#fff" stroke="#2a1c12" stroke-width="5"/>
+      <ellipse cx="207" cy="244" rx="16" ry="19" fill="#2a1c12"/>
+      <ellipse cx="271" cy="242" rx="17" ry="20" fill="#2a1c12"/>
+      <circle cx="202" cy="236" r="6.5" fill="#fff"/>
+      <circle cx="213" cy="252" r="3" fill="#fff"/>
+      <circle cx="265" cy="233" r="7" fill="#fff"/>
+      <circle cx="277" cy="251" r="3.2" fill="#fff"/>
+      <path d="M190 210 Q206 196 226 202" fill="none" stroke="#2a1c12" stroke-width="6.5" stroke-linecap="round"/>
+      <path d="M260 198 Q282 190 302 202" fill="none" stroke="#2a1c12" stroke-width="6.5" stroke-linecap="round"/>
+      <path d="M206 300 Q248 350 296 298 Q250 316 206 300 Z" fill="#2a1c12" stroke="#2a1c12" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M232 318 C236 334 262 336 268 318 C258 312 242 312 232 318 Z" fill="#f28b82"/>
+      <path d="M238 306 L238 318 L252 318 L252 307 Z" fill="#fff" stroke="#2a1c12" stroke-width="3" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g id="wishcycler-faceHurt" data-pivot="250 238">
+    <g transform="translate(0 -26)">
+      <ellipse cx="196" cy="298" rx="17" ry="10" fill="#f9a8d4" opacity="0.75"/>
+      <ellipse cx="300" cy="296" rx="17" ry="10" fill="#f9a8d4" opacity="0.75"/>
+      <path d="M196 238 L230 254 L196 270" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M304 234 L268 252 L304 270" fill="none" stroke="#2a1c12" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M190 222 Q210 216 230 204" fill="none" stroke="#2a1c12" stroke-width="6.5" stroke-linecap="round"/>
+      <path d="M264 202 Q286 214 306 220" fill="none" stroke="#2a1c12" stroke-width="6.5" stroke-linecap="round"/>
+      <path d="M220 304 Q230 294 240 304 Q250 314 260 304 Q270 294 280 304 Q286 336 250 340 Q216 338 220 304 Z" fill="#2a1c12" stroke="#2a1c12" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M234 328 Q250 320 266 328 Q260 338 250 338 Q240 338 234 328 Z" fill="#f28b82"/>
+      <path d="M322 232 C328 244 332 252 328 258 C324 262 316 260 316 252 C316 246 320 240 322 232 Z" fill="#93c5fd" stroke="#2a1c12" stroke-width="4" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g id="wishcycler-lid" data-pivot="378 162">
+    <defs>
+      <path id="wishcycler-bag" d="M196 168 C176 150 182 120 206 110 C214 86 248 78 266 92 C288 80 320 90 324 116 C346 124 350 156 330 170 C300 182 226 182 196 168 Z"/>
+      <clipPath id="wishcycler-bagClip"><use href="#wishcycler-bag"/></clipPath>
+    </defs>
+    <g transform="translate(0 -26)">
+      <path d="M136 160 L376 160 C388 160 394 168 392 176 L388 190 L140 190 C130 190 126 180 128 172 C129 166 132 160 136 160 Z" fill="#3b82f6" stroke="#2a1c12" stroke-width="10" stroke-linejoin="round"/>
+      <path d="M146 168 L360 168" fill="none" stroke="#93c5fd" stroke-width="5" stroke-linecap="round"/>
+      <path d="M150 184 L386 184" fill="none" stroke="#1d4ed8" stroke-width="6"/>
+      <path d="M370 160 L400 150 L410 162 L392 176" fill="none" stroke="#2a1c12" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M370 160 L400 150 L410 162 L392 176" fill="none" stroke="#1d4ed8" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="rotate(-9 260 170)">
+        <path d="M232 104 C214 72 218 42 236 36 C252 32 258 60 250 96" fill="none" stroke="#2a1c12" stroke-width="20" stroke-linecap="round"/>
+        <path d="M232 104 C214 72 218 42 236 36 C252 32 258 60 250 96" fill="none" stroke="#f1f5f9" stroke-width="9" stroke-linecap="round"/>
+        <path d="M284 96 C290 60 310 34 328 42 C344 50 330 82 304 104" fill="none" stroke="#2a1c12" stroke-width="20" stroke-linecap="round"/>
+        <path d="M284 96 C290 60 310 34 328 42 C344 50 330 82 304 104" fill="none" stroke="#e2e8f0" stroke-width="9" stroke-linecap="round"/>
+        <use href="#wishcycler-bag" fill="#f1f5f9"/>
+        <g clip-path="url(#wishcycler-bagClip)">
+          <path d="M300 100 C340 120 348 160 320 180 L360 180 L360 90 Z" fill="#cbd5e1"/>
+          <path d="M190 160 C230 174 300 176 340 160 L340 190 L190 190 Z" fill="#cbd5e1"/>
+          <path d="M208 132 C210 118 222 108 236 106" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+        </g>
+        <use href="#wishcycler-bag" fill="none" stroke="#2a1c12" stroke-width="9" stroke-linejoin="round"/>
+        <path d="M236 122 Q246 140 240 158 M276 112 Q290 132 286 160 M306 130 Q314 146 310 162" fill="none" stroke="#8a96a8" stroke-width="4" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g id="wishcycler-armFront" data-pivot="176 300">
+    <path d="M176 300 L154.1 341.1" fill="none" stroke="#2a1c12" stroke-width="38" stroke-linecap="round"/><path d="M176 300 L154.1 341.1" fill="none" stroke="#3b82f6" stroke-width="24" stroke-linecap="round"/><path d="M179.3 307.2 L159.6 344.1" fill="none" stroke="#1d4ed8" stroke-width="7.2" stroke-linecap="round"/><path d="M163.2 312.9 L159.1 331.8" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity="0.5"/><circle cx="137.2" cy="342" r="8.7" fill="#3b82f6" stroke="#2a1c12" stroke-width="6"/><circle cx="148.8" cy="351.2" r="19" fill="#3b82f6" stroke="#2a1c12" stroke-width="8"/><path d="M162.6 343.2 A16 16 0 0 1 142 365.7 A20.8 20.8 0 0 0 162.6 343.2 Z" fill="#1d4ed8"/><ellipse cx="141.9" cy="344.4" rx="5.7" ry="3.8" fill="#93c5fd" opacity="0.75"/>
+  </g>
+</svg>

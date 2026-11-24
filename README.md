@@ -11,7 +11,17 @@ npm install
 npm run dev
 ```
 
-Vite prints the local URL. `npm run build` creates the portable static site in `dist/`. `npm run preview` serves that production build. `npm test` runs the gameplay and route tests.
+Vite prints the local URL: the root is the arcade's gallery, Breezeway Rush is at `/breezeway-rush/` and Scrappy's Quest at `/scrappys-quest/`. `npm run build` creates the portable static site in `dist/`. `npm run preview` serves that production build. `npm test` runs the gameplay and route tests, then Scrappy's Quest's tests. Scrappy's Quest has its own [README](scrappys-quest/README.md).
+
+## The arcade
+
+The root page is a gallery of the arcade's games (`index.html`, `src/home.js`, `src/home.css`), and each game is its own page at `/<slug>/`. `src/games.js` lists the games, each with its `author`, credited on its card: the build renders one card per entry and builds each `<slug>/index.html`, so the gallery ships no game code. A card shows `public/previews/<slug>.webp` and plays `<slug>.av1.mp4`, or `<slug>.h264.mp4` where AV1 doesn't decode, on hover or keyboard focus, and on touch screens while it is in view. Reduced motion and Save-Data keep the still.
+
+To add a game: give it a folder with its `index.html`, add one entry to `GAMES`, and run `node tools/capture-preview.mjs <slug>`, which records the game playing itself in Chrome and writes all three files (`--start`, `--query` and `--warmup` adapt it to a game that starts differently).
+
+Games share one leaderboard database. To give your game a leaderboard, follow [packages/leaderboard/README.md](packages/leaderboard/README.md): a small config file in your game's folder, one line in `worker/games.js`, and `@arcade/leaderboard/client` in your code.
+
+The root used to be Breezeway Rush, so `worker/index.js` redirects any request to `/` that carries a query, such as the booth's `/?input=body`, to `/breezeway-rush/` with the same query.
 
 ## Play
 
@@ -50,7 +60,7 @@ The simulation runs at 120 fixed steps per second independently of rendering. Th
 - `src/game/audio.js`: synthesized effects and a light original arcade beat.
 - `src/main.js`: accessible HTML interface, state transitions, settings, and local records.
 
-Use `?debug=1` to inspect FPS, draw calls, submitted triangles across all rendering passes, resident geometry count, active items, and game state. These counters measure the complete composer frame, not just its final fullscreen pass. They are absent from normal play.
+Use `/breezeway-rush/?debug=1` to inspect FPS, draw calls, submitted triangles across all rendering passes, resident geometry count, active items, and game state. These counters measure the complete composer frame, not just its final fullscreen pass. They are absent from normal play.
 
 ## Designed route sequences
 

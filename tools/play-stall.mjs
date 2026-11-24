@@ -4,8 +4,8 @@
 // to 2.5 s into the run. Anything linked there is a shader warmUp() missed.
 //
 //   npx vite build && npx vite preview --port 4173
-//   node tools/play-stall.mjs --url http://127.0.0.1:4173/             desktop, high tier
-//   node tools/play-stall.mjs --url http://127.0.0.1:4173/ --phone     390x844 @3x, low tier
+//   node tools/play-stall.mjs --url http://127.0.0.1:4173/breezeway-rush/           desktop, high tier
+//   node tools/play-stall.mjs --url http://127.0.0.1:4173/breezeway-rush/ --phone   390x844 @3x, low tier
 //   node tools/play-stall.mjs --url ... --runs 5
 
 import { createRequire } from "node:module";
