@@ -1,0 +1,269 @@
+[
+ {
+  "name": "Live Save",
+  "classId": "valet",
+  "level": 9,
+  "xp": 1200,
+  "statPoints": 0,
+  "skillPoints": 3,
+  "base": {
+   "muscle": 10,
+   "grit": 12,
+   "smarts": 20
+  },
+  "skills": {
+   "bagToss": 2,
+   "valetCart": 1,
+   "cardboardBreakdown": 1,
+   "tuneUp": 1
+  },
+  "hotbar": [
+   "bagToss",
+   "valetCart",
+   "cardboardBreakdown",
+   null
+  ],
+  "equipment": {
+   "weapon": {
+    "uid": 1,
+    "base": "flashlight",
+    "rarity": "basic",
+    "level": 1,
+    "name": "Flashlight",
+    "affixes": []
+   },
+   "feet": {
+    "uid": 2,
+    "base": "canvasShoes",
+    "rarity": "basic",
+    "level": 1,
+    "name": "Canvas Work Shoes",
+    "affixes": []
+   },
+   "body": {
+    "uid": 6,
+    "base": "class2Vest",
+    "rarity": "upgraded",
+    "level": 9,
+    "name": "Sturdy Class 2 Vest",
+    "affixes": [
+     {
+      "stat": "protection",
+      "value": 10
+     }
+    ],
+    "protection": 9
+   }
+  },
+  "inventory": [
+   {
+    "uid": 7,
+    "base": "cutGloves",
+    "rarity": "heavyDuty",
+    "level": 10,
+    "name": "Lucky Mitts",
+    "affixes": [
+     {
+      "stat": "minDamage",
+      "value": 3
+     },
+     {
+      "stat": "muscle",
+      "value": 5
+     },
+     {
+      "stat": "maxPep",
+      "value": 12
+     },
+     {
+      "stat": "hustleRegen",
+      "value": 0.5
+     }
+    ],
+    "protection": 5
+   },
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  "stash": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  "belt": [
+   {
+    "uid": 3,
+    "base": "waterBottle",
+    "rarity": "basic",
+    "level": 1,
+    "name": "Water Bottle",
+    "affixes": [],
+    "count": 5
+   },
+   {
+    "uid": 4,
+    "base": "coffeeThermos",
+    "rarity": "basic",
+    "level": 1,
+    "name": "Coffee Thermos",
+    "affixes": [],
+    "count": 3
+   },
+   null,
+   {
+    "uid": 5,
+    "base": "dispatchRadio",
+    "rarity": "basic",
+    "level": 1,
+    "name": "Dispatch Radio",
+    "affixes": [],
+    "count": 1
+   }
+  ],
+  "acorns": 432,
+  "waypoints": [
+   "town",
+   "maple"
+  ],
+  "quests": {
+   "q1": "done",
+   "q6": "offered",
+   "q2": "active"
+  },
+  "heard": [
+   "q1:done",
+   "q2"
+  ],
+  "difficulty": "normal",
+  "overtimeUnlocked": false,
+  "nextUid": 28,
+  "run": {
+   "seed": 12345,
+   "difficulty": "normal",
+   "zones": {
+    "town": {
+     "alive": "",
+     "explored": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    "maple": {
+     "alive": "//////////////////////////////////////////9/",
+     "explored": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAD+AwAAAAAAAAAAAAAA/w8AAAAAAAAAAAAAAP8fAAAAAAAAAAAAAAD/PwAAAAAAAAAAAAAA/38AAAAAAAAAAAAAAP//AAAAAAAAAAAAAAD//wAAAAAAAAAAAAAA//8BAAAAAAAAAAAAAP//AQAAAAAAAAAAAAD//wEAAAAAAAAAAAAA//8BAAAAAAAAAAAAAP//AwAAAAAAAAAAAAD//wEAAAAAAAAAAAAA//8BAAAAAAAAAAAAAP//AQAAAAAAAAAAAAD//wEAAAAAAAAAAAAA//8AAAAAAAAAAAAAAP//AAAAAAAAAAAAAAD/fwAAAAAAAAAAAAAA/z8AAAAAAAAAAAAAAP8fAAAAAAAAAAAAAAD/DwAAAAAAAAAAAAAA/gMAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    }
+   }
+  }
+ }
+]
