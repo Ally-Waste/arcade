@@ -28,20 +28,20 @@ test("words rotate so none comes twice in a row", () => {
 
 test("one burst at a time: the most important moment of the frame wins", () => {
   const c = createCallouts();
-  c.offer("clean");
   c.offer("nailed");
-  assert.equal(c.take(0, false, {}).kind, "nailed");
+  c.offer("finale");
+  assert.equal(c.take(0, false, {}).kind, "finale");
 });
 
 test("a cooldown keeps bursts apart, and the finale's camera shows only its own", () => {
   const c = createCallouts();
-  c.offer("clean");
+  c.offer("nailed");
   assert.ok(show(c, 0));
   c.offer("nailed");
   assert.equal(show(c, CALLOUT_RULES.cooldown - 0.1), null, "too soon");
   c.offer("nailed");
   assert.ok(show(c, CALLOUT_RULES.cooldown + 0.1));
-  c.offer("clean");
+  c.offer("nailed");
   assert.equal(show(c, 10, true), null, "the finale has the screen");
   c.offer("finale");
   assert.equal(show(c, 10.1, true), "KA-BLAM!");

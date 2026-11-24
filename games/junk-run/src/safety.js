@@ -1,7 +1,7 @@
-// The road test's examiner: finds unsafe driving as it happens, one pure step at a time. Each infraction is called
-// out on screen as a ticket and takes points off the run's safety score (run.js penalize); the time is the time,
-// so the game stays fast and fun. The point is the message: an Ally driver brings everyone home safely, so nothing
-// unsafe goes unnoticed, and a clean run is the one to be proud of.
+// The road test's examiner: finds unsafe driving as it happens, one pure step at a time, and says nothing until the
+// end. Driving is the player's to enjoy however wild; every infraction is kept (run.js penalize) for the damage
+// report on the result card, which tallies the lot and stamps every run NOT ALLY APPROVED, the joke being that no
+// one driving like that ever would be. The time is the time: only it ranks on the leaderboard.
 //
 // What counts, and how it is seen:
 //   collision   the truck drives into a vehicle at 1.5 m/s or more (traffic.js reports each contact)
@@ -20,22 +20,23 @@ import { signalAt } from "./traffic.js";
 
 const MPH = 0.44704; // m/s
 
-// label: the ticket's words; points: off the safety score of 100; major: the worst, which fail the road test.
+// label: the damage report's line; points: off the run's safety score of 100 (kept with each leaderboard entry);
+// major: the worst.
 export const INFRACTIONS = {
-  collision: { label: "COLLISION", points: 20, major: true },
-  redLight: { label: "RAN A RED", points: 15, major: true },
+  collision: { label: "CARS HIT", points: 20, major: true },
+  redLight: { label: "RED LIGHTS RUN", points: 15, major: true },
   wrongWay: { label: "WRONG WAY", points: 10 },
-  sidewalk: { label: "ON THE SIDEWALK", points: 10 },
-  building: { label: "HIT A BUILDING", points: 10 },
-  airborne: { label: "AIRBORNE", points: 5 },
+  sidewalk: { label: "SIDEWALK TRIPS", points: 10 },
+  building: { label: "BUILDINGS HIT", points: 10 },
+  airborne: { label: "TIMES AIRBORNE", points: 5 },
   speeding: { label: "SPEEDING", points: 5 },
-  tailgating: { label: "TOO CLOSE", points: 5 },
-  cutOff: { label: "CUT OFF A DRIVER", points: 5 },
-  skid: { label: "SKIDDING", points: 5 },
+  tailgating: { label: "TAILGATING", points: 5 },
+  cutOff: { label: "DRIVERS CUT OFF", points: 5 },
+  skid: { label: "SKIDS", points: 5 },
 };
 
 export const SAFETY = {
-  limit: 30 * MPH, // the posted limit the HUD shows
+  limit: 30 * MPH, // the posted limit
   grace: 35 * MPH, // speeding starts above this
   speedHold: 1, // s over the grace before it counts
   repeat: 4, // s between counts of an infraction that goes on

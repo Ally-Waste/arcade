@@ -9,7 +9,6 @@
 
 import { createIntensity, stingFor, tensionOf } from "./music-tracks.js";
 import { createEngine, stepEngine } from "./engine-model.js";
-import { INFRACTIONS } from "../safety.js";
 
 export const SCENES = { title: "title", countdown: "countdown", driving: "run", over: "over" };
 
@@ -39,7 +38,6 @@ const ON_EVENT = {
   dumped: (e) => [{ sting: stingFor(e.type, e.delta ?? null) }, { sound: "dump", gain: 1 }],
   best: () => [{ sound: "full", gain: 1, rate: 1.12 }],
   honk: (e) => [{ sound: "honk", gain: Math.max(0.15, Math.min(1, 12 / (e.near + 6))) }],
-  infraction: (e) => [{ sound: INFRACTIONS[e.kind].major ? "ticket-major" : "ticket", gain: 1 }],
 };
 
 export function createListener(seed = 1) {

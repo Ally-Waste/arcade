@@ -1,6 +1,6 @@
 // What a hit looks like, scaled by how hard it was: sparks and paint chips thrown off the contact point (two pooled
 // instanced draws), a warm flash at the edges of the screen, and the strength of the camera shake and the body's
-// jolt, which the chase camera and the truck pose read. The words are the examiner's ticket (hud.js), not these.
+// jolt, which the chase camera and the truck pose read. What it was goes on the damage report (hud.js).
 import * as THREE from "three";
 
 const SPARKS = 160;

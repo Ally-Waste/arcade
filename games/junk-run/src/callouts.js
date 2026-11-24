@@ -1,12 +1,10 @@
-// Comic call-outs: a burst with one word when something good happens. Unsafe driving is not a burst; it is a
-// ticket (hud.js) with what it was and what it cost, so the two never read alike. Which word, and whether it shows
-// at all, is a pure choice made here: the moments offered in a frame compete by priority (a nailed stop beats a
-// clean leg), one burst at a time with a short cooldown between them, and nothing but the dump's while the finale
-// has the screen. Words rotate so the same one never comes twice in a row.
+// Comic call-outs: a burst with one word when something good happens. Which word, and whether it shows at all, is a
+// pure choice made here: the moments offered in a frame compete by priority (the dump beats a nailed stop), one
+// burst at a time with a short cooldown between them, and nothing but the dump's while the finale has the screen.
+// Words rotate so the same one never comes twice in a row.
 
 export const CALLOUTS = {
   nailed: { priority: 6, tone: "good", words: ["NAILED IT!", "BULLSEYE!"] },
-  clean: { priority: 5, tone: "good", words: ["CLEAN!", "SMOOTH!", "PRO!"] },
   finale: { priority: 9, tone: "good", words: ["KA-BLAM!"] },
 };
 export const CALLOUT_RULES = { cooldown: 0.8 }; // s between bursts

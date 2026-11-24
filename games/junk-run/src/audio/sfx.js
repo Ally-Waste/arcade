@@ -382,30 +382,6 @@ export const SOUNDS = {
       return out;
     },
   },
-  // A ticket: two low falling tones, an examiner's "uh-uh"; the major ones (a collision, a red light) a third.
-  ticket: {
-    variants: 1,
-    peak: 0.5,
-    duck: true,
-    render: (sr) => {
-      const out = samples(sr, 0.5);
-      beep(out, sr, { f: 392, len: 0.13, bright: 1400 });
-      beep(out, sr, { at: 0.16, f: 311.13, len: 0.24, bright: 1200 });
-      return out;
-    },
-  },
-  "ticket-major": {
-    variants: 1,
-    peak: 0.6,
-    duck: true,
-    render: (sr) => {
-      const out = samples(sr, 0.75);
-      beep(out, sr, { f: 392, len: 0.13, bright: 1400 });
-      beep(out, sr, { at: 0.16, f: 311.13, len: 0.13, bright: 1300 });
-      beep(out, sr, { at: 0.32, f: 233.08, len: 0.32, bright: 1100 });
-      return out;
-    },
-  },
   go: {
     variants: 1,
     peak: 0.55,

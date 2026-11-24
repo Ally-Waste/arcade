@@ -399,7 +399,7 @@ function frame(now) {
     const wallHit = truck.hit;
     const hits = traffic.step(STEP, truck, { view: inView, elapsed: run.time });
     if (wallHit) impacts.hit(wallHit, truck.y);
-    // A car bumped: a jolt, not a show. The ticket says what it was.
+    // A car bumped: a jolt, not a show. The damage report counts it.
     if (truck.hit && truck.hit !== wallHit) impacts.hit({ ...truck.hit, speed: Math.min(truck.hit.speed, 2.5) }, truck.y);
     if (run.phase === "driving") for (const kind of safety.step(truck, STEP, { wallBump, hits, traffic })) events.push(...penalize(run, kind));
     for (const h of traffic.honks) events.push({ type: "honk", near: Math.hypot(h.x - truck.x, h.z - truck.z) });
@@ -415,11 +415,9 @@ function frame(now) {
   }
   for (const e of events) {
     if (e.type === "go") hud.say("GO", now, 0.8);
-    if (e.type === "infraction") hud.ticket(e.kind, now);
     if (e.type === "loaded" || e.type === "dumped") {
       e.delta = splitDelta(record, e.index, e.split);
       hud.split(e.type === "dumped" ? null : e.split, e.delta, now);
-      if (e.clean) callouts.offer("clean");
       if (e.nailed) callouts.offer("nailed");
     }
     if (e.type === "dumped") {

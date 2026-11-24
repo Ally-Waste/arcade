@@ -3,8 +3,8 @@
 // W/A/S/D, stopping in each ring and waiting for the crew), the dump at the transfer station, the scoresheet and the
 // leaderboard (initials typed in), a pause, Enter again to restart, and instant restarts.
 //
-// Lap 1 is careful: under the limit, stopped for red lights, hanging back from traffic; it should earn few tickets.
-// Lap 2 floors it and ignores the lights: it should be faster and the examiner should ticket it.
+// Lap 1 is careful: under the limit, stopped for red lights, hanging back from traffic; it should rack up little.
+// Lap 2 floors it and ignores the lights: it should be faster, and the damage report should show it.
 //
 //   node games/junk-run/tools/drive.mjs [--url http://…/junk-run/] [--no-build] [--renderer webgl|webgpu]
 //        [--laps 2] [--viewport 1920x1080] [--throttle] [--no-bench] [--out dir]
@@ -210,7 +210,7 @@ async function drive() {
           await once("03-held-at-red.png", t.hold < 3 && speed < 0.5);
           await once("05-market-st.png", leg === 3 && speed > 9);
         } else {
-          await once("13-ticket.png", t.tickets.length > 0);
+          await once("13-reckless.png", t.tickets.length > 0);
         }
         if (careful && !paused && leg === 2 && speed > 8) {
           paused = true;
@@ -251,7 +251,7 @@ async function drive() {
     await page.waitForFunction(() => !document.querySelector("[data-board] .board-wait"), null, { timeout: 10000 });
     await page.waitForTimeout(700);
     const card = await page.evaluate(() => ({ text: document.querySelector("[data-card]").innerText, record: JSON.parse(localStorage.getItem("junk-run-record")), initials: Boolean(document.querySelector("[data-card] .initials")) }));
-    check(/\d+\.\d\d/.test(card.text) && /SAFETY\s*\d+/i.test(card.text) && /HIRED|PASSED|NOT YET/.test(card.text), `lap ${n}: the scoresheet shows the time, the safety score and a verdict`);
+    check(/\d+\.\d\d/.test(card.text) && /TOP SPEED/i.test(card.text) && /NOT ALLY\s*APPROVED/i.test(card.text), `lap ${n}: the damage report shows the time, the top speed and the stamp`);
     if (n === 1) check(card.record?.time === end.time, "a first finished run is the personal best, saved");
     await shot(`11-result-lap${n}.png`);
     if (card.initials) {

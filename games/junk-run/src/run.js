@@ -3,9 +3,10 @@
 // with traffic and signals, and the route is the driver's. Stop with the truck fully inside a stop's ring and the
 // crew loads in a second; partly inside, they walk and it takes three. Dumping at the station stops the watch.
 //
-// The score is the time on the stopwatch. Every unsafe moment the examiner (safety.js) calls out takes points off
-// the run's safety score, out of 100, which grades the road test; each infraction is kept with when it happened,
-// for the scoresheet on the result card, and a stop reached without one since the last is a clean leg.
+// The score is the time on the stopwatch. Every unsafe moment the examiner (safety.js) finds is kept, silently, with
+// when it happened, and takes points off a safety score out of 100 that rides along on the leaderboard; the result
+// card's damage report tallies them all, with the top speed. A stop reached without one since the last is a clean
+// leg.
 //
 // Phases, and what moves between them:
 //   title --start--> countdown --(3 s)--> driving --(dump)--> over
@@ -48,6 +49,7 @@ export function createRun(course, rules = RULES, phase = "title") {
     safety: 100, // the safety score: 100 less every infraction's points, never below 0
     infractions: [], // [{ kind, time, points }] in the order they happened
     legInfractions: 0, // since the last stop
+    top: 0, // m/s, the fastest the truck went while the watch ran
   };
   aim(run);
   return run;
@@ -117,6 +119,7 @@ export function stepRun(run, truck, dt) {
     return events;
   }
   if (run.phase !== "driving") return events;
+  run.top = Math.max(run.top, Math.hypot(truck.vx, truck.vz));
 
   run.time += dt;
 
