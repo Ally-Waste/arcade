@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Vite prints the local URL: the root is the arcade's gallery, Breezeway Rush is at `/breezeway-rush/` and Scrappy's Quest at `/scrappys-quest/`. `npm run build` creates the portable static site in `dist/`. `npm run preview` serves that production build. `npm test` runs the gameplay and route tests, then Scrappy's Quest's tests. Scrappy's Quest has its own [README](scrappys-quest/README.md).
+Vite prints the local URL: the root is the arcade's gallery, Breezeway Rush is at `/breezeway-rush/` and Scrappy's Quest at `/scrappys-quest/`. `npm run build` creates the portable static site in `dist/`. `npm run preview` serves that production build. `npm test` runs the gameplay and route tests, then Scrappy's Quest's tests. Scrappy's Quest has its own [README](scrappys-quest/README.md), and so does [Route Rush](games/route-rush/README.md), which `npm run dev:route-rush` serves on its own.
 
 ## The arcade
 
