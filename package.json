@@ -9,7 +9,7 @@
     "build": "vite build && vite build --config games/junk-run/vite.config.js",
     "preview": "vite preview --host 127.0.0.1",
     "dev:worker": "npm run build && wrangler d1 migrations apply LEADERBOARD_DB --local && wrangler dev --local --ip 127.0.0.1",
-    "test": "node --test tests/*.test.js games/junk-run/tests/*.test.js && vitest run --root scrappys-quest",
+    "test": "node route-rush/scripts/extract-sim.mjs && node --test tests/*.test.js games/junk-run/tests/*.test.js && vitest run --root scrappys-quest",
     "measure": "node tools/measure.mjs",
     "music": "FFMPEG=${FFMPEG:-ffmpeg} node tools/music/render.mjs",
     "music:verify": "node tools/music/verify-music.mjs",

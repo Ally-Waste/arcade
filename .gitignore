@@ -9,6 +9,10 @@ tools/.cache/
 .claude/worktrees/
 __pycache__/
 .wrangler/
+.dev.vars
+
+# Route Rush's simulation, copied out of its page for the Worker (made by the build and by npm test).
+route-rush/sim.js
 
 # Scrappy's Quest's baked art sheets and their manifest (made by the build).
 public/scrappys-quest/atlas

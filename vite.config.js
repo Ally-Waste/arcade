@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import { GAMES } from "./src/games.js";
 import { galleryHTML } from "./src/gallery-html.js";
 import { ART_DIR, bakeAtlas } from "./scrappys-quest/scripts/atlas.ts";
+import { extractSim } from "./route-rush/scripts/extract-sim.mjs";
 
 export default defineConfig({
   plugins: [
@@ -22,6 +23,8 @@ export default defineConfig({
         server.watcher.on("change", rebake).on("add", rebake).on("unlink", rebake);
       },
     },
+    // The Worker replays Route Rush runs with route-rush/sim.js, so every build writes it fresh from the game page.
+    { name: "route-rush-sim", buildStart: extractSim },
     {
       name: "arcade-gallery",
       transformIndexHtml: {
