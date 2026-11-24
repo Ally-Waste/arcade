@@ -3,7 +3,7 @@
 //
 // The root used to be Breezeway Rush, so links into it that carry a query
 // (the booth's /?input=body, /?measure=1, /?debug=1) still land on the game.
-import { LEADERBOARD_PATH, leaderboard } from "./leaderboard.js";
+import { LEADERBOARD_PREFIX, leaderboard } from "./leaderboard.js";
 
 export default {
   async fetch(request, env) {
@@ -11,8 +11,8 @@ export default {
     const response =
       url.pathname === "/" && url.search
         ? Response.redirect(new URL(`/breezeway-rush/${url.search}`, url), 302)
-        : url.pathname === LEADERBOARD_PATH
-          ? await leaderboard(request, env.LEADERBOARD_DB)
+        : url.pathname.startsWith(LEADERBOARD_PREFIX)
+          ? await leaderboard(request, env)
           : await env.ASSETS.fetch(request);
     const headers = new Headers(response.headers);
     headers.set("X-Robots-Tag", "noindex, nofollow");

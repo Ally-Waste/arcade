@@ -1,0 +1,11 @@
+{
+  "name": "@arcade/leaderboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The arcade's shared leaderboard: the rules every board follows and the browser client.",
+  "exports": {
+    "./client": { "types": "./client.d.ts", "default": "./client.js" },
+    "./rules": { "types": "./rules.d.ts", "default": "./rules.js" }
+  }
+}
