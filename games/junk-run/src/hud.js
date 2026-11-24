@@ -52,7 +52,7 @@ export function verdictLine(run) {
 export function createHud(root) {
   root.insertAdjacentHTML(
     "beforeend",
-    `<div class="hud" data-hud>
+    `<div class="hud away" data-hud>
       <div class="watch pixel"><span data-watch>0.00</span><div class="split" data-split></div></div>
       <div class="meter" data-meter><i></i></div>
       <div class="speed pixel"><span data-speed>0</span><small>mph</small></div>

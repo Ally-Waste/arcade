@@ -8,19 +8,18 @@ import { createProgress } from "./progress.js";
 import { formatTime } from "./records.js";
 
 const app = document.querySelector("#app");
-const letters = (word, from) => [...word].map((c, i) => `<i style="--i:${from + i}">${c}</i>`).join("");
 app.insertAdjacentHTML(
   "beforeend",
   `<div class="title opening" data-title>
     <div class="title-card">
-      <h1 class="lockup pixel" aria-label="Junk Run">${letters("Junk", 0)}<span>${letters("Run", 4)}</span></h1>
-      <div class="sub pixel">Bulk tech road test</div>
+      <h1 class="lockup" aria-label="Junk Run"><span class="stripes" aria-hidden="true"><i></i><i></i></span><span class="word">Junk</span><span class="word">Run</span></h1>
+      <p class="sticker"><b>How’s my driving?</b><span>Bulk tech road test</span></p>
       <div class="slot">
-        <div class="loading pixel" data-loading>0</div>
-        <button class="key pixel" data-start hidden>Enter</button>
+        <div class="loading" data-loading>0</div>
+        <button class="key" data-start hidden>Enter</button>
       </div>
       <div class="keys" data-keys><kbd>W A S D</kbd> drive <kbd>Space</kbd> handbrake <kbd>H</kbd> horn <kbd>Hold R</kbd> restart <kbd>M</kbd> sound <kbd>Esc</kbd> pause</div>
-      <div class="best pixel" data-best></div>
+      <div class="best" data-best></div>
     </div>
     <img class="ally" src="${allyLogo}" alt="Ally Waste" />
   </div>`,
