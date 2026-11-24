@@ -40,24 +40,29 @@ const sidewalk = createBlockLookup(district.blocks.filter((r) => ringArea(r) >= 
 export function setup({ seed = 7, cars = true } = {}) {
   const traffic = createTraffic(district, { heightAt: world.heightAt, signalNodes: signals.nodes, seed, rules: cars ? undefined : { cars: [0, 0], buses: 0, thicken: 1, near: 60, far: 210, restitution: 0.3 } });
   const roads = createRoadIndex(traffic.net);
-  const guide = createGuide(traffic.net, roads, [
+  const targets = [
     ...course.jobs.map((j) => ({ x: j.x, z: j.z, heading: j.heading })),
     { x: stationDoor.x, z: stationDoor.z, heading: course.transfer.heading, aim: { x: course.transfer.x, z: course.transfer.z } },
-  ]);
+  ];
+  // guide: the arrow's way, wrong-way streets included; legal: the way a careful driver keeps to.
+  const guide = createGuide(traffic.net, roads, targets, { links: district.roads.links });
+  const legal = createGuide(traffic.net, roads, targets);
   // The lights along the course run as a green wave for a driver keeping a legal pace from GO.
-  timeLights(traffic.net, paceTimes(guide.walk(course.start.x, course.start.z, course.start.heading), RULES.countdown));
+  timeLights(traffic.net, paceTimes(legal.walk(course.start.x, course.start.z, course.start.heading), RULES.countdown));
   const safety = createSafety({
     links: district.roads.links,
     index: roads,
     sidewalkAt: (x, z) => Boolean(sidewalk(x, z)),
     exempt: (x, z) => site.inside(x, z) || Math.hypot(x - stationDoor.x, z - stationDoor.z) < 14,
   });
-  return { traffic, roads, guide, safety };
+  return { traffic, roads, guide, legal, safety };
 }
 
 // One run, start to dump. Returns its time, penalties, splits and infractions, and where it got stuck if it did.
 export function simulate({ pace = 1, reckless = false, skilled = false, seed = 7, cars = true, limit = 600, onStep = null } = {}) {
-  const { traffic, roads, guide, safety } = setup({ seed, cars });
+  const { traffic, roads, guide: arrow, legal, safety } = setup({ seed, cars });
+  // A reckless driver follows the arrow; a careful one keeps to the legal way.
+  const guide = reckless ? arrow : legal;
   const truck = createTruck(course.start, world);
   const run = createRun(course, RULES);
   traffic.populate(truck);

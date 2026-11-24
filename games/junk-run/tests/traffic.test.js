@@ -1,4 +1,5 @@
 import test from "node:test";
+import { SAFETY } from "../src/safety.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -63,7 +64,8 @@ test("a minute of traffic around a parked truck moves, keeps out of buildings, a
   assert.ok(live.length >= TRAFFIC.cars[0], `${live.length} vehicles live`);
   assert.ok(inside / samples < 0.01, `${inside} of ${samples} samples inside a building`);
   assert.ok(moved / samples > 4, `mean speed ${(moved / samples).toFixed(1)} m/s`);
-  assert.ok(worst < 1, `the parked truck was charged a ${worst.toFixed(1)} m/s hit`);
+  // A car shoving the truck moves it a little; that is never the truck's collision.
+  assert.ok(worst < SAFETY.collision, `the parked truck was charged a ${worst.toFixed(1)} m/s hit`);
 });
 
 test("cable cars run up and down their lines on the tracks, at the cable's speed", () => {
@@ -124,7 +126,7 @@ test("a driver stops at a red light, and goes on the green", () => {
   assert.notEqual(car.edge, edge, "it went on when the light changed");
 });
 
-test("bumping a car is soft: the truck stops short and loses its speed, the contact is reported, the car stops, nudged, and its driver honks", () => {
+test("the truck ploughs through a car: it keeps most of its speed, the car is sent sliding and spinning, then pulls back into its lane", () => {
   const traffic = quiet();
   const car = traffic.vehicles.find((v) => v.kind === "sedan");
   const e = traffic.net.edges.find((x) => !x.alley && x.len > 120 && x.lanes.length >= 1);
@@ -137,14 +139,43 @@ test("bumping a car is soft: the truck stops short and loses its speed, the cont
   ram.vx = -rx * 12;
   ram.vz = -rz * 12;
   let hardest = 0;
-  for (let i = 0; i < 1.5 / STEP; i++) {
+  let farthest = 0;
+  for (let i = 0; i < 0.6 / STEP; i++) {
     stepTruck(ram, IDLE, STEP, flat);
     for (const hit of traffic.step(STEP, ram)) hardest = Math.max(hardest, hit.speed);
+    farthest = Math.max(farthest, Math.hypot(car.offX, car.offZ));
   }
   assert.ok(hardest >= 8, `the contact was reported at ${hardest.toFixed(1)} m/s`);
-  assert.ok(Math.hypot(ram.vx, ram.vz) < 5, `the truck kept ${Math.hypot(ram.vx, ram.vz).toFixed(1)} m/s`);
-  assert.ok(Math.hypot(car.offX, car.offZ) <= 0.3, `the car moved ${Math.hypot(car.offX, car.offZ).toFixed(2)} m`);
-  assert.equal(car.yaw, 0, "it did not spin");
-  assert.ok(car.v < 0.5, "it stopped");
+  assert.ok(Math.hypot(ram.vx, ram.vz) > 7, `the truck kept ${Math.hypot(ram.vx, ram.vz).toFixed(1)} m/s`);
+  assert.ok(farthest > 2, `the car slid ${farthest.toFixed(1)} m`);
+  assert.notEqual(car.yaw, 0, "it spun");
   assert.ok(traffic.honks.some((k) => k.id === car.id), "its driver honked");
+  // Left alone, it comes to rest and eases back to its lane.
+  const away = parked(car.x + 400, car.z, 0);
+  for (let i = 0; i < 8 / STEP; i++) traffic.step(STEP, away);
+  assert.ok(Math.hypot(car.offX, car.offZ) < 0.3 && Math.abs(car.yaw) < 0.05, `back in lane: ${Math.hypot(car.offX, car.offZ).toFixed(2)} m off, yaw ${car.yaw.toFixed(2)}`);
+});
+
+test("a bus barely gives, and a cable car not at all: the truck comes off worse", () => {
+  const traffic = createTraffic(district, { heightAt: () => 0, signalNodes: new Set(), rules: { ...TRAFFIC, cars: [0, 0], buses: 1 } });
+  const bus = traffic.vehicles.find((x) => x.kind === "bus");
+  const e = traffic.net.edges.find((x) => !x.alley && x.len > 120 && x.lanes.length >= 1);
+  traffic.place(bus, e, 0, e.len / 2);
+  bus.v = 0;
+  const cable = traffic.vehicles.find((x) => x.kind === "cable");
+  for (const v of [bus, cable]) {
+    const h = v.heading;
+    const rx = -Math.cos(h), rz = Math.sin(h);
+    const ram = parked(v.x + v.offX + rx * 9, v.z + v.offZ + rz * 9, Math.atan2(-rx, -rz));
+    ram.y = v.y;
+    ram.groundY = v.y;
+    ram.vx = -rx * 12;
+    ram.vz = -rz * 12;
+    for (let i = 0; i < 0.8 / STEP; i++) {
+      stepTruck(ram, IDLE, STEP, flat);
+      ram.y = v.y;
+      traffic.step(STEP, ram);
+    }
+    assert.ok(Math.hypot(ram.vx, ram.vz) < 6, `${v.kind}: the truck kept ${Math.hypot(ram.vx, ram.vz).toFixed(1)} m/s`);
+  }
 });

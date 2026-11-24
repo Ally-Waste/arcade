@@ -4,9 +4,14 @@
 // some metres down it, and the next turn on it. The arrow over the cab points at that point, or down the street to
 // turn into once that turn is near (markers.js); the autopilot follows the route too.
 
+import { createRoadIndex } from "./road-index.js";
 import { pointOn } from "./traffic.js";
 
-const ALLEY_COST = 1.5;
+// The guide is a Crazy Taxi arrow, not a driving instructor: it takes the shortest way, alleys and one-way streets
+// the wrong way included, and only leans a little toward the legal one so it does not flip for a metre's gain.
+// (The examiner still counts every wrong-way stretch for the damage report.)
+const ALLEY_COST = 1.1;
+const WRONG_WAY_COST = 1.15;
 const TURN_ROUND = 40; // m: what facing the wrong way costs, so a truck pointed away is told to turn round
 // A turn: where the route's direction, read SPAN_IN m before a point against SPAN_OUT m after it, swings by more
 // than TURN_ANGLE. Reading across a stretch, not edge by edge, sees a junction split into short edges as one turn
@@ -23,12 +28,40 @@ const TURN_NEAR = 12;
 export const TURN_PREVIEW = 150; // m
 export const turnReach = (speed) => Math.max(45, speed * 3.5);
 
-const cost = (e) => e.len * (e.alley ? ALLEY_COST : 1);
+const cost = (e) => e.len * (e.alley ? ALLEY_COST : 1) * (e.wrongWay ? WRONG_WAY_COST : 1);
+
+// The lane graph with every one-way street also runnable the wrong way: each gets a reversed twin edge (wrongWay),
+// keeping to the right of its new direction. Traffic never sees these; only the guide drives them.
+export function withWrongWays(net, links) {
+  const edges = [...net.edges];
+  const out = net.out.map((list) => [...list]);
+  const into = net.into.map((list) => [...list]);
+  for (const e of net.edges) {
+    if (!links[e.link].oneway) continue;
+    const pts = new Float32Array(e.pts.length);
+    for (let k = 0; k < e.pts.length; k += 2) {
+      pts[k] = e.pts[e.pts.length - 2 - k];
+      pts[k + 1] = e.pts[e.pts.length - 1 - k];
+    }
+    const cum = new Float32Array(e.cum.length);
+    for (let k = 1; k < cum.length; k++) cum[k] = cum[k - 1] + Math.hypot(pts[2 * k] - pts[2 * k - 2], pts[2 * k + 1] - pts[2 * k - 1]);
+    const twin = { ...e, id: edges.length, from: e.to, to: e.from, pts, cum, len: cum[cum.length - 1], lanes: e.lanes.map((o) => -o).reverse(), wrongWay: true, signal: false, setback: 0 };
+    edges.push(twin);
+    out[twin.from].push(twin);
+    into[twin.to].push(twin);
+  }
+  return { ...net, edges, out, into };
+}
 
 // targets: [{ x, z, heading, aim }]: where each target stands on the street and the way it is approached, and
 // optionally a point off the street to point at once near (the station: its door on the street, then the shed's
-// ring). index: road-index.js.
-export function createGuide(net, index, targets) {
+// ring). index: road-index.js. links: the district's road links; given, the guide may route against one-way streets
+// (withWrongWays), on its own index of the streets.
+export function createGuide(net, index, targets, { links = null } = {}) {
+  if (links) {
+    net = withWrongWays(net, links);
+    index = createRoadIndex(net);
+  }
   const n = net.nodes.length / 2;
   const plans = targets.map((t) => {
     // The edge the target stands on, running the way it is approached when one does, else any edge there.
