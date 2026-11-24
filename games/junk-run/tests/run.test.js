@@ -171,3 +171,28 @@ test("a restart is a fresh run: the watch, the splits, the box and the safety sc
   assert.deepEqual([again.time, again.splits.length, again.box.length, again.safety, again.infractions.length, again.next], [0, 0, 0, 100, 0, 0]);
   assert.equal(again.target.name, "A");
 });
+
+test("a forgiving crew: creeping off keeps the load going, pulling away past halfway still counts, and a short load drains back instead of vanishing", () => {
+  // Half a second in, the truck creeps off at 3 m/s: the crew keeps loading and finishes.
+  let run = driving();
+  wait(run, at(run.target), RULES.loadFull * 0.5);
+  const creep = wait(run, at(run.target, { dx: 3, speed: 3 }), RULES.loadPartial * 0.5 + 0.05);
+  assert.ok(types(creep).includes("loaded"), "loaded while creeping off");
+  // Pulling away fast at 70%: the crew hustles the rest in, and says so.
+  run = driving();
+  wait(run, at(run.target), RULES.loadFull * 0.7);
+  const fled = wait(run, at(run.target, { dx: 40, speed: 15 }), STEP * 2);
+  const loaded = fled.find((e) => e.type === "loaded");
+  assert.ok(loaded && loaded.hustled, "counted, hustled");
+  assert.equal(run.stops, 1);
+  // Pulling away at 30%: not loaded, and the progress drains rather than snapping to nothing.
+  run = driving();
+  wait(run, at(run.target), RULES.loadFull * 0.3);
+  wait(run, at(run.target, { dx: 40, speed: 15 }), 0.2);
+  assert.equal(run.stops, 0);
+  assert.ok(run.progress > 0.1 && run.progress < 0.3, `drained to ${run.progress.toFixed(2)}`);
+  // Back in the ring, it finishes from there.
+  const left = run.progress;
+  const back = wait(run, at(run.target), RULES.loadFull * (1 - left) + 0.03);
+  assert.ok(types(back).includes("loaded"), "finished from where it was");
+});

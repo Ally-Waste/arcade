@@ -38,6 +38,8 @@ export function createCalloutView(root) {
     // burst from callouts.js take(); time in seconds.
     show(burst, time) {
       word.textContent = burst.word;
+      // Ten characters fill the burst at full size; a longer word ("WRONG WAY! ×3") shrinks to stay inside it.
+      word.style.fontSize = `${Math.round(30 * Math.min(1, 10 / burst.word.length))}px`;
       el.dataset.tone = burst.tone;
       el.style.setProperty("--scale", burst.scale.toFixed(2));
       el.style.setProperty("--tilt", `${((Math.random() - 0.5) * 16).toFixed(1)}deg`);

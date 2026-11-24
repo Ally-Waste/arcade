@@ -11,7 +11,7 @@ import { buildStation } from "./station.js";
 import { decodeDistrict } from "./district-format.js";
 import { createHud } from "./hud.js";
 import { createImpactFx } from "./impact-fx.js";
-import { createCallouts } from "./callouts.js";
+import { CALLOUTS, createCallouts } from "./callouts.js";
 import { createCalloutView } from "./callout-view.js";
 import { createInput } from "./input.js";
 import { createMarkers } from "./markers.js";
@@ -109,13 +109,15 @@ const signalsView = createSignalsView(scene, city.signals, traffic.net, signals.
 const roads = createRoadIndex(traffic.net);
 // In the street in front of the station's driveway; the arrow points from there into the shed.
 const stationDoor = site.at(-6, -course.transfer.sidewalk - 7);
-const guide = createGuide(traffic.net, roads, [
+const targets = [
   ...course.jobs.map((j) => ({ x: j.x, z: j.z, heading: j.heading })),
   { x: stationDoor.x, z: stationDoor.z, heading: course.transfer.heading, aim: { x: course.transfer.x, z: course.transfer.z } },
-]);
+];
+// The arrow's way: the shortest, wrong-way streets included. The lights are timed for the legal one.
+const guide = createGuide(traffic.net, roads, targets, { links: district.roads.links });
 // The lights along the course run as a green wave for a driver keeping a legal pace from GO; each run starts the
 // signals' clock at its countdown, so the wave meets it.
-timeLights(traffic.net, paceTimes(guide.walk(course.start.x, course.start.z, course.start.heading), RULES.countdown));
+timeLights(traffic.net, paceTimes(createGuide(traffic.net, roads, targets).walk(course.start.x, course.start.z, course.start.heading), RULES.countdown));
 const sidewalk = createBlockLookup(district.blocks.filter((r) => ringArea(r) >= MIN_BLOCK_AREA).map((ring) => ({ ring })));
 const newSafety = () =>
   createSafety({
@@ -343,10 +345,12 @@ function titleShot(time) {
 }
 
 // ?autoplay=1 (the gallery's preview recording): the careful stand-in driver from the simulator drives instead of
-// the keys, along the guide's route, stopping for red lights and hanging back from traffic.
+// the keys, along the guide's route, stopping for red lights and hanging back from traffic. ?autoplay=wild floors it
+// and ignores both, the way the game is meant to be played.
 let autopilot = null;
 if (params.has("autoplay")) {
   const { createPilot, densify, stopLineAhead } = await import("../tools/autopilot.mjs");
+  const wild = params.get("autoplay") === "wild";
   const controls = { throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false };
   let target = null;
   let pilot = null;
@@ -356,12 +360,12 @@ if (params.has("autoplay")) {
       if (run.target !== target) {
         target = run.target;
         const path = guide.path(target.index, truck.x, truck.z, truck.heading);
-        pilot = createPilot(densify(path ?? [truck.x, truck.z, target.x, target.z]), { cap: SAFETY.limit - 0.3 });
+        pilot = createPilot(densify(path ?? [truck.x, truck.z, target.x, target.z]), wild ? { pace: 1.4 } : { cap: SAFETY.limit - 0.3 });
       }
       const near = traffic.vehicles
         .filter((v) => v.live && Math.abs(v.x - truck.x) < 60 && Math.abs(v.z - truck.z) < 60)
         .map((v) => ({ x: v.x + v.offX, z: v.z + v.offZ, vx: Math.sin(v.heading) * v.v, vz: Math.cos(v.heading) * v.v }));
-      const keys = pilot.keys(truck, target, run.time, { hold: stopLineAhead(roads, truck, traffic.time), traffic: near });
+      const keys = pilot.keys(truck, target, run.time, wild ? {} : { hold: stopLineAhead(roads, truck, traffic.time), traffic: near });
       const want = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       controls.steer += (want - controls.steer) * (1 - Math.exp(-(want === 0 ? 10 : 5) * real));
       controls.throttle = keys.gas ? 1 : 0;
@@ -419,7 +423,9 @@ function frame(now) {
       e.delta = splitDelta(record, e.index, e.split);
       hud.split(e.type === "dumped" ? null : e.split, e.delta, now);
       if (e.nailed) callouts.offer("nailed");
+      if (e.hustled) callouts.offer("hustle");
     }
+    if (e.type === "infraction" && CALLOUTS[e.kind]) callouts.offer(e.kind);
     if (e.type === "dumped") {
       callouts.offer("finale");
       finale = { lb: 0 };
@@ -436,7 +442,12 @@ function frame(now) {
       title.best(record.time);
     }
   }
-  if (callouts.take(now / 1000, finale !== null && slowMotion, burst)) calloutView.show(burst, now / 1000);
+  if (callouts.take(now / 1000, finale !== null && slowMotion, burst)) {
+    // A wild moment shows how many of them so far.
+    const count = burst.tone === "hit" ? run.infractions.filter((f) => f.kind === burst.kind).length : 0;
+    if (count > 1) burst.word = `${burst.word} ×${count}`;
+    calloutView.show(burst, now / 1000);
+  }
   if (resultAt !== null && now >= resultAt) {
     resultAt = null;
     hud.showResult(run, { record: beaten, best: newBest, aside: true });

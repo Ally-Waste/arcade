@@ -709,6 +709,15 @@ button.key:focus-visible {
   transform: rotate(-6deg);
   animation: stamp 420ms cubic-bezier(0.3, 1.6, 0.5, 1) both 500ms;
 }
+.card .why {
+  max-width: 300px;
+  margin: 2px 0 0;
+  color: var(--ink-mute);
+  font: 15px/1.35 system-ui, sans-serif;
+  text-align: center;
+  text-shadow: none;
+  animation: rise 500ms var(--ease-out) both 900ms;
+}
 @keyframes stamp {
   from {
     opacity: 0;

@@ -22,6 +22,13 @@ export const RULES = {
   stopSpeed: 1.5, // m/s: slower than this counts as stopped
   loadFull: 1, // s to load with the truck fully inside the ring
   loadPartial: 3, // s with part of it inside
+  // A forgiving crew: once loading has started it carries on while the truck creeps off (under `crawl`, within
+  // `reach` m of the ring); pull away with the load at least `grace` done and they hustle the rest in; under that,
+  // it drains back at `drain` a second, so stopping again picks up where it left off.
+  crawl: 5, // m/s, about 11 mph
+  reach: 6, // m past the ring's edge
+  grace: 0.5,
+  drain: 0.5,
   truckHalf: [1.2, 3.6], // m half width and half length of the truck's footprint
   infractions: INFRACTIONS,
 };
@@ -129,7 +136,14 @@ export function stepRun(run, truck, dt) {
   if (was !== "out" && run.inRing === "out" && !run.settled) run.overshot = true;
   if (stopped && run.inRing !== "out" && !run.settled) run.settled = run.inRing;
   const rate = run.inRing === "fully" ? 1 / r.loadFull : run.inRing === "partly" ? 1 / r.loadPartial : 0;
-  run.progress = stopped && rate ? Math.min(1, run.progress + rate * dt) : 0;
+  const speed = Math.hypot(truck.vx, truck.vz);
+  const near = distanceToTarget(run, truck.x, truck.z) < r.ring + r.reach;
+  if (stopped && rate) run.progress = Math.min(1, run.progress + rate * dt);
+  else if (run.progress > 0 && speed < r.crawl && near) run.progress = Math.min(1, run.progress + (rate || 1 / r.loadPartial) * dt);
+  else if (run.progress >= r.grace) {
+    run.progress = 1;
+    run.hustled = true;
+  } else run.progress = Math.max(0, run.progress - r.drain * dt);
   if (run.progress < 1) return events;
 
   run.progress = 0;
@@ -137,7 +151,8 @@ export function stepRun(run, truck, dt) {
   run.splits.push(run.time);
   // Settled straight into the ring, fully inside, without rolling through it first.
   const nailed = run.settled === "fully" && !run.overshot;
-  const passed = { index: here.index, split: run.time, nailed, clean: run.legInfractions === 0 };
+  const passed = { index: here.index, split: run.time, nailed, clean: run.legInfractions === 0, hustled: Boolean(run.hustled) };
+  run.hustled = false;
   run.legInfractions = 0;
   if (here.kind === "transfer") {
     run.finished = true;

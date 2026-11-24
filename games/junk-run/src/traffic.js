@@ -36,7 +36,12 @@ export const KINDS = {
   cable: { half: 4.3, halfWidth: 1.25, mass: Infinity, v0: [CABLE_SPEED, CABLE_SPEED] },
 };
 const DRIVER = { a: 2.2, b: 3, T: 1.1, s0: 2.2, maxBrake: 9 };
-const TRUCK = { half: 3.7, halfWidth: 1.25, mass: 6, circles: [2.45, 0, -2.45], radius: 1.25 };
+// The truck's mass in collisions is arcade heft, more than a real box truck's, so it ploughs through cars and keeps
+// most of its speed; a bus is still a wall of a thing and a cable car an actual wall.
+const TRUCK = { half: 3.7, halfWidth: 1.25, mass: 9, circles: [2.45, 0, -2.45], radius: 1.25 };
+const KNOCK_MAX = 16; // m/s: the fastest a struck car is sent sliding
+const KNOCK_FRICTION = 2.6; // per second: how fast a knocked car's slide dies
+const SPIN_MAX = 5; // rad/s
 
 export const TRAFFIC = {
   cars: [24, 34], // live cars at the start of a run and after `thicken` seconds: busy, but seldom jammed
@@ -237,7 +242,7 @@ export function createTraffic(district, { heightAt = () => 0, signalNodes, seed 
       runsReds: false,
       live: false, edge: null, lane: 0, offset: 0, s: 0, v: 0, acc: 0, next: null,
       x: 0, z: 0, y: 0, heading: 0, carryX: 0, carryZ: 0,
-      offX: 0, offZ: 0, yaw: 0, recover: 0, honked: -Infinity,
+      offX: 0, offZ: 0, yaw: 0, recover: 0, kx: 0, kz: 0, spin: 0, honked: -Infinity,
       blocked: 0, ghost: 0, why: null, brake: 0, paint: Math.floor(rng() * 1000),
       ...extra,
     };
@@ -288,6 +293,7 @@ export function createTraffic(district, { heightAt = () => 0, signalNodes, seed 
     v.next = chooseNext(v);
     v.carryX = v.carryZ = 0;
     v.offX = v.offZ = v.yaw = 0;
+    v.kx = v.kz = v.spin = 0;
     v.recover = 0;
     v.blocked = v.ghost = 0;
     v.runRed = v.runsReds && rng() < 0.6;
@@ -493,14 +499,27 @@ export function createTraffic(district, { heightAt = () => 0, signalNodes, seed 
     placeCable(c);
   }
 
-  // A bumped vehicle waits a moment, then eases back into its lane.
+  // A struck vehicle slides and spins off its line until friction stops it, waits a moment, then eases back into
+  // its lane, straightening up as it goes.
   function stepNudge(v, dt) {
+    if (v.kx || v.kz || v.spin) {
+      v.offX += v.kx * dt;
+      v.offZ += v.kz * dt;
+      v.yaw += v.spin * dt;
+      const f = Math.exp(-KNOCK_FRICTION * dt);
+      v.kx *= f;
+      v.kz *= f;
+      v.spin *= Math.exp(-3 * dt);
+      if (Math.hypot(v.kx, v.kz) < 0.3 && Math.abs(v.spin) < 0.2) v.kx = v.kz = v.spin = 0;
+      else v.recover = Math.max(v.recover, 0.6);
+    }
     if (v.recover > 0) v.recover -= dt;
-    else if (v.offX || v.offZ) {
+    else if (v.offX || v.offZ || v.yaw) {
       const f = Math.exp(-1.5 * dt);
       v.offX *= f;
       v.offZ *= f;
-      if (Math.hypot(v.offX, v.offZ) < 0.01) v.offX = v.offZ = 0;
+      v.yaw *= f;
+      if (Math.hypot(v.offX, v.offZ) < 0.01 && Math.abs(v.yaw) < 0.01) v.offX = v.offZ = v.yaw = 0;
     }
   }
 
@@ -549,30 +568,44 @@ export function createTraffic(district, { heightAt = () => 0, signalNodes, seed 
       for (const off of TRUCK.circles) {
         const cx = truck.x + fx * off, cz = truck.z + fz * off;
         if (!circleBox(cx, cz, TRUCK.radius, v)) continue;
-        // The vehicle holds its ground, nudged a little; the truck gives way.
-        truck.x += hit.nx * hit.depth;
-        truck.z += hit.nz * hit.depth;
-        if (Math.hypot(v.offX, v.offZ) < 0.25) {
-          v.offX -= hit.nx * 0.05;
-          v.offZ -= hit.nz * 0.05;
-        }
+        // Momentum shared by mass: the truck shoves a car aside and keeps most of its speed; a bus barely moves and
+        // a cable car not at all. The overlap is split the same way.
+        const share = v.mass === Infinity ? 1 : v.mass / (v.mass + TRUCK.mass);
+        truck.x += hit.nx * hit.depth * share;
+        truck.z += hit.nz * hit.depth * share;
+        v.offX -= hit.nx * hit.depth * (1 - share);
+        v.offZ -= hit.nz * hit.depth * (1 - share);
         const ox = fx * off, oz = fz * off;
         const px = oz, pz = -ox;
-        const vn = (truck.vx + truck.yawRate * px) * hit.nx + (truck.vz + truck.yawRate * pz) * hit.nz;
+        // Closing speed along the normal: the truck's point of contact against the car's own motion.
+        const h = v.heading + v.yaw;
+        const cvx = Math.sin(h) * v.v + v.kx, cvz = Math.cos(h) * v.v + v.kz;
+        const vn = (truck.vx + truck.yawRate * px - cvx) * hit.nx + (truck.vz + truck.yawRate * pz - cvz) * hit.nz;
         if (vn >= 0) continue;
-        const j = -(1 + rules.restitution) * vn;
-        // The truck's own speed into the vehicle is the hit.
-        truck.bump = Math.max(truck.bump ?? 0, -vn);
-        if (-vn > (truck.hit?.speed ?? 0)) truck.hit = { x: cx - hit.nx * TRUCK.radius, z: cz - hit.nz * TRUCK.radius, nx: hit.nx, nz: hit.nz, speed: -vn };
-        truck.vx += hit.nx * j;
-        truck.vz += hit.nz * j;
-        truck.yawRate += (j * (px * hit.nx + pz * hit.nz)) / 6;
+        const inverse = 1 / TRUCK.mass + (v.mass === Infinity ? 0 : 1 / v.mass);
+        const j = (-(1 + rules.restitution) * vn) / inverse; // tonne·m/s
+        // The hit, as the jolt and the report see it, is the truck's own speed into the car: a car driving into a
+        // parked truck is its doing, not the truck's.
+        const own = Math.max(0, -((truck.vx + truck.yawRate * px) * hit.nx + (truck.vz + truck.yawRate * pz) * hit.nz));
+        truck.bump = Math.max(truck.bump ?? 0, own);
+        if (own > (truck.hit?.speed ?? 0)) truck.hit = { x: cx - hit.nx * TRUCK.radius, z: cz - hit.nz * TRUCK.radius, nx: hit.nx, nz: hit.nz, speed: own };
+        truck.vx += (hit.nx * j) / TRUCK.mass;
+        truck.vz += (hit.nz * j) / TRUCK.mass;
+        truck.yawRate += (j / TRUCK.mass) * (px * hit.nx + pz * hit.nz) / 6;
         if (v.kind !== "cable") {
+          // The car loses its own way on and is sent sliding along the push, spinning by where it was struck.
+          let kx = v.kx - (hit.nx * j) / v.mass, kz = v.kz - (hit.nz * j) / v.mass;
+          const k = Math.hypot(kx, kz);
+          if (k > KNOCK_MAX) (kx *= KNOCK_MAX / k), (kz *= KNOCK_MAX / k);
+          v.kx = kx + Math.sin(h) * v.v * 0.5;
+          v.kz = kz + Math.cos(h) * v.v * 0.5;
+          const side = (cx - (v.x + v.offX)) * Math.cos(h) - (cz - (v.z + v.offZ)) * Math.sin(h);
+          v.spin = Math.max(-SPIN_MAX, Math.min(SPIN_MAX, v.spin + Math.sign(side || 1) * Math.min(k, KNOCK_MAX) * 0.3));
           v.v = 0;
           v.recover = 1.5;
         }
         honk(v);
-        hits.push({ id: v.id, kind: v.kind, speed: -vn });
+        hits.push({ id: v.id, kind: v.kind, speed: own });
       }
     });
     return hits;
