@@ -20,7 +20,7 @@ import { createRoadIndex } from "../src/road-index.js";
 import { RULES, createRun, penalize, press, stepRun } from "../src/run.js";
 import { SAFETY, createSafety } from "../src/safety.js";
 import { createBlockLookup } from "../src/streets.js";
-import { createTraffic, matchSignals, timeLights } from "../src/traffic.js";
+import { STATION_KEEP_CLEAR, createTraffic, matchSignals, timeLights } from "../src/traffic.js";
 import { STEP, createTruck, stepTruck } from "../src/truck.js";
 import { createWorld } from "../src/world.js";
 import { createPilot, densify, stopLineAhead } from "./autopilot.mjs";
@@ -38,7 +38,14 @@ const sidewalk = createBlockLookup(district.blocks.filter((r) => ringArea(r) >= 
 
 // Everything a run needs beyond the truck, built the way main.js builds it. seed: the traffic's.
 export function setup({ seed = 7, cars = true } = {}) {
-  const traffic = createTraffic(district, { heightAt: world.heightAt, signalNodes: signals.nodes, seed, rules: cars ? undefined : { cars: [0, 0], buses: 0, thicken: 1, near: 60, far: 210, restitution: 0.3 } });
+  const traffic = createTraffic(district, {
+    heightAt: world.heightAt,
+    signalNodes: signals.nodes,
+    seed,
+    rules: cars ? undefined : { cars: [0, 0], buses: 0, thicken: 1, near: 60, far: 210, restitution: 0.3 },
+    keepOut: (x, z) => site.inside(x, z),
+    keepClear: [{ x: stationDoor.x, z: stationDoor.z, r: STATION_KEEP_CLEAR }],
+  });
   const roads = createRoadIndex(traffic.net);
   const targets = [
     ...course.jobs.map((j) => ({ x: j.x, z: j.z, heading: j.heading })),

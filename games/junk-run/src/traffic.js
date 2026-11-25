@@ -43,6 +43,9 @@ const KNOCK_MAX = 16; // m/s: the fastest a struck car is sent sliding
 const KNOCK_FRICTION = 2.6; // per second: how fast a knocked car's slide dies
 const SPIN_MAX = 5; // rad/s
 
+// m: the KEEP CLEAR box across the street in front of the transfer station's driveway.
+export const STATION_KEEP_CLEAR = 15;
+
 export const TRAFFIC = {
   cars: [24, 34], // live cars at the start of a run and after `thicken` seconds: busy, but seldom jammed
   buses: 3,
@@ -89,7 +92,8 @@ export function pointOn(p, s, offset, out) {
 // The lane graph. Every street link becomes one directed edge per way it runs, each with its lanes as offsets to
 // the right of the centreline. A two-way street keeps its lanes right of the double yellow; a one-way street
 // centres them, because Market St's two carriageways each carry the whole street's width.
-export function buildLanes(district, { signalNodes = new Set() } = {}) {
+// keepOut(x, z): ground no lane may cross (the transfer station's yard), dropped as a building's is.
+export function buildLanes(district, { signalNodes = new Set(), keepOut = null } = {}) {
   const { nodes, links } = district.roads;
   // Some links in the data run through buildings (private ways, passages): a lane that does is dropped, and an
   // edge left without lanes carries no traffic.
@@ -97,6 +101,7 @@ export function buildLanes(district, { signalNodes = new Set() } = {}) {
   const o = { x: 0, z: 0 };
   const clear = (p, offset) => {
     for (let s = 0; s <= p.len; s += 6) if (building(pointOn(p, Math.min(s, p.len), offset, o).x, o.z)) return false;
+    if (keepOut) for (let s = 0; s <= p.len; s += 2) if (keepOut(pointOn(p, Math.min(s, p.len), offset, o).x, o.z)) return false;
     return true;
   };
   const names = district.names;
@@ -222,9 +227,23 @@ function cableLines(district) {
 }
 
 // heightAt(x, z) for the vehicles' y; signalNodes: district node indices with signals.
-export function createTraffic(district, { heightAt = () => 0, signalNodes, seed = 7, rules = TRAFFIC } = {}) {
+// keepOut: ground no lane crosses (buildLanes). keepClear: [{ x, z, r }], boxes a car may drive through but never
+// stop in, like a junction's KEEP CLEAR (the station's driveway): a car whose stop would fall in one waits short of it.
+export function createTraffic(district, { heightAt = () => 0, signalNodes, seed = 7, rules = TRAFFIC, keepOut = null, keepClear = [] } = {}) {
   const rng = mulberry32(seed);
-  const net = buildLanes(district, { signalNodes });
+  const net = buildLanes(district, { signalNodes, keepOut });
+  // Each edge's stretch inside a keep-clear box, as [from, to] metres along it.
+  const at = { x: 0, z: 0 };
+  for (const e of net.edges) {
+    for (const box of keepClear) {
+      let from = Infinity, to = -Infinity;
+      for (let s = 0; s <= e.len; s += 1) {
+        pointOn(e, s, 0, at);
+        if (Math.hypot(at.x - box.x, at.z - box.z) < box.r) (from = Math.min(from, s)), (to = Math.max(to, s));
+      }
+      if (to >= from) (e.keepClear ??= []).push([from, to]);
+    }
+  }
   const lines = cableLines(district);
   const roadEdges = net.edges.filter((e) => !e.alley);
   const busEdges = roadEdges.filter((e) => e.width >= 11);
@@ -391,6 +410,16 @@ export function createTraffic(district, { heightAt = () => 0, signalNodes, seed 
     return ahead;
   }
 
+  // The keep-clear stretches on this car's edge and the next, as [from, to, where its edge starts relative to this
+  // one].
+  const clearAhead = [];
+  function keepClearAhead(v) {
+    clearAhead.length = 0;
+    for (const [from, to] of v.edge.keepClear ?? []) clearAhead.push([from, to, 0]);
+    if (v.next) for (const [from, to] of v.next.keepClear ?? []) clearAhead.push([from, to, v.edge.len]);
+    return clearAhead;
+  }
+
   function idm(v, gap, leaderSpeed, v0) {
     const d = DRIVER;
     const free = 1 - Math.pow(Math.max(0, v.v) / Math.max(0.1, v0), 4);
@@ -420,6 +449,19 @@ export function createTraffic(district, { heightAt = () => 0, signalNodes, seed 
       speed = 0;
       v.why = "light";
     }
+    // KEEP CLEAR: if wherever this car must stop would leave any of it in a keep-clear stretch, it stops short of
+    // the stretch instead. One already in the stretch carries on through.
+    const front = v.s + v.half;
+    const stopAt = front + gap;
+    for (const [from, to, base] of keepClearAhead(v)) {
+      if (front > base + from - 0.5 || !Number.isFinite(stopAt) || stopAt > base + to + 2 * v.half + 2) continue;
+      const before = base + from - front - 1;
+      if (before < gap) {
+        gap = Math.max(0.1, before + DRIVER.s0);
+        speed = 0;
+        v.why = "keep-clear";
+      }
+    }
     v.acc = idm(v, gap, speed, v0);
     if (v.why === "truck" && v.acc < -4) honk(v);
     if (v.recover > 0) v.acc = Math.min(v.acc, 0);
@@ -427,7 +469,7 @@ export function createTraffic(district, { heightAt = () => 0, signalNodes, seed 
     v.brake = v.acc < -0.8 || v.v < 0.3 ? 1 : 0;
 
     // Stuck behind something that is not moving: try the next lane over, and lose patience with a crossing car.
-    const stuck = v.v < 0.5 && v.why !== "light";
+    const stuck = v.v < 0.5 && v.why !== "light" && v.why !== "keep-clear";
     v.blocked = stuck ? v.blocked + dt : 0;
     if (v.blocked > 2.5 && e.lanes.length > 1 && (v.why === "truck" || v.why === "vehicle" || v.why === "cable")) {
       v.lane = (v.lane + 1) % e.lanes.length;
