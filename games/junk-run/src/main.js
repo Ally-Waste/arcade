@@ -28,7 +28,7 @@ import { createRoadIndex } from "./road-index.js";
 import { SAFETY, createSafety } from "./safety.js";
 import { createSignalsView } from "./signals-view.js";
 import { createBlockLookup } from "./streets.js";
-import { createTraffic, matchSignals, signalAt, timeLights } from "./traffic.js";
+import { STATION_KEEP_CLEAR, createTraffic, matchSignals, signalAt, timeLights } from "./traffic.js";
 import { createTrafficView } from "./traffic-view.js";
 import { STEP, createTruck, forwardSpeed, speedOf, stepTruck } from "./truck.js";
 import { buildTruck } from "./truck-model.js";
@@ -102,13 +102,19 @@ const burstAnchor = new THREE.Vector3();
 const burstTarget = new THREE.Vector3();
 // Traffic, the signals it obeys, and the live lights at every signalled junction.
 const signals = matchSignals(district, artData()?.streets);
-const traffic = createTraffic(district, { heightAt: world.heightAt, signalNodes: signals.nodes });
+// In the street in front of the station's driveway; the arrow points from there into the shed.
+const stationDoor = site.at(-6, -course.transfer.sidewalk - 7);
+// No traffic through the station's yard, and none stopping across its driveway.
+const traffic = createTraffic(district, {
+  heightAt: world.heightAt,
+  signalNodes: signals.nodes,
+  keepOut: (x, z) => site.inside(x, z),
+  keepClear: [{ x: stationDoor.x, z: stationDoor.z, r: STATION_KEEP_CLEAR }],
+});
 const trafficView = createTrafficView(scene, traffic);
 const signalsView = createSignalsView(scene, city.signals, traffic.net, signals.of);
 // The way to each stop, and where the truck is on the streets, for the arrow and the examiner.
 const roads = createRoadIndex(traffic.net);
-// In the street in front of the station's driveway; the arrow points from there into the shed.
-const stationDoor = site.at(-6, -course.transfer.sidewalk - 7);
 const targets = [
   ...course.jobs.map((j) => ({ x: j.x, z: j.z, heading: j.heading })),
   { x: stationDoor.x, z: stationDoor.z, heading: course.transfer.heading, aim: { x: course.transfer.x, z: course.transfer.z } },
