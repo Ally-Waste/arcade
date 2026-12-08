@@ -10,6 +10,15 @@
   "d1_databases": [
     { "binding": "LEADERBOARD_DB", "database_name": "ally-arcade-leaderboard", "database_id": "c75aabba-2ee3-4b4d-b7f8-4b3bd4e1d8ae", "migrations_dir": "migrations" },
   ],
+  // Doorstep Dash (games/doorstep-dash/server.js): its co-op rooms (a WebSocket relay that stores nothing) and its
+  // leaderboard (names, times, golden bags and badges, in the object's own SQLite). Previews get neither.
+  "durable_objects": {
+    "bindings": [
+      { "name": "DOORSTEP_ROOMS", "class_name": "DoorstepDashRoom" },
+      { "name": "DOORSTEP_BOARD", "class_name": "DoorstepDashBoard" },
+    ],
+  },
+  "migrations": [{ "tag": "doorstep-dash-v1", "new_sqlite_classes": ["DoorstepDashRoom", "DoorstepDashBoard"] }],
   // Score posts per address per minute, counted in memory by Cloudflare (nothing stored).
   "ratelimits": [{ "name": "LEADERBOARD_LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
   "preview_urls": true,

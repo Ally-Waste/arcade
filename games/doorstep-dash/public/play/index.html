@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#262626">
+<!-- Added to the home screen, the controller opens with no browser bars (the only way on iPhone) -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Doorstep Dash">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Doorstep Dash controller</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@500;600;800&family=Rubik:wght@500;600;700;800&display=swap">
+<style>
+  /* Same tokens as the game (public/index.html) */
+  :root{
+    --green:#7eb141; --green-deep:#598227; --green-hover:#446b1d; --pale:#daecc8; --yellow:#e8ef12; --forest:#222e18;
+    --night:#262626; --ink:#fff; --ink-soft:#f4f4f4; --ink-mute:rgba(244,244,244,.7); --ink-faint:rgba(244,244,244,.5);
+    --line:rgba(255,255,255,.12); --line-faint:rgba(255,255,255,.08); --glass:rgba(32,32,32,.8); --warn:#c4553a;
+    --glow:rgba(126,177,65,.55); --glow-soft:rgba(126,177,65,.22);
+    --title:'Rubik','Helvetica Neue',Arial,sans-serif; --heading:'Rubik','Helvetica Neue',Arial,sans-serif;
+    --sans:'Geist',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif; --mono:'Geist',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+    --r-button:8px; --r-block:12px; --shadow-panel:0 30px 80px rgba(0,0,0,.45), inset 0 0 0 1px var(--line-faint);
+    --me:var(--green); --me-ink:var(--forest); --me-glow:var(--glow);
+    color-scheme:dark;
+  }
+  body[data-seat="1"]{--me:#f28a2e; --me-ink:var(--night); --me-glow:rgba(242,138,46,.5)}
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;
+    background:radial-gradient(120% 90% at 50% 110%,rgba(89,130,39,.35),transparent 60%),var(--night);
+    touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+  [hidden]{display:none!important}
+  .eyebrow{font:600 12px/1.2 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--yellow);margin:0}
+  .glass{background:var(--glass);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border-radius:var(--r-block);box-shadow:var(--shadow-panel)}
+
+  /* Join and name entry: work upright or sideways, since typing is easier upright */
+  .gate{position:fixed;inset:0;display:grid;place-items:center;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+  .gate .glass{width:min(360px,100%);padding:24px 22px 22px;text-align:center}
+  .t1{font:800 34px/.9 var(--title);letter-spacing:-.025em;text-transform:uppercase;margin:10px 0 0}
+  .t1 span{display:block;color:var(--pale);text-shadow:0 0 30px var(--glow),0 0 10px var(--glow-soft)}
+  .gate h1.ask{font:500 26px/1.2 var(--heading);margin:10px 0 0}
+  .gate label{display:block;font:500 15px/1.4 var(--sans);color:var(--ink-soft);margin:18px 0 10px}
+  .field{width:100%;font:800 44px/1 var(--title);letter-spacing:.2em;text-indent:.2em;text-transform:uppercase;text-align:center;color:#fff;
+    padding:14px 8px;border:0;border-radius:var(--r-block);background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px var(--line);
+    text-shadow:0 0 24px var(--glow-soft);-webkit-user-select:text;user-select:text;caret-color:var(--me)}
+  #name{font:600 28px/1.1 var(--sans);letter-spacing:0;text-indent:0;text-transform:none}
+  .field::placeholder{color:rgba(255,255,255,.18)}
+  .field:focus{outline:none;box-shadow:inset 0 0 0 2px var(--me)}
+  .btn{all:unset;box-sizing:border-box;width:100%;margin-top:14px;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;text-align:center;
+    font:600 17px/1.1 var(--sans);padding:16px 18px;border-radius:var(--r-button);background:var(--green-deep);color:#fff}
+  .btn:active{background:var(--green-hover)}
+  .btn.alt{background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px var(--line)}
+  .btn.alt:active{background:rgba(255,255,255,.14)}
+  .btn.danger{background:#a3452a}
+  .btn.danger:active{background:#8a3820}
+  .btn:disabled{opacity:.45;cursor:default}
+  .btn:focus-visible,.seg button:focus-visible{outline:2px solid var(--me);outline-offset:3px}
+  .btn svg{width:16px;height:16px}
+  .msg{min-height:1.4em;margin:14px 0 0;font:500 14px/1.4 var(--sans);color:var(--ink-mute)}
+  .faces{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+  .face{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 4px;border-radius:16px;
+    font:600 13px/1 var(--sans);color:var(--ink-soft);background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px var(--line)}
+  .face span{width:64px;height:64px;border-radius:50%;overflow:hidden;background:#f4f1e8;display:block}
+  .face svg{width:100%;height:100%;display:block}
+  .face:active,.face.on{background:rgba(126,177,65,.22);box-shadow:inset 0 0 0 2px var(--green)}
+  .face:focus-visible{outline:2px solid var(--me);outline-offset:3px}
+  .msg.err{color:#f0a38f}
+  @media (max-height:520px){
+    .gate .glass{width:min(440px,100%);padding:14px 18px 12px}
+    .gate .eyebrow{display:none}
+    .t1{font-size:24px;margin:0}.t1 span{display:inline;margin-left:.3em}
+    .gate h1.ask{font-size:22px;margin:0}
+    .gate label{margin:8px 0 8px;font-size:14px}
+    .field{font-size:30px;padding:9px 8px}
+    #name{font-size:22px}
+    .faces{grid-template-columns:repeat(6,1fr);gap:8px;margin-top:10px}
+    .face span{width:48px;height:48px}
+    .btn{margin-top:10px;padding:12px 18px;font-size:16px}
+    .msg{margin-top:8px}
+  }
+
+  /* Stage: everything after joining. Landscape; turned sideways in software when the phone is upright. */
+  #stage{position:fixed;inset:0}
+  #bar{position:absolute;z-index:2;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;
+    padding:7px 14px 7px 7px;border-radius:999px;white-space:nowrap;max-width:calc(100% - 32px)}
+  #tag{font:600 12px/1 var(--mono);letter-spacing:.04em;padding:6px 9px;border-radius:999px;background:var(--me);color:var(--me-ink)}
+  #status{font:500 14px/1 var(--sans);color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis}
+  #dot{width:8px;height:8px;border-radius:50%;background:var(--ink-faint);flex:none}
+  body.live #dot{background:var(--me);box-shadow:0 0 10px var(--me-glow)}
+  #leave{all:unset;position:absolute;z-index:2;top:max(10px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));cursor:pointer;
+    font:600 13px/1 var(--sans);color:var(--ink-soft);padding:11px 14px;border-radius:999px}
+  #leave:focus-visible{outline:2px solid var(--me);outline-offset:3px}
+  /* the pause icon, top right like the iPhone app's (Fern, 8 Dec 2026): a 38px round button with two bars; Leave steps left of it */
+  #pauseIco{all:unset;position:absolute;z-index:2;top:max(10px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));width:38px;height:38px;border-radius:50%;cursor:pointer;display:grid;place-items:center;background:rgba(38,38,38,.72);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+  #pauseIco::before{content:'';width:12px;height:14px;background:linear-gradient(90deg,var(--ink) 0 4px,transparent 4px 8px,var(--ink) 8px 12px)}
+  #pauseIco:focus-visible{outline:2px solid var(--me);outline-offset:3px}
+  body.pi #leave{right:calc(max(16px,env(safe-area-inset-right)) + 46px)}
+
+  /* Pad: stick under the left thumb, Action under the right, lead's extra controls in between */
+  #pad{position:absolute;inset:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+    padding:max(56px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(30px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left))}
+  #stick{--s:clamp(140px,52vh,240px);width:var(--s);height:var(--s);border-radius:50%;position:relative;justify-self:center;touch-action:none;
+    background:rgba(32,32,32,.6);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+    box-shadow:inset 0 0 0 1px var(--line),inset 0 0 0 calc(var(--s) * .2) rgba(255,255,255,.025),0 20px 50px rgba(0,0,0,.35)}
+  #knob{position:absolute;left:50%;top:50%;width:42%;height:42%;transform:translate(-50%,-50%);border-radius:50%;background:var(--me);
+    box-shadow:0 8px 20px rgba(0,0,0,.4),0 0 24px var(--me-glow),inset 0 -4px 0 rgba(0,0,0,.15)}
+  #act{all:unset;--s:clamp(124px,44vh,200px);width:var(--s);height:var(--s);border-radius:50%;justify-self:center;display:grid;place-items:center;cursor:pointer;touch-action:none;
+    font:600 15px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;background:var(--me);color:var(--me-ink);
+    box-shadow:0 12px 30px rgba(0,0,0,.4),0 0 40px var(--me-glow),inset 0 -6px 0 rgba(0,0,0,.15);transition:transform .08s,filter .08s}
+  #act.on{transform:scale(.94);filter:brightness(.9)}
+  #mid{width:clamp(150px,30vw,230px);display:flex;flex-direction:column;align-items:stretch;gap:10px}
+  #mid .btn{margin:0;padding:13px 12px;font-size:15px}
+  .seg{display:flex;padding:3px;border-radius:999px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px var(--line)}
+  .seg button{all:unset;flex:1;text-align:center;cursor:pointer;padding:9px 4px;border-radius:999px;font:600 12px/1 var(--mono);letter-spacing:.04em;color:var(--ink-soft)}
+  .seg button[aria-pressed="true"]{background:var(--me);color:var(--me-ink)}
+  .seg button:disabled{opacity:.35;cursor:default}
+  .hint{font:500 12.5px/1.35 var(--sans);color:var(--ink-faint);text-align:center;margin:0}
+  #act span{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:82%;text-align:center}
+  #act small{font:600 14px/1.2 var(--sans);letter-spacing:0;text-transform:none}
+  /* Tutorial: the control this step is about pulses gold, and its label lights up */
+  body.hl-move #stick,body.hl-act #act{animation:hl 1.2s ease-in-out infinite}
+  body.hl-move #lblL,body.hl-act #lblR{color:var(--yellow);font-size:13px}
+  @keyframes hl{50%{box-shadow:0 0 0 10px rgba(232,185,35,.6),0 0 44px rgba(232,185,35,.55)}}
+  .tutc{text-align:center}
+  .tutc .tt{font:500 20px/1.2 var(--heading);margin:6px 0 0}
+  .tutc .ts{font:600 15px/1.35 var(--sans);color:var(--yellow);margin:6px 0 0}
+  .lbl{position:absolute;bottom:max(12px,env(safe-area-inset-bottom));font:600 11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint)}
+  #lblL{left:max(24px,env(safe-area-inset-left))} #lblR{right:max(24px,env(safe-area-inset-right))}
+
+  /* Panel: a message, and for the crew lead the buttons that run the booth */
+  #panel{position:absolute;inset:0;display:grid;place-items:center;padding:60px 20px 16px}
+  #panel .glass{width:min(480px,100%);padding:20px 22px;text-align:center}
+  #panel h2{font:500 26px/1.2 var(--heading);margin:8px 0 0}
+  #panel p.say{font:500 15px/1.45 var(--sans);color:var(--ink-mute);margin:8px 0 0}
+  #pBtns{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+  #pBtns:empty{display:none}
+  #pBtns .btn{margin:0;flex:1 1 140px}
+  @media (max-height:420px){ #panel h2{font-size:22px} #panel .glass{padding:14px 18px} #pBtns .btn{padding:12px 14px} }
+
+  body.buzz::after{content:'';position:fixed;inset:0;z-index:20;pointer-events:none;box-shadow:inset 0 0 0 8px var(--me),inset 0 0 60px var(--me-glow)}
+
+  /* Upright: ask for sideways, then draw the stage sideways anyway (rotation lock) */
+  #turn{display:none}
+  body.turning #turn{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px;text-align:center;background:var(--night)}
+  body.turning #stage{visibility:hidden}
+  body.rot #stage{inset:auto;top:0;left:var(--W);width:var(--H);height:var(--W);transform-origin:0 0;transform:rotate(90deg)}
+  body.rot #bar,body.rot #leave{top:10px}
+  body.rot #leave{right:16px}
+  body.rot #pauseIco{top:10px;right:16px}body.rot.pi #leave{right:62px}
+  body.rot #pad{padding:56px 24px 30px}
+  body.rot .lbl{bottom:12px}
+  #turn svg{width:72px;height:72px;stroke:var(--me);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 14px var(--me-glow));animation:tilt 2.4s ease-in-out infinite}
+  #turn h2{font:500 26px/1.2 var(--heading);margin:18px 0 0}
+  #turn p{font:500 15px/1.5 var(--sans);color:var(--ink-mute);margin:8px 0 0}
+  @keyframes tilt{0%,30%{transform:rotate(0)}55%,85%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+  @media (prefers-reduced-motion:reduce){#turn svg{animation:none}#act{transition:none}body.hl-move #stick,body.hl-act #act{animation:none;box-shadow:0 0 0 6px rgba(232,185,35,.7)}}
+</style></head><body>
+<form id="join" class="gate"><div class="glass">
+  <p class="eyebrow">Phone controller</p>
+  <h1 class="t1">Doorstep<span>Dash</span></h1>
+  <label for="code">Enter the room code on the big screen</label>
+  <input id="code" class="field" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD">
+  <button class="btn">Join the crew<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+  <p id="msg" class="msg" role="status"></p>
+</div></form>
+<form id="nameForm" class="gate" hidden><div class="glass">
+  <p class="eyebrow" id="nameEye">Room</p>
+  <h1 class="ask">What’s your raccoon name?</h1>
+  <label for="name">It shows over your raccoon on the big screen</label>
+  <input id="name" class="field" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Rocket">
+  <button class="btn">That’s me<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+  <p id="nameMsg" class="msg" role="status"></p>
+</div></form>
+<form id="faceForm" class="gate" hidden><div class="glass">
+  <p class="eyebrow" id="faceEye">Room</p>
+  <h1 class="ask">Pick your face</h1>
+  <div class="faces" id="faces"></div>
+  <p id="faceMsg" class="msg" role="status"></p>
+</div></form>
+<div id="stage" hidden>
+  <div id="bar" class="glass"><span id="tag">P1</span><span id="status">Connecting</span><span id="dot"></span></div>
+  <button id="leave" class="glass" type="button" hidden>Leave</button>
+  <button id="pauseIco" type="button" aria-label="Menu" hidden></button>
+  <div id="pad" hidden>
+    <div id="stick"><div id="knob"></div></div>
+    <div id="mid"></div>
+    <button id="act" type="button">Action</button>
+    <span class="lbl" id="lblL">Move</span>
+    <span class="lbl" id="lblR">Lift · sort · help</span>
+  </div>
+  <div id="panel" hidden><div class="glass">
+    <p class="eyebrow" id="pEye"></p>
+    <h2 id="pHead"></h2>
+    <p class="say" id="pText"></p>
+    <div id="pBtns"></div>
+  </div></div>
+</div>
+<div id="turn"><div>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>
+  <h2>Turn your phone sideways</h2>
+  <p>The controls are made for two thumbs.</p>
+</div></div>
+<script src="../avatars.js"></script>
+<script>
+// The phone controller. A player scans the booth screen's QR code (or types its 4-letter room code) and this page joins
+// that room over a WebSocket (/room/CODE, relayed by src/worker.js). It sends the stick, the Action button and the
+// player's name and animal; the booth screen (public/index.html, the Phones section) sends back what to show.
+const $ = s => document.querySelector(s);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+// The game's folder (this page is its play/): / on its own site, /doorstep-dash/ in the Ally arcade.
+const BASE = location.pathname.replace(/play\/?[^/]*$/, '');
+let ws, code, slot = Number(sessionStorage.slot ?? -1), joined = false, fails = 0, retry = 500, last = '';
+// From the booth: crew = {names, lead, mode, via} (via[i] = relay slot of P(i+1)'s phone), scr = {s, stop}, host = booth connected.
+let crew = null, scr = {s: 'title'}, host = false, named = false, confirmLeave = false, nameDone = false;   // nameDone: typed a name, now picking a face
+// From the booth during a shift: hint = what Action does right now; tut = the tutorial step ({title, ctl: move | tap | hold}).
+let hint = '', tut = null;
+const input = {x: 0, z: 0, a: 0};
+const seat = () => crew ? crew.via.indexOf(slot) : -1;
+const full = () => !!crew && crew.names.every(Boolean);   // both seats named; seats are only handed out with a name
+const nm = i => (crew && crew.names[i]) || `P${i + 1}`;
+const msg = (t, err) => { $('#msg').textContent = t; $('#msg').classList.toggle('err', !!err); };
+const live = on => document.body.classList.toggle('live', on);
+const sendJSON = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+// Buzz: vibrate where the phone allows it (Android), and flash a ring everywhere (iPhone can't vibrate from a web page).
+let flashT = 0;
+const flash = ms => { document.body.classList.add('buzz'); clearTimeout(flashT); flashT = setTimeout(() => document.body.classList.remove('buzz'), Math.max(ms, 120)); };
+
+function connect(){
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${BASE}room/${code}?role=pad&slot=${slot}`);
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'welcome') {
+      slot = m.slot; sessionStorage.slot = slot; joined = true; fails = 0; retry = 500; host = m.host; live(m.host);
+      $('#code').blur();
+      if (sessionStorage.name && sessionStorage.face) sendJSON({t: 'hello', name: sessionStorage.name, face: sessionStorage.face});   // rejoining: same name and face, no retyping
+    }
+    if (m.t === 'host') { host = m.on; live(m.on); }
+    if (m.t === 'crew') {
+      crew = m; const i = seat();
+      if (i >= 0 && crew.names[i]) { named = true; sessionStorage.name = crew.names[i]; }
+      else if (named) { named = false; nameDone = false; sessionStorage.removeItem('name'); sessionStorage.removeItem('face'); $('#name').value = ''; $('#nameMsg').textContent = ''; $('#faceMsg').textContent = ''; }   // booth staff removed this player
+    }
+    if (m.t === 'state') scr = m;
+    if (m.t === 'hint') hint = m.text || '';
+    if (m.t === 'tut') tut = m;
+    if (m.t === 'buzz') { if (navigator.vibrate) navigator.vibrate(m.ms || 40); flash(m.ms || 40); }
+    render();
+  };
+  ws.onclose = () => {
+    live(false);
+    if (!joined && ++fails >= 3) { msg('Check the code, or the room is full', true); return; }
+    $('#status').textContent = 'Reconnecting'; msg('Joining');
+    setTimeout(connect, retry); retry = Math.min(retry * 2, 4000);
+  };
+}
+
+// ---------- What to show ----------
+const SAY = {title: 'Waiting at the title screen', lobby: 'In the lobby', map: 'On the route map', play: 'Shift on!', paused: 'Shift paused', results: 'Nice shift!'};
+function render(){
+  const i = seat(), naming = joined && crew && i < 0 && !full();
+  $('#join').hidden = joined;
+  $('#nameForm').hidden = !naming || nameDone; $('#faceForm').hidden = !naming || !nameDone;
+  $('#stage').hidden = !joined || naming;
+  document.body.dataset.seat = Math.max(i, 0);
+  $('#tag').textContent = i >= 0 ? `P${i + 1}` : 'Room';
+  if (naming) $('#nameEye').textContent = $('#faceEye').textContent = `Room ${code}${crew.names[0] ? '' : ' · First in leads the crew'}`;
+  $('#status').textContent = !host ? 'Waiting for the screen' : (i >= 0 && crew.names[i] ? `${nm(i)}${i === 0 ? ' · Crew lead' : ''}` : SAY[scr.s] || '');
+  $('#leave').hidden = !(joined && !naming && i >= 0 && host);
+  if (joined && !naming) stage(i);
+  layout();
+}
+function stage(i){
+  const lead = i === 0, s = scr.s;
+  if (confirmLeave && i >= 0) return panel('Leave', 'Leave the crew?', s === 'play' || s === 'paused'
+    ? 'This ends the shift for the whole crew. Your raccoon heads home.' : 'Your raccoon heads home. You can rejoin with the room code.',
+    [['Stay', 'leave-no'], ['Leave', 'leave-yes', null, 'danger']]);
+  if (!host) return panel(`Room ${code}`, 'Waiting for the screen', 'The booth screen is reconnecting. Hang on.');
+  if (!crew) return panel(`Room ${code}`, 'Joining…', '');
+  if (i < 0) return panel(`Room ${code}`, 'The crew is full', 'Two raccoons are already on shift. Catch the next round!');
+  if (s === 'title') return panel(`Room ${code}`, 'Almost there', 'The booth is on its title screen. Hang tight.');
+  if (s === 'lobby' && scr.tut) return lead   // the tutorial: one player learns solo, two learn as a duo
+    ? panel('Tutorial', `You lead the crew, ${nm(0)}`, 'The tutorial is one player. Start when you’re ready; a friend can join you for the route.', [['Start the tutorial', 'go']])
+    : panel('Tutorial', `You’re in, ${nm(i)}`, `Waiting for ${nm(0)} to start the tutorial.`);
+  // the booth's front door: connect, then P1 starts the game and picks from the main menu
+  if (s === 'lobby' && scr.help) return panel('How to play', 'The rules are on the big screen', lead ? 'Close them when the crew has read them.' : `${nm(0)} closes them when you’re ready.`, lead ? [['Got it', 'helpx']] : []);
+  if (s === 'lobby' && scr.settings) return lead
+    ? panel('Settings', 'Settings', 'They’re on the big screen too.', [['Reset progress', 'setreset', null, 1], ['How to play', 'help', null, 1], [`Sounds: ${scr.sound === false ? 'off' : 'on'}`, 'setsound', null, 1], [`Badges: ${scr.badges ? 'on' : 'off'}`, 'setbadges', null, 1], ['Back', 'setx']])
+    : panel('Settings', `You’re in, ${nm(i)}`, `${nm(0)} is in the settings.`);
+  if (s === 'lobby' && scr.step === 'main') return lead
+    ? panel('Main menu', `What’s first, ${nm(0)}?`, crew.names[1] ? `${nm(1)} is with you. You pick; you both steer the truck.` : 'Solo for now. A second player can still scan in for co-op.', [['Free Play', 'go'], ['Story mode', 'story', null, 1], ['Tutorial', 'tut', null, 1], ['Settings', 'settings', null, 1]])
+    : panel('Main menu', `You’re in, ${nm(i)}`, `${nm(0)} is picking what to play.`);
+  if (s === 'lobby') return lead
+    ? panel('Crew lead', `You’re in, ${nm(0)}`, crew.names[1] ? `${nm(1)} is with you. Start when you’re both ready.` : 'Waiting on a second player? They can scan in now, or start solo.', [['Start the game', 'begin']])
+    : panel('Lobby', `You’re in, ${nm(i)}`, `Waiting for ${nm(0)} to start the game.`);
+  // the route map's menu (Fern, 8 Dec 2026): the lead picks here too; the other player waits
+  if (s === 'map' && (scr.menu || scr.settings || scr.help) && !lead) return panel('Menu', `You’re in, ${nm(i)}`, `${nm(0)} is in the menu.`);
+  if (s === 'map' && scr.help) return panel('How to play', 'The rules are on the big screen', 'Close them when the crew has read them.', [['Got it', 'helpx']]);
+  if (s === 'map' && scr.settings) return panel('Settings', 'Settings', 'They’re on the big screen too.', [['Reset progress', 'setreset', null, 1], ['How to play', 'help', null, 1], [`Sounds: ${scr.sound === false ? 'off' : 'on'}`, 'setsound', null, 1], [`Badges: ${scr.badges ? 'on' : 'off'}`, 'setbadges', null, 1], ['Back', 'setx']]);
+  if (s === 'map' && scr.menu) return panel('Route map', 'Menu', '', [['Back to the map', 'mapmenux'], ['Settings', 'settings', null, 1], ['Main menu', 'mainmenu', null, 1], [`Badges: ${scr.badges ? 'on' : 'off'}`, 'setbadges', null, 1], [`Sounds: ${scr.sound === false ? 'off' : 'on'}`, 'setsound', null, 1]]);
+  if (s === 'map') return pad('map', lead);
+  if (s === 'play') return pad('play', lead);
+  if (s === 'paused') return lead
+    ? panel('Shift paused', 'Shift paused', scr.tut ? 'Pick up where you left off, or skip ahead to the real route.' : 'Pick up where you left off, or head out. Leaving loses this shift.', [['Resume', 'resume'], ['Restart', 'restart', null, 1], [scr.tut ? 'Skip to the route' : 'Back to the map', 'quit', 'map', 1], ['Main menu', 'quit', 'menu', 1]])
+    : panel('Shift paused', 'Shift paused', `${nm(0)} will pick up where you left off.`);
+  if (s === 'results' && scr.tut) return lead
+    ? panel('Tutorial done', 'Nice work!', 'You’re ready for the route.', [['Start your route', 'map'], ['Replay tutorial', 'again', null, 1]])
+    : panel('Tutorial done', 'Nice work!', `${nm(0)} picks what’s next.`);
+  if (s === 'results') return lead
+    ? panel('Shift over', 'Nice shift!', 'Your golden bags are on the big screen.', [['Back to the map', 'map'], ['Replay level', 'again', null, 1]])
+    : panel('Shift over', 'Nice shift!', `${nm(0)} picks what’s next.`);
+}
+const cmdBtn = ([label, c, arg, alt], extra = '') => `<button class="btn${alt ? ' ' + (alt === 1 ? 'alt' : alt) : ''}" type="button" data-c="${c}"${arg ? ` data-arg="${arg}"` : ''}${extra}>${esc(label)}</button>`;
+function panel(eye, head, text, btns = []){
+  document.body.classList.remove('hl-move', 'hl-act');
+  $('#pad').hidden = true; $('#panel').hidden = false; release(); $('#pauseIco').hidden = true; document.body.classList.remove('pi');
+  $('#pEye').textContent = eye; $('#pHead').textContent = head; $('#pText').textContent = text; $('#pText').hidden = !text;
+  $('#pBtns').innerHTML = btns.map(b => cmdBtn(b)).join('');
+}
+const TUT_SAY = {move: 'Move with the joystick on the left', tap: 'Tap the button on the right', hold: 'Press and hold the button on the right'};
+function pad(mode, lead){
+  $('#panel').hidden = true; $('#pad').hidden = false;
+  const pi = $('#pauseIco'); pi.hidden = !lead; pi.dataset.c = mode === 'map' ? 'mapmenu' : 'pause'; document.body.classList.toggle('pi', lead);
+  const play = mode === 'play', step = play && scr.tut && tut && tut.ctl ? tut : null;
+  $('#act').innerHTML = `<span>Action${play && hint ? `<small>${esc(hint)}</small>` : ''}</span>`;
+  document.body.classList.toggle('hl-move', !!step && step.ctl === 'move');
+  document.body.classList.toggle('hl-act', !!step && step.ctl !== 'move');
+  $('#lblL').textContent = mode === 'map' ? 'Drive' : 'Move';
+  $('#lblR').textContent = mode === 'map' ? (lead ? 'Start at a stop' : '') : 'Lift · sort · help';
+  let mid = '';
+  if (mode === 'map' && !lead) mid = `<p class="hint">You both steer. Pull with ${esc(nm(0))}, or fight for the wheel!</p>`;
+  else if (mode === 'map') {
+    const two = !!crew.names[1];
+    mid = `<div class="seg" role="group" aria-label="Mode">${[['solo', 'Solo'], ['coop', 'Co-op'], ['vs', 'Versus']].map(([m, l]) =>
+      `<button type="button" data-c="mode" data-arg="${m}" aria-pressed="${crew.mode === m}"${(m === 'solo') === two ? ' disabled' : ''}>${l}</button>`).join('')}</div>`
+      + cmdBtn([scr.stop ? `Start shift at ${scr.stop}` : 'Drive to a stop', 'start'], scr.stop ? '' : ' disabled')
+      + (two ? '' : '<p class="hint">Co-op and versus need a second player.</p>')
+      + cmdBtn(['Menu', 'mapmenu', null, 1]);
+  } else {
+    if (step) mid = `<div class="tutc"><p class="eyebrow">Tutorial</p><p class="tt">${esc(step.title)}</p><p class="ts">${TUT_SAY[step.ctl]}</p></div>`;
+    if (lead) mid += cmdBtn(['Menu', 'pause', null, 1]);   // (opens the pause menu: resume, restart, the map or the main menu)
+  }
+  $('#mid').innerHTML = mid;
+}
+$('#stage').addEventListener('click', e => {
+  if (e.target.closest('#leave')) { confirmLeave = true; render(); return; }
+  const b = e.target.closest('[data-c]'); if (!b || b.disabled) return;
+  if (b.dataset.c === 'leave-no') { confirmLeave = false; render(); return; }
+  if (b.dataset.c === 'leave-yes') {   // the booth frees the seat; this phone forgets its name and slot and goes back to the code screen
+    sendJSON({t: 'cmd', c: 'leave'}); sessionStorage.removeItem('name'); sessionStorage.removeItem('face'); sessionStorage.removeItem('slot'); slot = -1; nameDone = false;
+    ws.onmessage = ws.onclose = null; ws.close();   // don't wait for the close handshake; back to the code screen now
+    live(false); joined = false; crew = null; host = false; named = false; confirmLeave = false;
+    msg('You left the crew. Enter a code to join again.'); render(); return;
+  }
+  sendJSON({t: 'cmd', c: b.dataset.c, m: b.dataset.arg, to: b.dataset.arg}); keepAwake(); goLandscape();
+});
+
+// ---------- Input ----------
+function send(force){
+  const s = JSON.stringify({t: 'in', x: +input.x.toFixed(2), z: +input.z.toFixed(2), a: input.a});
+  if (ws && ws.readyState === 1 && (force || s !== last)) { ws.send(s); last = s; }
+}
+setInterval(() => send(false), 33); setInterval(() => send(true), 1000);   // ~30 a second while the stick moves; the screen smooths between them
+
+let wake;
+const keepAwake = async () => { try { wake = await navigator.wakeLock.request('screen'); } catch {} };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
+// Android can go full screen and hold landscape; iPhone Safari can't, so it gets the "turn sideways" card instead.
+const goLandscape = () => {
+  if (document.fullscreenElement || !document.documentElement.requestFullscreen || !matchMedia('(pointer:coarse)').matches) return;
+  document.documentElement.requestFullscreen({navigationUI: 'hide'}).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+};
+
+// Held upright (or rotation lock on): show "turn sideways" for a moment, then rotate the stage 90° clockwise,
+// which reads right when the phone is turned with its top to the left. Code and name entry stay upright for typing.
+let rot = false, turnTimer = 0;
+const setRot = on => { rot = on; document.body.classList.toggle('rot', on); };
+function layout(){
+  document.documentElement.style.setProperty('--W', innerWidth + 'px');
+  document.documentElement.style.setProperty('--H', innerHeight + 'px');
+  if ($('#stage').hidden || innerWidth >= innerHeight) { clearTimeout(turnTimer); turnTimer = 0; document.body.classList.remove('turning'); setRot(false); return; }
+  if (rot || turnTimer) return;
+  document.body.classList.add('turning');
+  turnTimer = setTimeout(() => { turnTimer = 0; document.body.classList.remove('turning'); setRot(true); }, 1200);
+}
+addEventListener('resize', layout);
+
+const stick = $('#stick'), knob = $('#knob'), act = $('#act'); let pid = null;
+const move = e => { const r = stick.getBoundingClientRect(), max = r.width * 0.4;
+  const sx = e.clientX - r.left - r.width / 2, sy = e.clientY - r.top - r.height / 2;
+  let dx = rot ? sy : sx, dy = rot ? -sx : sy; const m = Math.hypot(dx, dy);
+  if (m > max) { dx *= max / m; dy *= max / m; }
+  knob.style.transform = `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`; input.x = dx / max; input.z = dy / max; };
+const release = () => { pid = null; input.x = input.z = 0; input.a = 0; knob.style.transform = ''; act.classList.remove('on'); };
+stick.onpointerdown = e => { pid = e.pointerId; stick.setPointerCapture(pid); move(e); keepAwake(); goLandscape(); };
+stick.onpointermove = e => { if (e.pointerId === pid) move(e); };
+stick.onpointerup = stick.onpointercancel = () => { pid = null; input.x = input.z = 0; knob.style.transform = ''; };
+act.onpointerdown = e => { e.preventDefault(); input.a = 1; act.classList.add('on'); send(true); keepAwake(); goLandscape(); };
+act.onpointerup = act.onpointercancel = act.onpointerleave = () => { input.a = 0; act.classList.remove('on'); send(true); };
+// iPhone ignores the no-zoom settings on long presses; claim the raw touches so Safari can't magnify
+for (const el of [stick, act]) {
+  el.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  el.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  el.oncontextmenu = e => e.preventDefault();
+}
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+// ---------- Joining ----------
+$('#code').oninput = e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z]/g, ''); };
+$('#join').onsubmit = e => { e.preventDefault(); const c = $('#code').value.toUpperCase();
+  if (!/^[A-HJ-NP-Z]{4}$/.test(c)) { msg('Codes are 4 letters, no I or O', true); return; }
+  code = c; fails = 0; joined = false; msg('Joining'); goLandscape(); connect(); };
+$('#nameForm').onsubmit = e => { e.preventDefault(); const n = $('#name').value.replace(/\s+/g, ' ').trim();
+  const say = (t, err) => { $('#nameMsg').textContent = t; $('#nameMsg').classList.toggle('err', !!err); };
+  if (!/^[\p{L}\p{N} ]{1,12}$/u.test(n)) { say('Letters and numbers only, up to 12', true); return; }
+  sessionStorage.name = n; say(''); $('#name').blur(); nameDone = true; $('#faceMsg').textContent = ''; $('#faces .on')?.classList.remove('on'); render(); keepAwake(); };
+// then a face: tapping one joins the crew with that name and face
+$('#faces').innerHTML = AVATARS.map(a => `<button class="face" type="button" data-face="${a.id}"><span>${a.svg}</span>${a.name}</button>`).join('');
+$('#faces').onclick = e => { const b = e.target.closest('[data-face]'); if (!b) return;
+  $('#faces .on')?.classList.remove('on'); b.classList.add('on'); sessionStorage.face = b.dataset.face;
+  sendJSON({t: 'hello', name: sessionStorage.name, face: b.dataset.face}); $('#faceMsg').textContent = 'Joining the crew…'; keepAwake(); };
+$('#faceForm').onsubmit = e => e.preventDefault();
+const fromQR = new URLSearchParams(location.search).get('code');
+if (fromQR) { $('#code').value = fromQR.toUpperCase(); $('#join').requestSubmit(); }
+</script>
+</body></html>

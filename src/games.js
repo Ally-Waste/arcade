@@ -10,6 +10,7 @@ export const GAMES = [
   { slug: "scrappys-quest", title: "Scrappy's Quest", author: "Matthew Williamson" },
   { slug: "junk-run", title: "Junk Run", author: "Nick Randall", build: "games/junk-run/vite.config.js" },
   { slug: "route-rush", title: "Route Rush", author: "Ethan Salisbury", build: "games/route-rush/vite.config.js" },
+  { slug: "doorstep-dash", title: "Doorstep Dash", author: "Fern Pfleger", build: "games/doorstep-dash/vite.config.js" },
 ];
 
 export const previewMedia = (slug) => ({
