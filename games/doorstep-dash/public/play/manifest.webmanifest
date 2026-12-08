@@ -1,0 +1,10 @@
+{
+  "name": "Doorstep Dash controller",
+  "short_name": "Doorstep Dash",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#262626",
+  "theme_color": "#262626"
+}
