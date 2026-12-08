@@ -1,0 +1,364 @@
+/* Crew phones. Portrait, one thumb, big targets, nothing to read twice.
+   Same neon night as the big screen: near-black green warming to forest at the
+   bottom, a block-letter title, cyan headings, square blocks for buttons. */
+html:has(body.phone), body.phone { background: linear-gradient(180deg, #06140a 0%, #0b2412 50%, #2e7414 100%) fixed var(--night); }
+body.phone {
+  min-height: 100dvh;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.screen { display: flex; flex-direction: column; gap: 14px; max-width: 520px; margin: 0 auto; }
+.brand { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding-top: 4px; }
+.brand img { height: 16px; opacity: 0.75; }
+.brand .lockup { margin: 6px 0 4px; }
+.brand .wordmark { font-size: 40px; }
+.brand .city { font-size: 52px; margin: -0.4em -0.3em 0 0; }
+h1, h2 { margin: 0; }
+h2 { font-size: 18px; margin-top: 6px; }
+.field { display: grid; gap: 6px; font-weight: 700; font-size: 13px; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.18em; }
+.field input { font-size: 18px; padding: 14px 16px; }
+#code { letter-spacing: 0.3em; font-family: var(--pixel); font-weight: 400; font-size: 28px; }
+.roles { display: grid; gap: 10px; }
+.role-card {
+  appearance: none; border: 0; text-align: left; display: grid; gap: 6px; padding: 16px 20px;
+  background: rgba(4, 16, 8, 0.75); transition: background 0.12s, color 0.12s;
+}
+.role-card b { font-family: var(--display); font-weight: 400; font-size: 24px; line-height: 1.1; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.14em; text-shadow: 0 0 12px rgba(46, 242, 255, 0.45); }
+.role-card span { color: #fff; font-size: 15px; font-weight: 600; }
+.role-card:active { background: var(--neon); box-shadow: 0 0 22px rgba(160, 255, 40, 0.6); }
+.role-card:active b, .role-card:active span { color: var(--on-neon); text-shadow: none; }
+.role-card.taken { opacity: 0.45; }
+.role-card.taken b { color: var(--ink-mute); }
+.role-card.taken span { color: var(--ink-faint); }
+.msg { color: var(--warn); min-height: 1.4em; margin: 0; font-weight: 700; }
+.muted { color: var(--ink-faint); font-size: 13px; }
+.role-hero { padding: 24px 0 8px; }
+.role-hero h1 {
+  font-family: var(--display); font-weight: 400; font-size: 34px; line-height: 1.1; text-transform: uppercase; letter-spacing: 0.12em; color: var(--cyan);
+  text-shadow: 0 0 16px rgba(46, 242, 255, 0.7);
+}
+.role-hero p { color: var(--ink-mute); font-size: 17px; font-weight: 500; }
+.wait-note {
+  --cut: 0px; background: rgba(0, 0, 0, 0.5); padding: 16px; font-weight: 700; text-align: center; text-transform: uppercase; letter-spacing: 0.06em;
+  border-left: 4px solid var(--neon); color: var(--neon);
+}
+#wait .btn { min-height: 52px; margin: 0 6px; }
+
+.game { height: calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom))); gap: 10px; }
+.bar-top {
+  display: flex; justify-content: space-between; align-items: center; font-size: 24px;
+  padding: 4px 16px 6px; background: rgba(0, 0, 0, 0.5); border-bottom: 2px solid var(--neon);
+}
+.g-role { font-family: var(--display); text-transform: uppercase; letter-spacing: 0.12em; color: var(--cyan); font-size: 15px; text-shadow: 0 0 10px rgba(46, 242, 255, 0.6); }
+#gTime, #gScore { text-shadow: 0 0 10px rgba(160, 255, 40, 0.5); }
+.g-scores { display: flex; gap: 12px; align-items: baseline; }
+body.phone[data-team] #gScore { color: var(--team); text-shadow: 0 0 10px color-mix(in srgb, var(--team) 60%, transparent); }
+#gRival { font-size: 18px; text-shadow: 0 0 10px currentColor; }
+.role-ui { flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.flash {
+  position: fixed; left: 20px; right: 20px; top: max(60px, calc(env(safe-area-inset-top) + 48px)); z-index: 3;
+  padding: 12px 14px; text-align: center; font-weight: 700; font-size: 18px; text-transform: uppercase; letter-spacing: 0.04em;
+  background: var(--night-2); box-shadow: inset 5px 0 0 var(--neon), 0 8px 24px rgba(0, 0, 0, 0.6);
+  opacity: 0; transform: translateY(-8px); transition: opacity 0.15s, transform 0.15s; pointer-events: none;
+}
+.flash.show { opacity: 1; transform: none; }
+.flash.good { background: var(--neon); color: var(--on-neon); box-shadow: inset 5px 0 0 #fff, 0 0 24px rgba(160, 255, 40, 0.6); }
+.flash.gold { background: #6b5408; color: #fff6d0; box-shadow: inset 5px 0 0 var(--gold), 0 0 24px rgba(255, 213, 79, 0.4); }
+.flash.warn { background: #6a3200; box-shadow: inset 5px 0 0 var(--warn), 0 0 24px rgba(255, 176, 32, 0.4); }
+.flash.bad { background: #7a1f14; box-shadow: inset 5px 0 0 var(--bad), 0 0 24px rgba(255, 77, 58, 0.4); }
+
+.bar { flex: 1; height: 10px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--neon); box-shadow: 0 0 8px var(--neon); transition: width 0.2s linear; }
+.bar i.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+.bar i.bad { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+.gold { color: var(--gold); }
+
+/* Dispatcher */
+.d-meta { display: grid; gap: 8px; background: rgba(0, 0, 0, 0.5); border-left: 4px solid var(--neon); padding: 10px 14px; }
+.hopper-row, .sat-row { display: flex; align-items: center; gap: 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; }
+.d-lock { text-align: center; font-size: 18px; padding: 8px; background: var(--night-3); text-transform: uppercase; font-weight: 700; }
+.d-lock.soon { background: #6a3200; }
+.d-lock.locked { background: var(--forest); color: var(--neon); }
+.options { display: grid; gap: 10px; flex: 1; grid-auto-rows: 1fr; }
+.opt {
+  --cut: 0px; appearance: none; border: 0; display: flex; align-items: center; gap: 14px; text-align: left; padding: 12px 14px;
+  background: var(--night-2); box-shadow: inset 0 0 0 1px var(--edge);
+}
+.opt .arrow { font-size: 44px; width: 48px; text-align: center; color: var(--ink-mute); }
+.opt-body { display: grid; gap: 2px; }
+.opt-body b { font-size: 20px; text-transform: uppercase; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.chip { font-size: 12px; font-weight: 700; padding: 3px 9px; background: rgba(255, 255, 255, 0.1); text-transform: uppercase; letter-spacing: 0.03em; }
+.chip.green { background: var(--neon); color: var(--on-neon); }
+.chip.warn { background: #6a3200; color: #ffc68a; }
+.chip.bad { background: #7a1f14; color: #ffc0b6; }
+.chip.gold { background: #6b5408; color: var(--gold); }
+.chip.blue { background: #1c3f66; color: #b7d7ff; }
+.opt.chosen { background: var(--forest); box-shadow: inset 0 0 0 3px var(--neon); }
+.opt.chosen .arrow { color: var(--neon); }
+.opt.closed:not(.chosen) { opacity: 0.6; }
+.opt.closed.chosen { box-shadow: inset 0 0 0 3px var(--bad); background: #3a1712; animation: alarm 0.6s infinite alternate; }
+@keyframes alarm { to { background: #5c1f16; } }
+.opt:disabled { cursor: default; }
+.opt:disabled:not(.chosen) { opacity: 0.35; }
+
+/* Arm operator */
+.arm-meta { display: flex; justify-content: space-between; font-size: 14px; color: var(--ink-mute); text-transform: uppercase; letter-spacing: 0.06em; }
+.arm-meta b { color: #fff; }
+.arm-meta b.bad { color: var(--bad); }
+#armCanvas { flex: 1; width: 100%; min-height: 0; display: block; box-shadow: 0 0 0 1px var(--edge); }
+.grab-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; height: 26vh; min-height: 120px; }
+.grab {
+  --cut: 0px; appearance: none; border: 0; font-family: var(--display); font-weight: 400; font-size: 26px; letter-spacing: 0.02em;
+  background: var(--neon); color: var(--on-neon); touch-action: none; transition: transform 0.06s, filter 0.1s;
+  box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.25), inset 0 0 30px rgba(255, 255, 255, 0.25);
+}
+.grab:active { transform: scale(0.96); filter: brightness(1.15); }
+.grab.cool { filter: grayscale(0.8) brightness(0.6); }
+
+/* Customer service */
+.tickets { display: grid; gap: 10px; overflow: auto; flex: 1; align-content: start; }
+.ticket { background: rgba(0, 0, 0, 0.5); padding: 12px 12px 12px 14px; border-left: 4px solid var(--neon); box-shadow: inset 0 0 0 1px var(--edge); animation: ring 0.3s ease-out; }
+@keyframes ring { from { transform: translateX(-12px); opacity: 0; } }
+.ticket.sent { opacity: 0.4; pointer-events: none; }
+.t-head { display: flex; align-items: center; gap: 10px; }
+.t-head b { flex: none; text-transform: uppercase; letter-spacing: 0.03em; }
+.ticket p { margin: 8px 0 10px; font-size: 17px; font-weight: 500; }
+.replies { display: grid; gap: 6px; }
+.replies button {
+  --cut: 0px; appearance: none; border: 0; text-align: left; padding: 12px 14px; font-size: 15px; font-weight: 600; min-height: 46px;
+  background: rgba(255, 255, 255, 0.08); box-shadow: inset 3px 0 0 #2a4a20;
+}
+.replies button:active { background: var(--neon); color: var(--on-neon); }
+.quiet { color: var(--ink-faint); text-align: center; padding: 40px 0; text-transform: uppercase; letter-spacing: 0.06em; }
+.over-score { font-size: 72px; color: var(--cyan); line-height: 1.1; text-shadow: 0 0 24px rgba(46, 242, 255, 0.7), 3px 4px 0 #000; }
+#over .role-hero .muted { color: var(--neon); text-transform: uppercase; letter-spacing: 0.12em; font-weight: 700; }
+#over .role-hero p { text-transform: uppercase; font-weight: 700; letter-spacing: 0.04em; color: #fff; }
+
+.paused-note {
+  position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(6, 14, 8, 0.82);
+  font-family: var(--script); font-size: 84px; color: #c8ff7a;
+  text-shadow: 0 0 2px #fff, 0 0 12px #a0ff28, 0 0 30px #a0ff28;
+}
+
+/* Coordinator: route picker on top, residents below, all on one screen. */
+.game.coord #dispatch { flex: none; gap: 8px; }
+.game.coord .d-meta { padding: 8px 12px; gap: 4px; font-size: 14px; }
+.game.coord .d-lock { padding: 6px; font-size: 15px; }
+.game.coord .options { grid-template-columns: repeat(3, 1fr); grid-auto-rows: auto; gap: 6px; }
+.game.coord .opt { flex-direction: column; align-items: stretch; gap: 4px; padding: 8px; text-align: center; }
+.game.coord .opt .arrow { width: auto; font-size: 28px; }
+.game.coord .opt-body b { font-size: 14px; }
+.game.coord .opt-body .muted { display: none; }
+.game.coord .chips { justify-content: center; }
+.game.coord .chip { font-size: 10px; padding: 2px 6px; }
+.game.coord #service { min-height: 0; }
+.game.coord .ticket p { font-size: 15px; margin: 6px 0 8px; }
+
+.d-lock.off { background: #7a1f14; color: #ffd0c8; }
+
+/* The grid map and the two standing destinations. */
+.options { flex: none; grid-template-columns: repeat(3, 1fr); grid-auto-rows: auto; gap: 6px; }
+.opt { flex-direction: column; align-items: stretch; gap: 4px; padding: 8px; text-align: center; min-height: 104px; }
+.opt .arrow { width: auto; font-size: 30px; }
+.opt-body b { font-size: 14px; }
+.chips { justify-content: center; }
+.chip { font-size: 10px; padding: 2px 6px; }
+.opt.none { opacity: 0.3; background: var(--night-3); display: flex; }
+.map-row { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 112px; gap: 8px; }
+#dMap { width: 100%; height: 100%; min-height: 150px; background: var(--night-3); touch-action: manipulation; }
+.goals { display: grid; gap: 6px; align-content: start; }
+/* Dump and swap keep the map's own colours: yellow T, purple Y. */
+.goal {
+  --cut: 0px; appearance: none; border: 0; padding: 10px 8px; min-height: 52px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+  background: #ffc400; color: #1a1300;
+}
+.goal.yard { background: #9a6bff; color: #10052a; }
+.goal.go { background: #fff; color: #071000; box-shadow: 0 0 18px rgba(160, 255, 40, 0.6); }
+.goal small { display: block; font-weight: 600; font-style: normal; font-size: 11px; opacity: 0.8; text-transform: none; letter-spacing: 0; }
+.goal:disabled { opacity: 0.4; }
+.game.coord .map-row { display: none; }
+
+/* Driver: the phone as a steering wheel, always laid out landscape.
+   Browsers cannot all lock rotation (iPhones cannot at all), so the layout
+   does it instead: when the page is portrait it is turned a quarter turn,
+   and when the page rotates it is drawn straight. Either way it sits the same
+   way round on the glass, and tilting the phone to steer never reflows it. */
+body.driver-seat { overflow: hidden; }
+body.driver-seat #game {
+  --dw: 100dvw;
+  --dh: 100dvh;
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: var(--dw);
+  height: var(--dh);
+  max-width: none;
+  margin: 0;
+  box-sizing: border-box;
+  padding: 10px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
+  background: radial-gradient(90% 80% at 35% 100%, #1f4d0a 0%, var(--night) 65%) var(--night);
+}
+@media (orientation: portrait) {
+  body.driver-seat #game {
+    --dw: 100dvh;
+    --dh: 100dvw;
+    transform-origin: top left;
+    transform: rotate(90deg) translateY(-100%);
+    padding: 10px max(14px, env(safe-area-inset-bottom)) 10px max(14px, env(safe-area-inset-top));
+  }
+}
+#drive { display: grid; grid-template: auto 1fr auto / 1fr; gap: 8px 14px; align-items: center; }
+#drive.hidden { display: none; }
+.drive-meta { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; }
+.drive-meta #driveNext { color: var(--neon); font-size: 16px; }
+.drive-wheel { grid-row: 2; min-height: 0; height: 100%; display: grid; place-items: center; touch-action: none; }
+.drive-wheel svg { height: min(100%, calc(var(--dh, 100vh) - 120px)); aspect-ratio: 1; filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 22px rgba(160, 255, 40, 0.18)); }
+.drive-bar { grid-column: 1 / -1; grid-row: 3; position: relative; height: 8px; margin: 6px 0 8px; background: rgba(255, 255, 255, 0.1); }
+.drive-bar i { position: absolute; top: -5px; left: 50%; width: 18px; height: 18px; margin-left: -9px; background: var(--neon); box-shadow: 0 0 12px var(--neon); }
+/* The horn: pressed, the dome sinks into its bezel and its light flips to the
+   bottom; let go, it springs back up past level and settles. */
+.horn { cursor: pointer; touch-action: none; }
+.horn-cap { transform-box: fill-box; transform-origin: center; transition: transform 0.38s cubic-bezier(0.3, 2.2, 0.45, 1), filter 0.3s; filter: drop-shadow(0 2.5px 1.5px rgba(0, 0, 0, 0.6)); }
+.horn-shade { opacity: 0; transition: opacity 0.25s; }
+.horn-shine { transition: opacity 0.25s; }
+.horn-icon { transition: transform 0.38s cubic-bezier(0.3, 2.2, 0.45, 1); }
+.horn.down .horn-cap { transform: scale(0.88); filter: drop-shadow(0 0.5px 0.5px rgba(0, 0, 0, 0.8)); transition: transform 0.05s ease-out, filter 0.05s; }
+.horn.down .horn-shade { opacity: 1; transition: opacity 0.05s; }
+.horn.down .horn-shine { opacity: 0.08; transition: opacity 0.05s; }
+.horn.down .horn-icon { transform: translate(-3.5px, 1.5px); transition: transform 0.05s ease-out; }
+.grab.ghost { background: rgba(255, 255, 255, 0.07); color: inherit; box-shadow: inset 0 0 0 2px var(--edge); }
+
+.job-switch {
+  margin: 0 auto 0 4px; padding: 7px 16px; border: 0; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1.5px var(--edge);
+  color: inherit; font: inherit; font-weight: 700; text-transform: uppercase;
+}
+.job-switch.hidden { display: none; }
+
+.radio {
+  --cut: 0px; display: grid; gap: 2px; width: 100%; padding: 12px 16px; border: 0; background: rgba(0, 0, 0, 0.5);
+  box-shadow: inset 4px 0 0 var(--gold), inset 0 0 0 1px var(--edge); color: inherit; font: inherit; text-align: left;
+}
+.radio b { font-size: 16px; letter-spacing: 0.03em; }
+.radio small { color: var(--ink-faint); font-size: 13px; }
+.radio:disabled { opacity: 0.5; }
+.radio.hot { background: #6b5408; box-shadow: inset 4px 0 0 #fff, inset 0 0 0 2px #ffd84a; animation: radio-hot 0.7s ease-in-out infinite alternate; }
+.radio.hot small { color: #fff6d0; }
+@keyframes radio-hot { to { transform: scale(1.02); background: #8f700b; } }
+.game.coord .radio { padding: 8px 12px; }
+
+/* The dispatcher's map-first screen. */
+#dispatch { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.d-map { position: relative; flex: 1 1 0; min-height: 230px; background: #08140a; box-shadow: inset 0 0 0 1px var(--edge), inset 0 -3px 0 var(--neon); overflow: hidden; }
+.d-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.d-alerts { position: absolute; left: 10px; right: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.d-alerts .chip { font-size: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+.d-actions { display: flex; gap: 6px; }
+.d-actions .goal { flex: 1 1 0; min-width: 0; }
+.d-actions .goal.hidden { display: none; }
+.d-actions .goal.ghost { background: rgba(255, 255, 255, 0.07); color: inherit; box-shadow: inset 0 0 0 1.5px var(--edge); }
+.game.coord .d-map { flex: none; height: 30vh; min-height: 190px; }
+
+/* The valet run plays over the kerb view, in step with the big screen. */
+.arm-stage { position: relative; display: flex; flex: 1; min-height: 0; }
+.arm-stage .valet-cut { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 0.2s; pointer-events: none; box-shadow: inset 0 0 0 3px var(--neon); background: #1a1d22; }
+.arm-stage .valet-cut.show { opacity: 1; }
+.arm-stage .valet-cut canvas { width: 100%; height: 100%; display: block; }
+.arm-stage .valet-cut b { position: absolute; left: 12px; top: 10px; padding: 4px 12px; background: rgba(6, 14, 8, 0.85); box-shadow: inset 4px 0 0 var(--neon); color: var(--neon); font: 700 13px var(--sans); letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* The planning countdown and decision cards. */
+.d-planning {
+  display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; padding: 10px 20px;
+  background: linear-gradient(90deg, var(--neon), var(--neon-deep)); color: var(--on-neon); margin: 0 6px;
+  box-shadow: inset 5px 0 0 #fff, 0 0 22px rgba(160, 255, 40, 0.5);
+}
+.d-planning b { font-family: var(--display); font-weight: 400; font-size: clamp(15px, 4.7vw, 22px); letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d-planning .pixel { font-size: 26px; color: var(--on-neon); }
+.d-planning small { grid-column: 1 / -1; color: var(--on-neon); font-size: 13px; }
+.d-card {
+  --cut: 0px; position: absolute; left: 8px; right: 8px; bottom: 8px; display: grid; gap: 4px; padding: 12px 14px;
+  background: rgba(6, 18, 10, 0.96); box-shadow: inset 4px 0 0 var(--neon), inset 0 0 0 1px var(--edge);
+}
+.d-card.gold { box-shadow: inset 4px 0 0 var(--gold), inset 0 0 0 2px #ffd84a; }
+.d-card.bad { box-shadow: inset 4px 0 0 var(--bad), inset 0 0 0 2px var(--bad); }
+.d-card > b { font-size: 17px; text-transform: uppercase; letter-spacing: 0.02em; }
+.d-card > span { font-size: 13px; color: var(--ink-mute); font-weight: 500; }
+.c-bar { height: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin-bottom: 4px; }
+.c-bar i { display: block; height: 100%; background: #ffd84a; }
+.c-answers { display: flex; gap: 6px; margin-top: 6px; }
+.c-answers button {
+  flex: 1; padding: 12px 6px; min-height: 46px; border: 0; background: var(--neon); color: var(--on-neon); font: inherit; font-weight: 700; text-transform: uppercase; font-size: 14px;
+}
+.c-answers button.ghost { background: rgba(255, 255, 255, 0.12); color: #fff; }
+
+
+/* A planning round: the countdown, the map and the route against par. */
+#dispatch.planning .d-meta, #dispatch.planning .d-alerts, #dispatch.planning .d-card { display: none; }
+#dispatch.planning .d-map { min-height: 40vh; }
+.game.coord #dispatch.planning .d-map { height: 36vh; }
+.d-par { display: grid; gap: 6px; padding: 8px 12px; background: rgba(0, 0, 0, 0.5); border-left: 4px solid var(--neon); }
+.par-nums { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 8px; font-size: 13px; color: var(--ink-mute); text-transform: uppercase; letter-spacing: 0.04em; }
+.par-nums small { display: block; font-size: 11px; }
+.par-nums b { font-family: var(--display); font-weight: 400; font-size: 28px; line-height: 1; color: #fff; margin-right: 4px; }
+.par-nums b.good { color: var(--neon); }
+.par-nums b.warn { color: #ffc68a; }
+.par-nums b.bad { color: #ff8a7a; }
+.par-par { text-align: right; }
+.par-stars { font-size: 24px; line-height: 1; color: var(--gold); letter-spacing: 2px; }
+.par-stars.off { opacity: 0.25; }
+.par-bar { position: relative; height: 10px; background: #000; box-shadow: inset 0 0 0 1px var(--edge); }
+.par-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--neon); transition: width 0.25s; }
+.par-bar i.warn { background: #ffb020; }
+.par-bar i.bad { background: var(--bad); }
+.par-bar u { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; background: #fff; }
+.par-note { font-size: 13px; line-height: 1.3; color: var(--ink-mute); font-weight: 500; }
+.par-note b { color: #fff; }
+.par-note.bad { color: #ffb3a7; font-weight: 700; }
+.game.coord .d-par { padding: 6px 10px; gap: 4px; }
+.game.coord .par-note { font-size: 12px; }
+
+/* The valet start card: the whole stage above the loader's buttons. */
+.arm-stage .arm-title {
+  position: absolute; inset: 0; z-index: 3; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 18px; text-align: center;
+  background: radial-gradient(circle at 50% 40%, #1f4d0a, #060f09 78%); box-shadow: inset 0 0 0 3px var(--neon), inset 0 0 60px rgba(160, 255, 40, 0.3);
+  opacity: 0; transform: scale(0.96); transition: opacity 0.14s, transform 0.14s; pointer-events: none;
+}
+.arm-stage .arm-title.show { opacity: 1; transform: none; }
+.arm-title b {
+  font-family: var(--display); font-weight: 400; text-transform: uppercase; font-size: clamp(30px, 10.5vw, 52px); line-height: 1.05; padding: 0 8px;
+  background: var(--chrome); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 14px rgba(160, 255, 40, 0.85)) drop-shadow(3px 4px 0 #000);
+}
+.arm-title small { font-size: 15px; font-weight: 700; color: var(--neon); max-width: 26ch; text-transform: uppercase; letter-spacing: 0.05em; }
+
+/* A service mini-game: played here, so it takes touches. */
+.arm-stage .job-cut { z-index: 2; touch-action: none; }
+.arm-stage .job-cut.show { pointer-events: auto; }
+.job-cut i { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: var(--neon); box-shadow: 0 0 10px var(--neon); transform-origin: left; transition: background-color 0.4s; }
+#arm.on-job .grab-row, #arm.on-job .arm-meta { display: none; }
+
+
+/* ---- VS: seats by team, and a seated phone in its team's colour ---- */
+.team-roles { display: grid; gap: 8px; padding: 10px; border: 2px solid var(--team); box-shadow: 0 0 14px color-mix(in srgb, var(--team) 35%, transparent); }
+.team-roles h2 { margin: 0 0 0 4px; font-family: var(--display); font-weight: 400; font-size: 20px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--team); text-shadow: 0 0 12px var(--team); }
+.team-roles .role-card b { color: var(--team); text-shadow: 0 0 12px color-mix(in srgb, var(--team) 50%, transparent); }
+.team-roles .role-card:active { background: var(--team); box-shadow: 0 0 22px color-mix(in srgb, var(--team) 60%, transparent); }
+.team-roles .role-card.taken b { color: var(--ink-mute); text-shadow: none; }
+body.phone[data-team] { --neon: var(--team); --neon-hover: color-mix(in srgb, var(--team) 70%, #fff); --cyan: var(--team); }
+html:has(body.phone[data-team]), body.phone[data-team] {
+  background: linear-gradient(180deg, #06140a 0%, color-mix(in srgb, var(--team) 12%, #0b1410) 50%, color-mix(in srgb, var(--team) 40%, #0b1410) 100%) fixed var(--night);
+}
+body.phone[data-team] .role-hero h1, body.phone[data-team] .g-role { text-shadow: 0 0 16px color-mix(in srgb, var(--team) 70%, transparent); }
+body.phone[data-team] .over-score { text-shadow: 0 0 24px color-mix(in srgb, var(--team) 70%, transparent), 3px 4px 0 #000; }
+
+/* A driver playing a mini-game stays in landscape: the scene in the middle,
+   and for the valet hallway a grab button either side of it. */
+body.driver-seat #arm { display: grid; grid-template-columns: 22% 1fr 22%; grid-template-rows: 1fr; gap: 10px; }
+body.driver-seat #arm .arm-meta { display: none; }
+body.driver-seat #arm .arm-stage { grid-column: 2; grid-row: 1; }
+body.driver-seat #arm .grab-row { display: contents; }
+body.driver-seat #arm .grab[data-side="-1"] { grid-column: 1; grid-row: 1; }
+body.driver-seat #arm .grab[data-side="1"] { grid-column: 3; grid-row: 1; }
+body.driver-seat #arm.on-job .arm-stage { grid-column: 1 / -1; }

@@ -1,0 +1,11 @@
+[
+  {"title": "Song 1", "file": "song1.m4a", "start": 0, "when": "start", "cues": [{"at": 13.64, "turn": -1}, {"at": 24.05, "turn": 1}]},
+  {"title": "Song 2", "file": "song2.m4a", "start": 0, "when": "sunrise", "where": ["garden"]},
+  {"title": "Song 3", "file": "song3.m4a", "start": 12, "where": ["strip"]},
+  {"title": "Song 4", "file": "song4.m4a", "start": 0},
+  {"title": "Song 5", "file": "song5.m4a", "start": 0, "when": "lobby", "full": true, "where": ["luxury"]},
+  {"title": "Song 6", "file": "song6.m4a", "start": 0, "where": ["garden", "luxury"]},
+  {"title": "Song 7", "file": "song7.m4a", "start": 75, "where": ["urban"]},
+  {"title": "Song 8", "file": "song8.m4a", "start": 91, "where": ["urban"]},
+  {"title": "Song 9", "file": "song9.m4a", "start": 45, "when": "results", "full": true}
+]

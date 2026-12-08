@@ -1,0 +1,640 @@
+/* Big screen. Read from across a room over a moving road: heavy tracked
+   capitals with a hard black drop under them, deep green slabs only where a
+   block of text needs a backing, neon green for what matters, cyan for
+   headings, a neon script for the title. */
+body.host { overflow: hidden; }
+#world { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+
+/* Dark slab behind HUD text: deep green, a thin edge and a lit left side. */
+.hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 2px 0 #000, 0 0 12px rgba(0, 0, 0, 0.7); }
+.hud-score { position: absolute; top: 22px; left: 32px; }
+.big { font-size: 64px; line-height: 1; color: #fff; text-shadow: 0 0 18px rgba(160, 255, 40, 0.7), 3px 4px 0 #000; }
+.chain { color: var(--neon); font-size: 24px; margin-top: 6px; min-height: 1em; }
+.hud-time {
+  position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+  font-size: 76px; line-height: 1; color: #fff;
+  text-shadow: 0 0 20px rgba(160, 255, 40, 0.6), 3px 4px 0 #000;
+}
+.hud-time.low { color: var(--warn); text-shadow: 0 0 22px rgba(255, 176, 32, 0.8), 3px 4px 0 #000; animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: 0.55; } }
+
+.hud-meters {
+  position: absolute; top: 24px; right: 32px; display: grid; gap: 8px; width: 360px;
+  padding: 10px 16px 12px; background: linear-gradient(100deg, rgba(6, 14, 8, 0.86), rgba(10, 30, 14, 0.8));
+  box-shadow: inset 4px 0 0 var(--neon), inset 0 0 0 1px var(--edge);
+}
+.meter { display: grid; grid-template-columns: 104px 1fr 96px; align-items: center; gap: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; font-size: 15px; }
+.meter b { font-weight: 400; font-size: 20px; text-align: right; white-space: nowrap; }
+.bar { height: 12px; background: rgba(255, 255, 255, 0.08); overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
+.bar i { display: block; height: 100%; width: 0; background: var(--neon); box-shadow: 0 0 10px var(--neon); transition: width 0.25s; }
+.bar i.warn { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
+.bar i.bad { background: var(--bad); box-shadow: 0 0 10px var(--bad); }
+
+.crew { position: absolute; right: 32px; top: 132px; display: grid; gap: 8px; width: 360px; }
+.crew-card {
+  background: linear-gradient(100deg, rgba(6, 14, 8, 0.86), rgba(10, 30, 14, 0.78)); padding: 8px 16px 9px 18px;
+  box-shadow: inset 4px 0 0 var(--neon), inset 0 0 0 1px var(--edge); text-shadow: none;
+}
+.crew-card b { font-family: var(--display); font-weight: 400; text-transform: uppercase; font-size: 18px; letter-spacing: 0.02em; }
+.crew-card .who { color: var(--neon); font-size: 14px; margin-left: 6px; text-transform: uppercase; letter-spacing: 0.08em; }
+.crew-card .status { color: var(--ink-mute); font-size: 18px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+/* A seat the CPU plays: its teammate's portrait on the left, "CPU" under them. */
+.crew-card.cpu { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 14px; align-items: center; padding-left: 14px; }
+.face { display: grid; justify-items: center; gap: 3px; }
+.face svg { width: 58px; height: 58px; display: block; border-radius: 12px; box-shadow: 0 0 0 2px var(--neon), 0 0 12px rgba(160, 255, 40, 0.4); }
+.face small { color: var(--neon); font-family: var(--display); font-size: 12px; letter-spacing: 0.16em; line-height: 1; }
+.face .eyes { transform-box: fill-box; transform-origin: center; animation: eye-blink 4.2s infinite; }
+.crew-card:nth-child(2) .face .eyes { animation-delay: 1.3s; }
+.crew-card:nth-child(3) .face .eyes { animation-delay: 2.6s; }
+@keyframes eye-blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(0.1); } }
+.crew-card.urgent { box-shadow: inset 4px 0 0 var(--bad), inset 0 0 0 2px var(--bad), 0 0 20px rgba(255, 77, 58, 0.45); }
+
+.callout {
+  position: absolute; top: 34%; left: 50%; transform: translate(-50%, -10px) scale(0.96);
+  font-family: var(--display); text-transform: uppercase; font-size: 52px; color: #fff;
+  text-shadow: 0 0 24px rgba(160, 255, 40, 0.85), 3px 4px 0 #000;
+  opacity: 0; transition: opacity 0.15s, transform 0.2s; white-space: nowrap;
+}
+.callout.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.callout.warn { color: var(--warn); text-shadow: 0 0 24px rgba(255, 176, 32, 0.85), 3px 4px 0 #000; }
+.callout.bad { color: #ff7a66; text-shadow: 0 0 24px rgba(255, 77, 58, 0.85), 3px 4px 0 #000; }
+.callout.gold { color: var(--gold); text-shadow: 0 0 24px rgba(255, 213, 79, 0.8), 3px 4px 0 #000; }
+
+.toasts { position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: 8px; }
+.toast {
+  background: rgba(6, 14, 8, 0.88); padding: 7px 22px; font-size: 22px; font-weight: 700;
+  text-shadow: none; box-shadow: inset 4px 0 0 currentColor, inset 0 0 0 1px var(--edge);
+  animation: rise 0.2s ease-out; transition: opacity 0.4s;
+}
+.toast.good { color: var(--neon); }
+.toast.gold { color: var(--gold); }
+.toast.warn { color: var(--warn); }
+.toast.bad { color: #ff8c7c; }
+.toast.out { opacity: 0; }
+@keyframes rise { from { translate: 0 10px; opacity: 0; } }
+
+/* The driver's camera: a framed box with the steering wheel drawn between
+   their hands. It collapses to a small slab when nobody's hands are up. */
+/* The driver's camera, as camcorder tape: grain, scanlines, a rolling
+   tracking band, colour fringing and the date stamp in the corner. */
+.cam {
+  --cut: 0px; --osd: "VT323", ui-monospace, monospace;
+  position: fixed; left: 24px; bottom: 24px; width: 280px; height: 210px; z-index: 5;
+  overflow: hidden; background: #000; border-radius: 6px; box-shadow: 0 0 0 2px #000, 0 14px 34px rgba(0, 0, 0, 0.6);
+  transition: width 0.35s var(--ease, cubic-bezier(0.23, 1, 0.32, 1)), height 0.35s var(--ease, cubic-bezier(0.23, 1, 0.32, 1)), opacity 0.3s, transform 0.3s;
+}
+.cam video, .cam canvas#pose { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.3s; }
+.cam video { transform: scaleX(-1); filter: sepia(0.28) saturate(1.35) contrast(0.88) brightness(1.12) blur(0.5px); }
+.cam canvas#pose { filter: grayscale(0.7) sepia(0.35) brightness(1.2); }
+.cam::after {
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.28) 0 1px, transparent 1px 3px), radial-gradient(ellipse 80% 75% at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.5) 100%);
+}
+.cam-grain {
+  position: absolute; inset: -20%; z-index: 2; pointer-events: none; opacity: 0.22; mix-blend-mode: screen;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+  animation: cam-grain 0.25s steps(3) infinite;
+}
+@keyframes cam-grain { 33% { transform: translate(-6%, 4%); } 66% { transform: translate(5%, -5%); } }
+.cam-band { position: absolute; left: 0; right: 0; top: -10%; height: 9px; z-index: 2; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.22), transparent); animation: cam-band 3.4s linear infinite; }
+@keyframes cam-band { to { transform: translateY(2600%); } }
+.cam-osd { position: absolute; z-index: 3; font: 20px/1 var(--osd); color: #fff; pointer-events: none; text-shadow: 1.5px 0 rgba(255, 40, 80, 0.75), -1.5px 0 rgba(40, 220, 255, 0.75), 0 0 3px rgba(0, 0, 0, 0.6); }
+.cam-rec { top: 7px; left: 10px; }
+.cam-rec b { font-weight: 400; color: #ff3b30; animation: cam-blink 1s steps(2, jump-none) infinite; }
+@keyframes cam-blink { 50% { opacity: 0.25; } }
+.cam-stamp { left: 10px; bottom: 8px; line-height: 0.9; }
+.cam[data-status="off"] video, .cam[data-status="error"] video, .cam[data-status="loading"] video { opacity: 0; }
+.cam .steer { position: absolute; z-index: 3; right: 12px; bottom: 14px; width: 92px; height: 8px; background: repeating-linear-gradient(90deg, #fff 0 6px, transparent 6px 9px); opacity: 0.9; transition: opacity 0.2s; }
+.cam .steer i { position: absolute; top: -4px; width: 6px; height: 16px; margin-left: -3px; background: #ffe14d; }
+.cam-status {
+  position: absolute; z-index: 3; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center;
+  font: 26px/1 var(--osd); text-transform: uppercase; color: #fff; text-shadow: 2px 0 rgba(255, 40, 80, 0.8), -2px 0 rgba(40, 220, 255, 0.8);
+}
+.cam[data-status="searching"] .cam-status { animation: cam-blink 1.2s steps(2, jump-none) infinite; }
+.cam[data-status="tracking"] .cam-status { display: none; }
+.cam[data-mode="mini"] { --cut: 0px; width: 230px; height: 44px; }
+.cam[data-mode="mini"] video, .cam[data-mode="mini"] canvas#pose, .cam[data-mode="mini"] .steer, .cam[data-mode="mini"] .cam-osd { opacity: 0; }
+.cam[data-mode="mini"]::after { opacity: 0; }
+.cam[data-mode="mini"] .cam-status { top: auto; bottom: 12px; transform: none; font-size: 20px; }
+.cam[data-mode="gone"] { opacity: 0; transform: translateY(12px); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .cam-grain, .cam-band, .cam-rec b, .cam[data-status="searching"] .cam-status { animation: none; } }
+
+.countdown {
+  position: fixed; inset: 0; display: grid; place-items: center; font-size: 240px; pointer-events: none;
+  background: var(--chrome); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 28px rgba(160, 255, 40, 0.8)) drop-shadow(5px 7px 0 #000);
+}
+
+/* Lobby, results and pause: a neon-edged panel, near-black warming to forest green. */
+.panel {
+  --cut: 0px;
+  position: fixed; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(920px, calc(100vw - 48px)); max-height: calc(100vh - 48px); overflow: auto;
+  background: linear-gradient(180deg, rgba(6, 20, 10, 0.95) 0%, rgba(10, 34, 16, 0.94) 55%, rgba(44, 116, 18, 0.93) 100%); padding: 30px 44px 44px;
+  border: 2px solid var(--neon); box-shadow: 0 0 26px rgba(160, 255, 40, 0.55), inset 0 0 36px rgba(160, 255, 40, 0.14);
+}
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink-faint); font-weight: 700; text-transform: uppercase; letter-spacing: 0.2em; font-size: 12px; }
+.brand img { height: 18px; opacity: 0.85; }
+.chrome {
+  font-family: var(--script); font-weight: 400; text-transform: none; letter-spacing: 0; color: #c8ff7a;
+  text-shadow: 0 0 2px #fff, 0 0 10px #a0ff28, 0 0 28px #a0ff28, 0 0 56px rgba(160, 255, 40, 0.7);
+}
+.lobby .lockup { margin: 14px 0 0; grid-template-columns: auto auto; align-items: end; justify-content: start; }
+.lobby .wordmark { font-size: clamp(46px, 3.4vw, 66px); }
+.lobby .city { font-size: clamp(76px, 5.4vw, 104px); margin: 0 0 -0.12em -0.1em; }
+:root { --side: min(440px, 36vw); }
+/* The home row: the crew sidebar on the left and the lobby card beside it,
+   stretched to the same height. The sidebar goes with the lobby. */
+.home {
+  position: fixed; z-index: 4; left: 24px; top: 24px; display: grid; gap: 20px; align-items: stretch; pointer-events: none;
+  grid-template-columns: var(--side) min(1000px, calc(100vw - var(--side) - 68px));
+}
+.home > * { pointer-events: auto; }
+.home .lobby { padding-bottom: 18px; display: flex; flex-direction: column; grid-column: 2; grid-row: 1; position: static; transform: none; width: auto; max-height: calc(100vh - 282px); }
+.crew-side {
+  grid-column: 1; grid-row: 1; max-height: calc(100vh - 282px); overflow: auto;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 14px; padding: 18px;
+  background: linear-gradient(180deg, rgba(6, 20, 10, 0.95), rgba(10, 34, 16, 0.94));
+  border: 2px solid var(--neon); box-shadow: 0 0 26px rgba(160, 255, 40, 0.55), inset 0 0 36px rgba(160, 255, 40, 0.14);
+}
+#lobby.hidden + .crew-side { display: none; }
+.join { display: flex; gap: 20px; align-items: center; background: rgba(4, 16, 8, 0.7); border: 2px solid var(--cyan); box-shadow: 0 0 16px rgba(46, 242, 255, 0.3); padding: 16px; }
+.join canvas { width: clamp(104px, 9vw, 150px) !important; height: clamp(104px, 9vw, 150px) !important; flex: none; }
+.join > div { min-width: 0; }
+.muted { color: var(--ink-faint); font-size: 13px; }
+.join .muted { text-transform: uppercase; letter-spacing: 0.2em; color: var(--cyan); font-size: 12px; font-weight: 700; }
+.url { font-weight: 600; font-size: 12px; overflow-wrap: anywhere; margin-bottom: 10px; color: var(--ink-mute); }
+.code { font-size: clamp(34px, 3.2vw, 50px); line-height: 1; letter-spacing: 0.06em; color: var(--cyan); text-shadow: 0 0 16px rgba(46, 242, 255, 0.85); }
+.slots { display: grid; gap: 8px; align-content: start; }
+.slot {
+  position: relative; display: flex; justify-content: space-between; align-items: center; gap: 10px; white-space: nowrap;
+  padding: 11px 18px; background: rgba(4, 16, 8, 0.75);
+  font-family: var(--display); text-transform: uppercase; letter-spacing: 0.14em; font-size: 16px;
+}
+.slot .role { font-weight: 700; letter-spacing: 0.05em; margin-right: auto; }
+.slot .who { color: var(--cyan); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.slot .role, .slot-swap { flex: none; }
+.slot.taken { background: var(--neon); color: var(--on-neon); box-shadow: var(--glow); }
+.slot.taken .who { color: var(--on-neon); }
+.slot-swap {
+  font: inherit; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 4px 10px;
+  border: 1.5px solid var(--cyan); border-radius: 0; background: rgba(4, 16, 8, 0.35); color: var(--cyan); cursor: pointer; font-family: var(--sans);
+}
+.slot-swap:hover { background: rgba(4, 16, 8, 0.7); }
+.btn.start { font-family: var(--display); font-weight: 400; font-size: 24px; letter-spacing: 0.16em; padding: 14px 34px; background: var(--yellow); color: #1a0d00; box-shadow: 0 0 26px rgba(255, 233, 74, 0.6); }
+.btn.start:hover { background: #fff27a; }
+
+.services-row { flex: 1; display: flex; }
+.services { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; padding-top: 24px; }
+.svc-group { display: flex; align-items: center; gap: 12px; }
+.svc-group h4 { flex: none; width: 164px; white-space: nowrap; margin: 0; font-family: var(--display); font-weight: 400; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--cyan); }
+.svc-chips { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+/* Random and Reset side by side, lined up with the service chips. */
+.svc-actions { display: flex; gap: 8px; margin-left: 176px; }
+/* VS only: the shift length, a row above Random and Reset. */
+.svc-length .svc { min-width: 64px; }
+.svc {
+  border: 0; cursor: pointer; font-family: inherit;
+  padding: 6px 11px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em;
+  background: rgba(4, 16, 8, 0.55); color: #fff; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.7);
+}
+.svc:hover { box-shadow: inset 0 0 0 1.5px var(--cyan); }
+.svc.on { background: var(--cyan); color: #00161a; box-shadow: 0 0 12px rgba(46, 242, 255, 0.45); }
+.svc.reset { background: transparent; color: var(--ink-mute); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35); }
+.svc.random { background: transparent; color: var(--neon); box-shadow: inset 0 0 0 1.5px var(--neon); }
+.svc b { font-size: 10px; letter-spacing: 0.08em; color: var(--yellow); margin-left: 6px; }
+.svc.on b { color: #2a6a00; }
+
+.results { text-align: center; width: min(640px, calc(100vw - 48px)); padding: 24px 40px 30px; }
+.results h2 { margin: 0; font-size: 34px; line-height: 1.1; padding: 4px 10px; }
+/* Signing the score, after the shift: three initials, and the button that keeps it. */
+.save-row { display: flex; justify-content: center; gap: 12px; margin: 4px 0 14px; }
+input.initials { width: 4.6em; flex: none; font-family: var(--pixel, inherit); font-size: 28px; letter-spacing: 0.3em; text-align: center; text-transform: uppercase; }
+.save-row .btn.start { font-size: 18px; padding: 12px 22px; white-space: nowrap; }
+/* VS: each team's card signs its own score. */
+.vs-team div.vs-save { justify-content: center; gap: 8px; border-top: 0; padding: 8px 0 0; }
+.vs-team .vs-save input.initials { font-size: 22px; }
+.vs-team .vs-save .btn.start { font-size: 15px; padding: 8px 14px; }
+.vs-team div.vs-rank { justify-content: center; border-top: 0; min-height: 1.4em; color: #fff; }
+.vs-team div.vs-rank:empty { display: none; }
+.final { font-size: 88px; color: var(--cyan); line-height: 1.05; margin: 4px 0 12px; text-shadow: 0 0 30px rgba(46, 242, 255, 0.7), 4px 5px 0 #000; }
+.breakdown { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; text-align: left; margin-bottom: 16px; }
+.breakdown div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--edge); padding: 3px 0; color: var(--ink-mute); text-transform: uppercase; font-size: 13px; letter-spacing: 0.04em; line-height: 1.3; align-items: baseline; gap: 8px; }
+.breakdown b { color: #fff; font-size: 16px; white-space: nowrap; }
+.rank { font-size: 22px; color: var(--neon); margin-bottom: 14px; min-height: 1.4em; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; }
+
+.board {
+  position: fixed; z-index: 3; right: 24px; bottom: 24px; width: 300px;
+  background: rgba(4, 16, 8, 0.9); padding: 12px 18px 16px;
+  border: 2px solid var(--cyan); box-shadow: 0 0 20px rgba(46, 242, 255, 0.35);
+}
+.board h3 { margin: 0 0 8px; font-family: var(--script); font-weight: 400; color: #c8ff7a; font-size: 40px; line-height: 1.1; text-shadow: 0 0 10px #a0ff28, 0 0 24px rgba(160, 255, 40, 0.6); }
+.board ol { margin: 0; padding-left: 26px; display: grid; gap: 4px; }
+.board li { color: #fff; font-weight: 700; }
+.board li > * { display: inline-flex; }
+.board li .team { width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board li .pixel { float: right; color: var(--cyan); text-shadow: 0 0 8px rgba(46, 242, 255, 0.5); }
+.board li.me { color: var(--gold); }
+.board li.me .pixel { color: var(--gold); }
+.board li.empty { list-style: none; margin-left: -26px; }
+@media (min-width: 1200px) {
+  .results { left: calc(50% - 170px); }
+  .results:not(.hidden) ~ .board { top: 50%; bottom: auto; transform: translateY(-50%); right: calc(50% - 470px); }
+}
+
+.stage-chip {
+  position: absolute; top: 102px; left: 50%; transform: translateX(-50%);
+  font-weight: 700; font-size: 17px; color: var(--cyan); white-space: nowrap; text-transform: uppercase; letter-spacing: 0.1em;
+}
+.pause-btn {
+  position: absolute; top: 30px; left: calc(50% - 196px); pointer-events: auto;
+  width: 54px; height: 50px; border: 0; font-size: 18px; letter-spacing: -2px;
+  background: rgba(6, 14, 8, 0.82); color: #fff; box-shadow: inset 0 0 0 2px var(--edge); text-shadow: none;
+}
+.pause-btn:hover { background: var(--neon); box-shadow: var(--glow); }
+.pause-btn i { display: inline-block; width: 5px; height: 18px; margin: 0 3px; background: #fff; vertical-align: middle; }
+.pause-btn:hover i { background: var(--on-neon); }
+.paused { text-align: center; width: min(520px, calc(100vw - 48px)); z-index: 8; }
+.paused h2 { font-size: 72px; line-height: 1.1; margin: 0; padding: 0 12px; }
+.paused-row { display: flex; gap: 16px; justify-content: center; margin-top: 18px; }
+
+.stage-card {
+  --cut: 0px;
+  position: fixed; top: 30%; left: 50%; transform: translate(-50%, -50%); z-index: 7; pointer-events: none;
+  text-align: center; background: linear-gradient(160deg, rgba(6, 14, 8, 0.94), rgba(14, 38, 16, 0.92)); padding: 16px 36px 20px;
+  box-shadow: inset 0 0 0 1px var(--edge), inset 6px 0 0 var(--neon), inset 0 -3px 0 var(--neon); animation: card 0.35s var(--ease-out, ease-out);
+}
+.stage-card .pixel {
+  font-size: 50px; line-height: 1.1; text-transform: uppercase; padding: 0 8px;
+  background: var(--chrome); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 14px rgba(160, 255, 40, 0.75)) drop-shadow(3px 4px 0 #000);
+}
+@keyframes card { from { transform: translate(-50%, -40%) scale(0.9); opacity: 0; } }
+
+.join-mini {
+  position: fixed; z-index: 4; right: 24px; bottom: 24px; display: flex; gap: 14px; align-items: center;
+  background: rgba(6, 14, 8, 0.92); padding: 10px 16px 10px 10px; box-shadow: inset 0 0 0 1px var(--edge), inset 4px 0 0 var(--neon);
+}
+.join-mini canvas { width: 96px !important; height: 96px !important; }
+.join-mini b { font-family: var(--script); font-weight: 400; color: #c8ff7a; font-size: 34px; line-height: 1; text-shadow: 0 0 10px #a0ff28; }
+.join-mini .muted { max-width: 160px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; font-size: 12px; }
+.code-mini { font-size: 30px; letter-spacing: 0.1em; margin-top: 4px; color: var(--cyan); text-shadow: 0 0 12px rgba(46, 242, 255, 0.8); }
+
+.route {
+  --cut: 0px;
+  position: absolute; top: 134px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px;
+  background: rgba(6, 14, 8, 0.85); padding: 8px 24px 10px 16px; text-shadow: none;
+  box-shadow: inset 0 0 0 2px var(--neon), inset 0 0 24px rgba(160, 255, 40, 0.18);
+}
+.route b { font-size: 58px; line-height: 1; color: var(--neon); min-width: 56px; text-align: center; font-family: var(--sans); font-weight: 700; text-shadow: 0 0 14px rgba(160, 255, 40, 0.8); }
+.route span { display: block; font-family: var(--display); text-transform: uppercase; font-size: 28px; line-height: 1.1; }
+.route small { display: block; font-size: 16px; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+.route.set { background: rgba(14, 38, 16, 0.9); }
+.route.off { box-shadow: inset 0 0 0 3px var(--bad), inset 0 0 24px rgba(255, 77, 58, 0.3); }
+.route.off b, .route.off span { color: #ff8a78; text-shadow: 0 0 14px rgba(255, 77, 58, 0.8); }
+.route i.light { width: 26px; height: 26px; border-radius: 50%; box-shadow: 0 0 14px currentColor; background: currentColor; }
+.route i.light.red { color: #ff3b2a; }
+.route i.light.yellow { color: #ffc400; }
+.route i.light.green { color: #35e06a; }
+
+.minimap { position: absolute; top: 118px; left: 28px; width: 240px; height: 150px; background: rgba(6, 14, 8, 0.78); box-shadow: inset 0 0 0 1px var(--edge), inset 0 -3px 0 var(--neon); }
+.kerb-warn {
+  position: absolute; top: 46%; display: flex; align-items: center; gap: 12px; padding: 12px 22px;
+  background: rgba(40, 18, 0, 0.9); color: #fff; font-size: 24px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; text-shadow: none;
+  opacity: 0; transition: opacity 0.15s; box-shadow: inset 0 0 0 2px var(--warn), 0 0 24px rgba(255, 176, 32, 0.5);
+}
+.kerb-warn.left { left: 32px; }
+.kerb-warn.right { right: 32px; text-align: right; }
+.kerb-warn.show { opacity: 1; }
+.kerb-warn b { font-size: 54px; line-height: 0.8; color: var(--warn); animation: nudge 0.5s infinite alternate ease-in-out; }
+.kerb-warn.right b { animation-name: nudge-right; }
+@keyframes nudge { to { translate: -8px 0; } }
+@keyframes nudge-right { to { translate: 8px 0; } }
+
+.fps { position: fixed; top: 6px; right: 10px; z-index: 9; font-size: 13px; color: var(--pale); text-shadow: 0 1px 3px #000; pointer-events: none; }
+.fps.warn { color: var(--warn); }
+.fps.bad { color: #ff7a66; }
+
+/* Jukebox: a slab in the corner; the song list opens in the lobby or on hover. */
+.jukebox { position: fixed; left: 320px; bottom: 24px; z-index: 8; width: 260px; display: flex; flex-direction: column-reverse; gap: 8px; }
+.jb-now { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px 13px; border: 0; overflow: hidden; cursor: pointer; text-align: left; color: var(--ink); background: rgba(6, 14, 8, 0.88); box-shadow: inset 0 0 0 1px var(--edge), inset 4px 0 0 var(--neon); font: inherit; }
+.jb-now > b { font-size: 22px; color: var(--ink-faint); }
+.jukebox.on .jb-now > b { color: var(--neon); animation: pulse 1s infinite; }
+.jb-now span { display: grid; min-width: 0; }
+.jb-now i, .jb-list b { font-style: normal; font-weight: 700; font-size: 15px; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jb-now small, .jb-list small { color: var(--ink-faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jb-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.1); }
+.jb-bar u { display: block; height: 100%; width: 0; background: var(--neon); box-shadow: 0 0 8px var(--neon); }
+.jb-list { display: none; margin: 0; padding: 6px; list-style: none; background: rgba(6, 14, 8, 0.94); box-shadow: inset 0 0 0 1px var(--edge); }
+.jukebox:hover .jb-list { display: block; }
+.jb-list li { display: grid; padding: 6px 10px; cursor: pointer; }
+.jb-list li:hover { background: rgba(160, 255, 40, 0.1); }
+.jb-list li.playing b { color: var(--neon); }
+.jb-list li.missing { opacity: 0.35; cursor: default; }
+
+/* Where to put your hands: a ghost driver over the camera view until both hands are seen. */
+.cam-guide { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; opacity: 0.9; transition: opacity 0.35s; fill: none; stroke: rgba(255, 255, 255, 0.5); stroke-width: 2; stroke-linecap: round; }
+.cam-guide .rim { stroke: rgba(255, 255, 255, 0.6); stroke-width: 2.5; stroke-dasharray: 6 6; }
+.cam-guide .hand { stroke: #fff; animation: pulse 1.4s infinite; }
+.cam-guide text { display: none; }
+.cam[data-status="tracking"] .cam-guide, .cam[data-mode="mini"] .cam-guide { opacity: 0; }
+
+/* The shift opens like an old film: black, with a circle that grows from the truck. */
+@property --iris { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.iris { position: fixed; inset: 0; z-index: 6; pointer-events: none; display: none; background: radial-gradient(circle at 50% 74%, transparent calc(var(--iris) - 3px), var(--neon) calc(var(--iris) - 2px), #000 var(--iris)); }
+/* An old-film iris-in: one steady opening from a point to the whole frame, with no hold on the way. */
+.iris.open { display: block; animation: iris-open 2.3s cubic-bezier(0.35, 0, 0.7, 0.75) forwards; }
+@keyframes iris-open {
+  0% { --iris: 0px; }
+  99% { --iris: 78vmax; visibility: visible; }
+  100% { --iris: 78vmax; visibility: hidden; }
+}
+
+/* The valet run's hallway, as a cutaway over the road while the truck waits. */
+.valet-cut { position: fixed; right: 2vw; bottom: 3vh; width: min(46vw, 720px); aspect-ratio: 16 / 9; overflow: hidden; box-shadow: 0 0 0 3px var(--neon), 0 0 36px rgba(160, 255, 40, 0.45), 0 18px 50px rgba(0,0,0,0.55); opacity: 0; transform: scale(0.85) translateY(20px); transition: opacity 0.25s, transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2); pointer-events: none; z-index: 6; background: #1a1d22; }
+.valet-cut.show { opacity: 1; transform: none; }
+.valet-cut canvas { width: 100%; height: 100%; display: block; }
+.valet-cut b { position: absolute; left: 14px; top: 12px; padding: 5px 14px; background: rgba(6, 14, 8, 0.85); box-shadow: inset 4px 0 0 var(--neon); color: var(--neon); font: 700 15px var(--sans); letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* A service mini-game, as the loader plays it on their phone. */
+.job-cut i { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: var(--neon); box-shadow: 0 0 10px var(--neon); transform-origin: left; transition: background-color 0.4s; }
+
+/* Dev mode (?dev): the game panel, and mini-games played on this screen. */
+.dev-panel { position: fixed; left: 12px; top: 50%; transform: translateY(-50%); z-index: 20; display: grid; gap: 6px; width: 190px; padding: 12px; border-radius: 12px; background: rgba(20, 22, 18, 0.92); box-shadow: inset 0 0 0 2px #ff7a1a; font: 600 13px Geist, system-ui, sans-serif; color: #eee; }
+.dev-panel b { color: #ff7a1a; letter-spacing: 0.08em; }
+.dev-panel small { color: #aaa; font-weight: 500; line-height: 1.3; margin-bottom: 4px; }
+.dev-panel button { padding: 7px 10px; border: 0; border-radius: 8px; background: #2c3127; color: #eef; text-align: left; font: inherit; cursor: pointer; }
+.dev-panel button:hover { background: #3d4535; }
+.dev-panel button[data-end], .dev-panel button[data-endshift] { background: #4a2a1a; }
+/* The driver plays the mini-games here (no loader): big enough for a mouse. */
+body.jobs-here .job-cut.show, body.jobs-here .valet-cut.show { pointer-events: auto; touch-action: none; cursor: crosshair; width: min(66vw, 1120px); }
+body.jobs-here .valet-cut.show { cursor: pointer; }
+body.dev .job-cut.show { pointer-events: auto; touch-action: none; cursor: crosshair; width: min(62vw, 1000px); }
+
+/* The podium moment: a trophy built from junk, over everything. */
+.trophy { position: fixed; inset: 0; z-index: 50; background: #060f09; opacity: 0; transition: opacity 0.3s; cursor: pointer; overflow: hidden; }
+.trophy.on { opacity: 1; }
+.trophy canvas { display: block; }
+.trophy-stage, .trophy-fx, .trophy-rays, .trophy-flash { position: absolute; inset: 0; pointer-events: none; }
+.trophy-rays {
+  opacity: 0; mix-blend-mode: screen;
+  background: repeating-conic-gradient(from 0deg at 50% 52%, rgba(var(--metal-rgb), 0.22) 0deg 7deg, transparent 7deg 18deg);
+  -webkit-mask-image: radial-gradient(circle at 50% 52%, #000 0%, transparent 62%);
+  mask-image: radial-gradient(circle at 50% 52%, #000 0%, transparent 62%);
+}
+.trophy-flash { background: #fff; opacity: 0; }
+.trophy-head { position: absolute; top: 4vh; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; pointer-events: none; text-transform: uppercase; }
+.trophy-title {
+  font-family: var(--display); line-height: 1; letter-spacing: 0.02em; opacity: 0;
+  font-size: min(7.2vw, 12.8vh); color: var(--metal); text-shadow: 0 0 28px var(--metal), 0 4px 0 rgba(0, 0, 0, 0.5);
+}
+.trophy-sub {
+  margin-top: 1.4vh; font-family: var(--sans); font-weight: 700; letter-spacing: 0.12em; opacity: 0;
+  font-size: min(2.35vw, 4.2vh); color: var(--neon); text-shadow: 0 0 14px rgba(160, 255, 40, 0.7);
+}
+.trophy-place {
+  position: absolute; bottom: 5vh; left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0;
+  font-family: var(--display); text-transform: uppercase; font-size: min(4.2vw, 7.5vh);
+  color: var(--metal); text-shadow: 0 0 24px var(--metal);
+}
+
+/* The cover: a wall of panels, one per job, tilted on black, with the neon
+   title over the middle one. Each panel drifts slowly; they deal in one by
+   one. Any key or tap lifts it off the lobby. */
+.title-screen { position: fixed; inset: 0; z-index: 60; overflow: hidden; background: #020804; cursor: pointer; transition: opacity 0.6s, transform 0.6s cubic-bezier(0.6, 0, 0.8, 0.4); }
+.title-screen.out { opacity: 0; transform: scale(1.08); }
+/* Panels cut on the slant, like a comic page: each one is clipped to its own
+   four-sided shape (placed and cut in the markup), and black gutters are drawn
+   over the cuts. */
+.tiles { position: absolute; inset: 0; }
+.tiles figure { margin: 0; position: absolute; overflow: hidden; background: #0c1a10; animation: deal 0.5s var(--d, 0s) cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+.tiles img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: drift 14s ease-in-out infinite alternate; will-change: transform; }
+/* The colour wash and punch on each shot are baked into the files (tools/bake-tiles.py):
+   filtering twelve moving layers on every frame cost more than the 3D town. */
+.tiles .p6 img { object-position: 50% 70%; }
+.tiles figure:nth-child(2n) img { animation-direction: alternate-reverse; animation-duration: 17s; }
+.tiles figure:nth-child(3n) img { animation-duration: 11s; object-position: 40% 50%; }
+.gutters { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+/* Hovering a panel dims its shot and names the job in it. */
+.tiles img { transition: opacity 0.25s; }
+.tiles figcaption {
+  position: absolute; z-index: 1; left: 50%; top: 50%; width: max-content; max-width: 86%; text-align: center; pointer-events: none;
+  font-family: var(--display); font-size: clamp(16px, 1.5vw, 30px); letter-spacing: 0.16em; text-transform: uppercase; color: #fff;
+  text-shadow: 0 0 14px rgba(160, 255, 40, 0.95), 0 2px 0 #000; opacity: 0; transform: translate(-50%, -50%) scale(0.9); transition: opacity 0.25s, transform 0.25s;
+}
+.tiles figure:hover img { opacity: 0.3; }
+.tiles figure:hover figcaption { opacity: 1; transform: translate(-50%, -50%); }
+.gutters path { fill: none; stroke: #020804; stroke-width: 14px; vector-effect: non-scaling-stroke; stroke-linecap: square; }
+@keyframes deal { from { opacity: 0; transform: scale(0.85); } }
+@keyframes drift { from { transform: scale(1.06) translate(-1.5%, 1%); } to { transform: scale(1.16) translate(1.5%, -1%); } }
+.title-screen::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 46% 40% at 50% 52%, rgba(2, 8, 4, 0.55), transparent 75%); }
+.title-logo { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; text-align: center; animation: logo-in 0.9s 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.title-logo img { height: clamp(18px, 1.7vw, 30px); justify-self: start; margin: 0 0 0.6vw 0.4vw; filter: drop-shadow(0 2px 6px #000); }
+.title-logo .wordmark { font-size: clamp(64px, 7.4vw, 150px); }
+.title-logo .city { font-size: clamp(84px, 8.4vw, 172px); margin: -0.42em -0.5em 0 0; }
+.press {
+  position: absolute; z-index: 1; left: 50%; bottom: 5.5vh; transform: translateX(-50%); margin: 0; white-space: nowrap; font-family: var(--display); font-size: clamp(16px, 1.45vw, 28px); letter-spacing: 0.4em; text-transform: uppercase; color: var(--cyan);
+  padding: 0.5em 1.1em 0.5em 1.5em; background: rgba(2, 8, 4, 0.9); box-shadow: inset 0 0 0 2px var(--cyan), 0 0 22px rgba(46, 242, 255, 0.5);
+  text-shadow: 0 0 12px rgba(46, 242, 255, 0.9); animation: blink 1.1s steps(2, jump-none) infinite;
+}
+@keyframes logo-in { from { opacity: 0; transform: translate(-50%, -50%) scale(1.5); } }
+@keyframes blink { 50% { opacity: 0.5; } }
+/* A soft green haze behind the title, swelling with the script's glow. */
+.title-logo::before {
+  content: ""; position: absolute; z-index: -1; inset: 8% -6% 4%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(160, 255, 40, 0.55), rgba(30, 200, 120, 0.28) 55%, transparent);
+  animation: haze 2.6s ease-in-out infinite alternate; will-change: transform, opacity;
+}
+@keyframes haze { from { opacity: 0.45; transform: scale(0.92); } to { opacity: 1; transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) {
+  .tiles figure, .tiles img, .title-logo, .title-logo::before, .press { animation: none; }
+}
+
+/* A player taking a seat: the row pops, flashes white and sweeps a shine
+   across. A player leaving: it flares red and shudders back to CPU. */
+.slot.joined { animation: seat-join 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+.slot.joined::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.9) 45%, transparent 70%) no-repeat; background-size: 60% 100%;
+  animation: seat-shine 0.7s ease-out forwards;
+}
+.slot.left { animation: seat-leave 0.8s ease-out; }
+@keyframes seat-join {
+  0% { transform: scale(0.94); box-shadow: 0 0 0 0 #fff; filter: brightness(2.2); }
+  35% { transform: scale(1.05); box-shadow: 0 0 0 4px #fff, 0 0 48px 10px rgba(160, 255, 40, 0.9); }
+  100% { transform: none; filter: none; }
+}
+@keyframes seat-shine { from { background-position: -80% 0; } to { background-position: 220% 0; } }
+@keyframes seat-leave {
+  0%, 30% { background: rgba(255, 60, 60, 0.75); box-shadow: 0 0 0 3px #ff4d3a, 0 0 36px rgba(255, 77, 58, 0.8); }
+  10% { transform: translateX(-8px); } 20% { transform: translateX(7px); } 30% { transform: translateX(-5px); } 40% { transform: translateX(3px); }
+  100% { transform: none; }
+}
+
+/* Start shift: on its own at the bottom centre, like a title screen's start. */
+#startBtn {
+  position: fixed; z-index: 5; left: 50%; bottom: 96px; transform: translateX(-50%);
+  font-size: 34px; padding: 20px 64px; letter-spacing: 0.2em; animation: start-glow 1.6s ease-in-out infinite alternate;
+}
+#startBtn:active { transform: translateX(-50%) scale(0.97); }
+@keyframes start-glow { from { box-shadow: 0 0 16px rgba(255, 233, 74, 0.45); } to { box-shadow: 0 0 44px rgba(255, 233, 74, 0.95), 0 0 0 4px rgba(255, 233, 74, 0.35); } }
+@media (prefers-reduced-motion: reduce) { #startBtn { animation: none; } }
+
+/* ---- Game modes: the mode pick, the lobby's way back to it, VS seats ---- */
+/* Mode pick: two big slanted tiles over the attract town. */
+.mode-pick {
+  position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; gap: 4vw;
+  background: radial-gradient(ellipse at 50% 50%, rgba(2, 8, 4, 0.55), rgba(2, 8, 4, 0.92));
+}
+body.picking .home, body.picking #startBtn, body.picking .board, body.picking .mode-back, body.picking .cam { visibility: hidden; }
+.mode-tile {
+  --accent: var(--neon); --glow-c: rgba(160, 255, 40, 0.6);
+  appearance: none; border: 0; cursor: pointer; width: min(34vw, 520px); aspect-ratio: 4 / 3;
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1.4vw; padding: 0 2vw;
+  clip-path: polygon(8% 0, 100% 0, 92% 100%, 0 100%);
+  background: linear-gradient(180deg, rgba(6, 20, 10, 0.95), rgba(10, 34, 16, 0.94) 55%, rgba(44, 116, 18, 0.85));
+  box-shadow: inset 0 0 0 3px var(--accent), inset 0 0 60px var(--glow-c);
+  color: #fff; opacity: 0.55; transform: scale(0.94); transition: opacity 0.18s, transform 0.18s, filter 0.18s;
+}
+.mode-tile.vs {
+  --accent: #fff;
+  background: linear-gradient(115deg, rgba(160, 255, 40, 0.5) 0 49.6%, rgba(255, 79, 216, 0.55) 50.4% 100%), linear-gradient(180deg, #06140a, #0c1a10);
+}
+.mode-tile.sel { opacity: 1; transform: scale(1.03); filter: drop-shadow(0 0 26px var(--glow-c)); }
+.mode-tile.vs.sel { filter: drop-shadow(-14px 0 24px rgba(160, 255, 40, 0.55)) drop-shadow(14px 0 24px rgba(255, 79, 216, 0.6)); }
+.mode-tile b {
+  font-family: var(--display); font-weight: 400; text-transform: uppercase; letter-spacing: 0.08em; line-height: 1;
+  font-size: clamp(40px, 4.4vw, 84px); text-shadow: 0 0 22px var(--glow-c), 4px 5px 0 #000;
+}
+.mode-tile.vs b { font-size: clamp(90px, 10vw, 190px); letter-spacing: 0.04em; text-shadow: -4px 0 18px rgba(160, 255, 40, 0.9), 4px 0 18px rgba(255, 79, 216, 0.9), 4px 5px 0 #000; }
+.mode-tile span { font-weight: 700; text-transform: uppercase; letter-spacing: 0.18em; font-size: clamp(14px, 1.25vw, 22px); color: var(--pale); text-shadow: 0 2px 0 #000; }
+.mode-tile.vs span { color: #fff; }
+
+/* The lobby's way back to the mode pick: the mode's name, on top of Start
+   shift at its left (placed by placeModeBack in main.js). */
+.mode-back {
+  position: fixed; z-index: 5; left: 24px; bottom: 24px; cursor: pointer; border: 0; text-align: left; white-space: nowrap;
+  font-family: var(--display); font-size: 20px; letter-spacing: 0.16em; text-transform: uppercase; padding: 12px 22px 12px 18px;
+  background: rgba(4, 16, 8, 0.9); color: var(--neon); box-shadow: inset 0 0 0 2px var(--neon), 0 0 16px rgba(160, 255, 40, 0.35);
+}
+.mode-back::before { content: "◀ "; }
+.mode-back:hover { background: rgba(160, 255, 40, 0.15); }
+body[data-mode="vs"] .mode-back { color: #fff; box-shadow: inset 3px 0 0 var(--neon), inset -3px 0 0 #ff4fd8, inset 0 0 0 2px rgba(255, 255, 255, 0.8), 0 0 16px rgba(255, 79, 216, 0.4); }
+body:has(#lobby.hidden) .mode-back { display: none; }
+
+/* VS seats: one panel per team in its colour, Driver and Loader. */
+.team-seats { display: grid; gap: 6px; padding: 10px; border: 2px solid var(--team); box-shadow: 0 0 14px color-mix(in srgb, var(--team) 40%, transparent); }
+.team-seats h4 { margin: 0 0 2px 4px; font-family: var(--display); font-weight: 400; font-size: 20px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--team); text-shadow: 0 0 12px var(--team); }
+.team-seats .slot.taken { background: var(--team); box-shadow: 0 0 18px color-mix(in srgb, var(--team) 70%, transparent); }
+.team-seats .slot .who { color: var(--team); }
+.team-seats .slot.taken .who { color: var(--on-neon); }
+
+/* The VS leaderboard: each row in its team's colour. */
+.board li[style] .team i { margin-right: 6px; } /* the team named, not coloured */
+
+/* A notice over the lobby, such as VS not being playable yet. */
+.vs-notice {
+  position: fixed; z-index: 55; left: 50%; top: 42%; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none;
+  font-family: var(--display); font-size: clamp(30px, 3.4vw, 60px); letter-spacing: 0.12em; text-transform: uppercase; color: #fff;
+  padding: 0.5em 1.2em; background: rgba(2, 8, 4, 0.94);
+  box-shadow: inset 6px 0 0 var(--neon), inset -6px 0 0 #ff4fd8, inset 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 40px rgba(255, 79, 216, 0.45);
+  text-shadow: -3px 0 14px rgba(160, 255, 40, 0.8), 3px 0 14px rgba(255, 79, 216, 0.8);
+}
+.vs-notice.show { animation: notice-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+@keyframes notice-in { from { opacity: 0; transform: translate(-50%, -50%) scale(0.8); } }
+
+/* VS: two views side by side. Each half has its own compact HUD in its
+   team's colour (--team); the clock sits on the seam between them. */
+.vs-hud { position: fixed; inset: 0; pointer-events: none; z-index: 2; text-shadow: 0 2px 0 #000, 0 0 12px rgba(0, 0, 0, 0.7); }
+.vs-split { position: absolute; top: 0; bottom: 0; left: calc(50% - 2px); width: 4px; background: linear-gradient(90deg, var(--left, #a0ff28), var(--right, #ff4fd8)); box-shadow: 0 0 0 1px #000, 0 0 18px rgba(0, 0, 0, 0.7); }
+.vs-half { position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; }
+.vs-half.l { left: 0; }
+.vs-half.r { right: 0; }
+.vs-clock {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 6px 18px 8px;
+  font-size: 54px; line-height: 1; color: #fff; background: rgba(4, 8, 6, 0.9);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85);
+}
+.vs-clock.low { color: var(--warn); animation: pulse 1s infinite; }
+/* On the clock's row, just left of it; the clock stays centred. */
+.vs-pause { top: 16px; left: calc(50% - 210px); height: 66px; } /* its left edge on the map's */
+/* The town under the clock, across the seam: the streets, both trucks in
+   their colours, and where the mini-games are. */
+.vs-map { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); width: 420px; height: 280px; background: rgba(4, 8, 6, 0.82); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85); }
+.vs-top { position: absolute; top: 18px; display: grid; gap: 8px; width: 290px; }
+.vs-half.l .vs-top { left: 22px; }
+.vs-half.r .vs-top { right: 22px; justify-items: end; }
+.vs-score { display: flex; align-items: baseline; gap: 12px; }
+.vs-half.r .vs-score { flex-direction: row-reverse; }
+.vs-score b { font-size: 54px; line-height: 1; color: #fff; text-shadow: 0 0 18px color-mix(in srgb, var(--team) 80%, transparent), 3px 4px 0 #000; }
+.vs-score span { font-family: var(--display); text-transform: uppercase; letter-spacing: 0.18em; font-size: 18px; color: var(--team); text-shadow: 0 0 12px var(--team), 2px 2px 0 #000; }
+.vs-chain { color: var(--team); font-size: 20px; min-height: 1em; }
+.vs-fill { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; width: 250px; padding: 7px 12px; background: rgba(6, 10, 8, 0.85); box-shadow: inset 4px 0 0 var(--team), inset 0 0 0 1px var(--edge); }
+.vs-half.r .vs-fill { box-shadow: inset -4px 0 0 var(--team), inset 0 0 0 1px var(--edge); }
+.vs-fill .bar i { background: var(--team); box-shadow: 0 0 10px var(--team); }
+.vs-fill b { font-size: 18px; white-space: nowrap; }
+.vs-half .route { top: auto; bottom: 22px; padding: 6px 18px 8px 12px; gap: 10px; box-shadow: inset 0 0 0 2px var(--team), inset 0 0 20px color-mix(in srgb, var(--team) 20%, transparent); }
+.vs-half .route b { font-size: 42px; min-width: 40px; color: var(--team); text-shadow: 0 0 14px var(--team); }
+.vs-half .route span { font-size: 22px; }
+.vs-half .route small { font-size: 14px; max-width: 330px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs-half .callout { top: 48%; font-size: 40px; }
+.vs-half .callout:not(.warn):not(.bad):not(.gold) { text-shadow: 0 0 24px var(--team), 3px 4px 0 #000; }
+.vs-half .toasts { bottom: 108px; }
+.vs-half .toast { font-size: 19px; padding: 6px 18px; }
+.vs-half .toast.good { color: var(--team); }
+.vs-seats { display: grid; gap: 6px; margin-top: 4px; justify-items: start; }
+.vs-half.r .vs-seats { justify-items: end; }
+.vs-seat { display: flex; align-items: center; gap: 10px; min-width: 150px; padding: 6px 12px; background: rgba(6, 10, 8, 0.85); box-shadow: inset 4px 0 0 var(--team), inset 0 0 0 1px var(--edge); text-shadow: none; }
+.vs-seat b { font-family: var(--display); font-weight: 400; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-mute); }
+.vs-seat span { font-weight: 700; font-size: 17px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--team); }
+.vs-seat .face svg { width: 34px; height: 34px; border-radius: 8px; box-shadow: 0 0 0 2px var(--team); }
+.vs-seat .face small { display: none; }
+
+/* A team's mini-game or valet run, inside that team's half. */
+.vs-cut { width: min(30vw, 540px); top: 392px; /* below the map */ bottom: auto; box-shadow: 0 0 0 3px var(--team), 0 0 30px color-mix(in srgb, var(--team) 45%, transparent), 0 18px 50px rgba(0, 0, 0, 0.55); }
+.vs-cut.t0 { right: calc(50% + 18px); }
+.vs-cut.t1 { right: auto; left: calc(50% + 18px); }
+/* VS has no turn box: the route ribbon on the road and the map are enough. */
+.vs-half .route { display: none !important; }
+/* VS: the jukebox sits at the foot of the split. */
+body.vs-on .jukebox { left: 50%; transform: translateX(-50%); width: 240px; }
+.vs-cut b { box-shadow: inset 4px 0 0 var(--team); color: var(--team); }
+.vs-cut i { background: var(--team); box-shadow: 0 0 10px var(--team); }
+
+/* VS results: the winner, then each team in its colour. The team colours
+   are the only colour here: the panel and the board beside it are plain. */
+.vs-results h2 { font-size: 46px; }
+/* The winner's name glows in the winner's colour only (white for a draw). */
+.vs-results h2.chrome { --win: #fff; color: color-mix(in srgb, var(--win) 75%, #fff); text-shadow: 0 0 2px #fff, 0 0 10px var(--win), 0 0 28px var(--win), 0 0 56px color-mix(in srgb, var(--win) 70%, transparent); }
+.panel.vs-results { background: rgba(6, 8, 7, 0.94); border-color: rgba(255, 255, 255, 0.7); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
+.vs-results .paused-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.vs-results .paused-row .btn { width: 100%; font-size: 22px; padding: 16px 20px; }
+.board.vs-end { background: rgba(6, 8, 7, 0.94); border-color: rgba(255, 255, 255, 0.7); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); display: flex; flex-direction: column; }
+/* Its heading on the same line as the winner's name: the same top padding,
+   size and line as the panel's heading. */
+.board.vs-end { padding-top: 24px; }
+.board.vs-end h3 { color: #fff; text-shadow: none; font-size: 46px; line-height: 1.1; padding: 4px 0; margin: 0 0 8px; }
+.board.vs-end li, .board.vs-end li.me, .board.vs-end li .pixel, .board.vs-end li.me .pixel { color: #fff; text-shadow: none; }
+.board.vs-end li[style] .team i { color: inherit; }
+.vs-final { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 14px 0 6px; }
+.vs-team { padding: 14px 16px 16px; border: 2px solid var(--team); background: rgba(2, 8, 4, 0.6); box-shadow: 0 0 18px color-mix(in srgb, var(--team) 35%, transparent); }
+.vs-team.won { background: color-mix(in srgb, var(--team) 16%, rgba(2, 8, 4, 0.8)); box-shadow: 0 0 34px color-mix(in srgb, var(--team) 70%, transparent); }
+.vs-team h4 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 22px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--team); text-shadow: 0 0 12px var(--team); }
+.vs-team .pixel { font-size: 52px; line-height: 1.15; color: #fff; text-shadow: 0 0 22px var(--team), 3px 4px 0 #000; }
+.vs-team div { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--edge); padding: 4px 0; text-transform: uppercase; font-size: 14px; letter-spacing: 0.06em; color: var(--ink-mute); }
+.vs-team div b { color: #fff; }
+
+/* The lobby, in both modes: plain panels that let the town show through,
+   the board as plain as them, and the jukebox centred under Start shift.
+   Friendly's results panel and its board are plain too. */
+.home .lobby,
+.crew-side,
+.board:not(.vs-end) {
+  background: rgba(6, 8, 7, 0.4); border: 2px solid rgba(255, 255, 255, 0.7); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+}
+/* Friendly's results are read closely, so they are as solid as VS's. */
+#results,
+#results:not(.hidden) ~ .board { background: rgba(6, 8, 7, 0.94); }
+#results { border: 2px solid rgba(255, 255, 255, 0.7); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
+.board:not(.vs-end) li .pixel { color: #fff; text-shadow: none; }
+body:has(#lobby:not(.hidden)):not(.vs-on) .jukebox { left: 50%; transform: translateX(-50%); }

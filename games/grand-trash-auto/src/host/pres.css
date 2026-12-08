@@ -1,0 +1,42 @@
+/* Presenter mode (/pres, see pres.js): the step's title, the step counter and
+   the phone beside the screen. Nothing here applies outside it. */
+
+body.pres { cursor: default; }
+body.pres .pres-card { top: auto; bottom: 7%; z-index: 90; padding: 18px 44px 22px; transform: translateX(-50%); }
+body.pres .pres-card[data-at="top"] { top: 232px; bottom: auto; }
+body.pres .pres-card[data-at="mid"] { top: 54%; bottom: auto; }
+body.pres .pres-card[data-at="foot"] { bottom: 14px; }
+body.pres .pres-card[data-at="left"], body.pres .pres-card[data-at="right"] { top: 54%; bottom: auto; left: 25%; }
+body.pres .pres-card[data-at="right"] { left: 75%; }
+@keyframes pres-card { from { transform: translateX(-50%) scale(0.9); opacity: 0; } }
+body.pres .pres-card { animation: pres-card 0.35s var(--ease-out, ease-out); }
+body.pres .pres-card .pixel { font-size: 58px; white-space: nowrap; }
+body.pres .pres-card.hidden { display: none; }
+body.pres .pres-count {
+  position: fixed; left: 24px; bottom: 18px; z-index: 91; pointer-events: none;
+  font-size: 26px; color: var(--pale, #cfe6c6); text-shadow: 0 0 10px rgba(160, 255, 40, 0.55), 2px 3px 0 #000;
+}
+/* The jukebox sits clear of the counter. */
+body.pres .jukebox { bottom: 64px; }
+body.pres #presCover { z-index: 70; cursor: default; }
+body.pres .fps { display: none; }
+
+/* The phone: a real phone page, 390 by 844, in a bezel at the right. */
+body.pres .pres-phone {
+  --scale: min(0.82, calc((100vh - 444px) / 844px));
+  position: fixed; right: 40px; bottom: 34px; z-index: 85;
+  width: calc(390px * var(--scale)); height: calc(844px * var(--scale));
+  padding: 12px; box-sizing: content-box; border-radius: 46px;
+  background: linear-gradient(150deg, #2b302d, #0b0e0c 60%, #1c211e);
+  box-shadow: 0 0 0 2px #444b46, 0 0 0 5px #050706, 0 24px 60px rgba(0, 0, 0, 0.7), 0 0 40px rgba(160, 255, 40, 0.25);
+}
+body.pres .pres-phone.hidden { display: none; }
+body.pres .pres-phone iframe {
+  position: absolute; top: 12px; left: 12px; width: 390px; height: 844px; border: 0; border-radius: 36px;
+  transform: scale(var(--scale)); transform-origin: 0 0; pointer-events: none; display: none; background: #060f09;
+}
+body.pres .pres-phone iframe.on { display: block; }
+/* With the phone at the right, the mini-game and valet pop-outs go left. */
+body.pres.pres-phone-on .valet-cut:not(.vs-cut) { right: auto; left: 2vw; bottom: 14vh; }
+/* In VS the phone stands in its team's half. */
+body.pres[data-pres-walk="vs"] .pres-phone[data-team="0"] { right: auto; left: 40px; }
