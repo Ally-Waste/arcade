@@ -18,9 +18,14 @@ The communities are inspired by Ally Waste properties. Their names and layouts a
   - **Leaderboard** (`DOORSTEP_BOARD`, `/doorstep-dash/api/scores`): the top times per stop, mode and way of playing, with names, golden bags and badges. Names pass a blocked-words filter (here and in the game), posts must come from the arcade's own pages, and one address may post 10 scores a minute.
 - Previews get no bindings, so co-op and the leaderboard answer 503 there. Solo play works.
 
-## Gallery preview: coming
+## Gallery preview
 
-The card's preview (`public/previews/doorstep-dash.webp`, `.av1.mp4`, `.h264.mp4`) isn't recorded yet. It will come in a follow-up. Until then, the card has no picture, and `npm test`'s "every game has its page, its preview media…" check fails for this game only.
+The card's preview (`public/previews/doorstep-dash.webp`, `.av1.mp4`, `.h264.mp4`) is the first stop's opening, recorded from the production build:
+
+```sh
+npm run build && npx vite preview --port 4871 --strictPort &
+node tools/capture-preview.mjs doorstep-dash --url http://127.0.0.1:4871/ --start canvas --query "level=1&name=Crew" --warmup 1
+```
 
 ## Removing a score
 
