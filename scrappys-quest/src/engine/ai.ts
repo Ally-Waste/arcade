@@ -54,7 +54,7 @@ function impact(world: World, m: Actor, move: MonsterMove, t: Actor | undefined)
             m.ai.stolen += take;
             m.ai.mode = 'flee';
             m.ai.fleeTime = 3;
-            world.events.push({ kind: 'say', text: `A trash panda swiped ${take} acorns!` });
+            world.events.push({ kind: 'say', text: `A box bandit swiped ${take} acorns!` });
           }
         }
       }
@@ -233,7 +233,7 @@ export function monsterStep(world: World, m: Actor, dt: number) {
     return;
   }
 
-  // Trash pandas run off for a bit after a swipe.
+  // Box bandits run off for a bit after a swipe.
   if (ai.mode === 'flee' && (ai.fleeTime ?? 0) > 0) {
     ai.fleeTime = (ai.fleeTime ?? 0) - dt;
     const away = { x: m.x + (m.x - t.x), y: m.y + (m.y - t.y) };

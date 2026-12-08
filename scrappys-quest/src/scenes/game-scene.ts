@@ -5,7 +5,7 @@ import type { SongName } from '../audio/songs';
 import { CLASSES } from '../content/classes';
 import { CONSUMABLES, GEAR_BY_ID, RARITY_COLORS } from '../content/items';
 import { CHAMPIONS, MONSTERS } from '../content/monsters';
-import { NPCS, markFor } from '../content/npcs';
+import { NPCS, markFor, titleFor } from '../content/npcs';
 import { SKILL_BY_ID, skillDef } from '../content/skills';
 import { zoneDef } from '../content/zones';
 import { hero } from '../engine/combat';
@@ -348,7 +348,7 @@ export class GameScene extends Phaser.Scene {
     } else if (a.kind === 'npc') {
       sprite = this.add.image(a.x, a.y, ...frameOf(`npcs/${a.defId}`)).setOrigin(0.5, 1).setScale(0.55);
       const def = a.npcRole ? NPCS[a.npcRole] : undefined;
-      label = text(this, a.x, a.y - 190, def ? `${def.name}  ·  ${def.title}` : a.defId, { size: 22, weight: 700, color: COLORS.hazardYellow, stroke: COLORS.outline, strokeWidth: 5 });
+      label = text(this, a.x, a.y - 190, def && a.npcRole ? `${def.name}  ·  ${titleFor(a.npcRole, this.world.character.classId)}` : a.defId, { size: 22, weight: 700, color: COLORS.hazardYellow, stroke: COLORS.outline, strokeWidth: 5 });
       mark = text(this, a.x, a.y - 236, '!', { display: true, size: 52, color: COLORS.hazardYellow, stroke: COLORS.outline, strokeWidth: 8 }).setVisible(false);
     } else if (a.ownerId !== undefined) {
       sprite = this.add.image(a.x, a.y, ...frameOf('props/helpers/valetCart')).setOrigin(0.5, 1).setScale(0.42);

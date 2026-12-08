@@ -1,4 +1,4 @@
-import type { Character, NpcRole } from '../engine/types';
+import type { Character, ClassId, NpcRole } from '../engine/types';
 import { QUESTS, type QuestDef } from './zones';
 
 export interface Line {
@@ -93,6 +93,13 @@ export const NPCS: Record<NpcRole, NpcDef> = {
     ],
   },
 };
+
+// Valets work for the DM and Techs for the SDM, so the one who isn't your manager is another RM to you.
+const OTHER_MANAGER: Record<ClassId, NpcRole> = { valet: 'sdm', tech: 'dm' };
+
+export function titleFor(role: NpcRole, classId: ClassId): string {
+  return OTHER_MANAGER[classId] === role ? NPCS.rm.title : NPCS[role].title;
+}
 
 export function linesFor(def: NpcDef, c: Character): string[] {
   const done = (id: string) => c.quests[id] === 'done';

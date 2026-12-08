@@ -66,7 +66,7 @@ Folder layout: `src/assets/art/<group>/<name>.svg`.
 - `boxBrute.svg`: a stack of three cardboard boxes with flap-arms (based on `characters/boxTower.svg`). Big and slow.
 - `leakyBag.svg`: a green organic bag (based on `characters/leakyBag.svg`). Throws splats.
 - `wishcycler.svg`: a blue recycling bin with a bag hat (based on `characters/wishcycler.svg`). `lid` part. Rolls and charges.
-- `trashPanda.svg`: a NEW character, a cute, sneaky raccoon bandit in a little striped shirt with a burglar mask (his natural markings). Steals pickups and runs. Friendly-mischievous, not scary.
+- `boxBandit.svg`: a single open cardboard box in a burglar mask, its front flap as the `lid` part. Steals pickups and runs. Friendly-mischievous, not scary. Enemies are trash, never animals.
 
 ### rigs/bosses (viewBox 768)
 
