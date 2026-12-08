@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#060f09" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preload" href="/grand-trash-auto.webp" as="image" />
+  <link rel="preload" href="/mr-dafoe.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/montserrat-800.woff2" as="font" type="font/woff2" crossorigin />
+  <title>Grand Trash Auto · Join</title>
+</head>
+<body class="phone">
+  <section id="join" class="screen">
+    <header class="brand"><img src="/ally-logo.svg" alt="Ally Waste" /><span class="lockup" role="img" aria-label="Grand Trash Auto: Mile High City"><span class="wordmark"><span>grand</span><span>trash</span><span>auto</span></span><span class="city">Mile High City</span></span></header>
+    <label id="codeRow" class="field hidden">
+      <span>Room code</span>
+      <input id="code" maxlength="4" autocapitalize="characters" autocomplete="off" inputmode="text" />
+    </label>
+    <label class="field">
+      <input id="name" maxlength="16" autocomplete="nickname" placeholder="Your name" />
+    </label>
+    <div id="roles" class="roles"></div>
+    <p id="joinMsg" class="msg"></p>
+  </section>
+
+  <section id="wait" class="screen hidden">
+    <header class="brand"><img src="/ally-logo.svg" alt="Ally Waste" /><span class="lockup" role="img" aria-label="Grand Trash Auto: Mile High City"><span class="wordmark"><span>grand</span><span>trash</span><span>auto</span></span><span class="city">Mile High City</span></span></header>
+    <div class="role-hero">
+      <h1 id="waitRole"></h1>
+      <p id="waitBlurb"></p>
+    </div>
+    <div class="wait-note" id="waitNote">Waiting for start…</div>
+    <div class="muted link" id="link"></div>
+    <button class="btn ghost" id="switchBtn">Change job</button>
+  </section>
+
+  <section id="game" class="screen game hidden">
+    <header class="bar-top">
+      <span id="gRole" class="g-role"></span>
+      <span class="pixel" id="gTime">3:00</span>
+      <span class="g-scores"><span class="pixel" id="gScore">0</span><span class="pixel hidden" id="gRival"></span></span>
+    </header>
+    <div id="flash" class="flash"></div>
+    <div id="pausedNote" class="paused-note hidden">Paused</div>
+    <div id="dispatch" class="role-ui hidden"></div>
+    <div id="arm" class="role-ui hidden">
+      <div class="arm-meta"><span>Trailer <b class="pixel" id="armFill">0/20 yd</b></span><span id="armHint"></span></div>
+      <div class="arm-stage"><canvas id="armCanvas"></canvas><div class="valet-cut" id="armValet"><canvas></canvas><b></b></div><div class="valet-cut job-cut" id="armJob"><canvas></canvas><b></b><i></i></div><div class="arm-title" id="armTitle"><b>YOUR VALET SHIFT<br />STARTS NOW!</b><small>Down the hallway: tap ◀ GRAB or GRAB ▶ for the side each can is on</small></div></div>
+      <div class="grab-row">
+        <button class="grab" data-side="-1">◀ GRAB</button>
+        <button class="grab" data-side="1">GRAB ▶</button>
+      </div>
+    </div>
+    <div id="drive" class="role-ui hidden">
+      <div class="drive-meta"><button class="job-switch" id="driveSwitch">⇄ Change job</button><b class="pixel" id="driveNext"></b></div>
+      <div class="drive-wheel" id="driveWheel">
+        <svg viewBox="-100 -100 200 200" aria-hidden="true">
+          <defs>
+            <radialGradient id="wRubber" cx="-0.25" cy="-0.35" r="1.3">
+              <stop offset="0" stop-color="#8a8f94" />
+              <stop offset="0.45" stop-color="#5c6166" />
+              <stop offset="1" stop-color="#34373b" />
+            </radialGradient>
+            <linearGradient id="wSteel" x1="0" y1="-1" x2="0" y2="1">
+              <stop offset="0" stop-color="#f2f4f5" />
+              <stop offset="0.45" stop-color="#a7afb4" />
+              <stop offset="0.55" stop-color="#6f787d" />
+              <stop offset="1" stop-color="#c9cfd2" />
+            </linearGradient>
+            <radialGradient id="wRed" cx="0.38" cy="0.3" r="0.75">
+              <stop offset="0" stop-color="#ff6a52" />
+              <stop offset="0.55" stop-color="#e0180c" />
+              <stop offset="1" stop-color="#7c0904" />
+            </radialGradient>
+            <radialGradient id="wRedDown" cx="0.5" cy="0.62" r="0.7">
+              <stop offset="0" stop-color="#b8120a" />
+              <stop offset="0.7" stop-color="#8a0c06" />
+              <stop offset="1" stop-color="#3e0402" />
+            </radialGradient>
+          </defs>
+          <g id="wheelArt">
+            <!-- Three steel spokes, drilled like an old sports wheel. -->
+            <g fill="url(#wSteel)" stroke="#2a2d30" stroke-width="1.5">
+              <path d="M-76 -9 H-20 L-14 9 H-76 Z" />
+              <path d="M76 -9 H20 L14 9 H76 Z" />
+              <path d="M-10 14 H10 L12 76 H-12 Z" />
+            </g>
+            <g fill="#1d2023">
+              <circle cx="-56" cy="0" r="4.5" /><circle cx="-40" cy="0" r="4.5" />
+              <circle cx="56" cy="0" r="4.5" /><circle cx="40" cy="0" r="4.5" />
+              <circle cx="0" cy="40" r="4.5" /><circle cx="0" cy="56" r="4.5" />
+            </g>
+            <!-- Fat grey rubber rim with finger grips all the way round. -->
+            <circle r="82" fill="none" stroke="#1b1d1f" stroke-width="27" />
+            <circle r="82" fill="none" stroke="url(#wRubber)" stroke-width="23" />
+            <circle r="82" fill="none" stroke="#2b2e31" stroke-width="23" stroke-dasharray="2.2 6.4" opacity="0.75" />
+            <circle r="91.5" fill="none" stroke="#9aa0a5" stroke-width="1.6" opacity="0.6" />
+            <circle r="72.5" fill="none" stroke="#151719" stroke-width="2" />
+            <!-- Centre mark: a band of tape at twelve o'clock. -->
+            <path d="M-6.5 -94 L6.5 -94 L6 -70 L-6 -70 Z" fill="#a0ff28" stroke="#071000" stroke-width="1.5" />
+          </g>
+          <!-- The horn: a red dome in a steel bezel that stays upright as the wheel turns. -->
+          <g id="horn" class="horn">
+            <circle r="31" fill="#141618" />
+            <circle r="29" fill="url(#wSteel)" stroke="#2a2d30" stroke-width="1.5" />
+            <circle r="24.5" fill="#3a0703" />
+            <g class="horn-cap">
+              <circle r="23" fill="url(#wRed)" />
+              <circle class="horn-shade" r="23" fill="url(#wRedDown)" />
+              <ellipse class="horn-shine" cx="-5" cy="-11" rx="13" ry="6.5" fill="#fff" opacity="0.32" />
+              <g class="horn-icon" transform="translate(-3.5 0.5)">
+                <g fill="#fff4ec" stroke="#5c0c06" stroke-width="0.8" stroke-linejoin="round">
+                  <rect x="-13" y="-4" width="6" height="8" rx="1.2" />
+                  <path d="M-7.5 -2.6 L5.5 -8.4 Q7.5 -9 7.5 -7 V7 Q7.5 9 5.5 8.4 L-7.5 2.6 Z" />
+                  <rect x="7" y="-9.6" width="2.6" height="19.2" rx="1.1" />
+                </g>
+                <path d="M12.5 -4.5 Q15 0 12.5 4.5 M15.8 -7.5 Q19.6 0 15.8 7.5" fill="none" stroke="#fff4ec" stroke-width="2" stroke-linecap="round" />
+              </g>
+            </g>
+          </g>
+        </svg>
+      </div>
+      <div class="drive-bar"><i id="driveDot"></i></div>
+    </div>
+    <div id="service" class="role-ui hidden">
+      <div class="sat-row"><div class="bar"><i id="svcSat"></i></div><b class="pixel" id="svcSatNum"></b></div>
+      <button class="radio" id="sRadio"><b>📣 WARN THE STREET</b><small id="sRadioSub"></small></button>
+      <div id="tickets" class="tickets"></div>
+    </div>
+  </section>
+
+  <section id="over" class="screen hidden">
+    <header class="brand"><img src="/ally-logo.svg" alt="Ally Waste" /><span class="lockup" role="img" aria-label="Grand Trash Auto: Mile High City"><span class="wordmark"><span>grand</span><span>trash</span><span>auto</span></span><span class="city">Mile High City</span></span></header>
+    <div class="role-hero">
+      <div class="muted" id="overTeam"></div>
+      <div class="pixel over-score" id="overScore"></div>
+      <p id="overRank"></p>
+    </div>
+    <p class="muted">Stay here to play again</p>
+  </section>
+
+  <script type="module" src="/src/phone/main.js"></script>
+</body>
+</html>

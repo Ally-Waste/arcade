@@ -1,0 +1,157 @@
+/* Geist stays for the canvases the mini-games and the world draw into. */
+@font-face {
+  font-family: Geist;
+  src: url("../../../../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+/* The webcam box's on-screen text, in camcorder tape lettering (SIL OFL). */
+@font-face {
+  font-family: "VT323";
+  src: url("/vt323.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+/* Neon-night type: Mr Dafoe, a brush script, for the title and the big
+   words; Montserrat for everything else, heavy and tracked out for labels
+   and numbers. Both SIL OFL, self-hosted from /public. */
+@font-face {
+  font-family: "Mr Dafoe";
+  src: url("/mr-dafoe.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Montserrat;
+  src: url("/montserrat-600.woff2") format("woff2");
+  font-weight: 100 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: Montserrat;
+  src: url("/montserrat-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Montserrat;
+  src: url("/montserrat-800.woff2") format("woff2");
+  font-weight: 800 900;
+  font-display: swap;
+}
+/* Labels and numbers: always the heaviest cut, whatever weight a rule asks for. */
+@font-face {
+  font-family: "Montserrat Heavy";
+  src: url("/montserrat-800.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* Neon night: neon green is the glow and what's yours, cyan marks the basics
+   and the headings, yellow is the one button to press. Surfaces are near-black
+   green, warming to forest at the bottom. The title's script glows green too. */
+:root {
+  --night: #060f09;
+  --night-2: #0c1a10;
+  --night-3: #08140c;
+  --forest: #14300a;
+  --neon: #a0ff28;
+  --neon-deep: #5bd10a;
+  --neon-hover: #c4ff6e;
+  --on-neon: #071000;
+  --pale: #d6ffa3;
+  --cyan: #2ef2ff;
+  --yellow: #ffe94a;
+  --ink: #fff;
+  --ink-mute: rgba(236, 248, 236, 0.75);
+  --ink-faint: rgba(236, 248, 236, 0.5);
+  --line: rgba(160, 255, 40, 0.18);
+  --edge: #2a4a20;
+  --warn: #ffb020;
+  --bad: #ff4d3a;
+  --blue: #4f9be6;
+  --gold: #ffd54f;
+  --sans: Montserrat, system-ui, sans-serif;
+  --display: "Montserrat Heavy", Montserrat, system-ui, sans-serif;
+  --script: "Mr Dafoe", cursive;
+  --pixel: var(--display);
+  --chrome: linear-gradient(180deg, #fff8c4 0%, #ffd64a 34%, #a0ff28 66%, #1fae5a 100%);
+  --glow: 0 0 22px rgba(160, 255, 40, 0.55);
+  --cut: 0px;
+  --r: 0px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--night); color: var(--ink); }
+body { font: 600 16px/1.4 var(--sans); letter-spacing: 0.01em; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.pixel { font-family: var(--pixel); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+/* Buttons are flat neon blocks with wide-tracked capitals. */
+.btn {
+  appearance: none;
+  border: 0;
+  border-radius: 0;
+  background: var(--neon);
+  color: var(--on-neon);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  padding: 12px 22px;
+ 
+  transition: background 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+.btn:hover { background: var(--neon-hover); }
+.btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn.ghost { background: rgba(0, 0, 0, 0.25); color: var(--ink); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85); }
+.btn.ghost:hover { box-shadow: inset 0 0 0 2px var(--cyan), 0 0 16px rgba(46, 242, 255, 0.45); }
+input {
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: rgba(4, 16, 8, 0.7);
+  border: 0;
+  border-bottom: 2px solid var(--cyan);
+  border-radius: 0;
+  padding: 12px 14px;
+  width: 100%;
+}
+input::placeholder { color: var(--ink-faint); }
+input:focus { outline: none; background: rgba(46, 242, 255, 0.08); box-shadow: 0 6px 14px -8px rgba(46, 242, 255, 0.8); }
+.hidden { display: none !important; }
+i, em { font-style: normal; }
+
+/* The title lockup: "grand trash auto" stacked in fat white letters with a
+   black outline, the way the old crime-game covers set it, and "Mile High
+   City" in glowing green script across its foot. Each screen sets the size
+   (font-size scales the whole lockup).
+
+   The block lettering is a picture (public/grand-trash-auto.webp, drawn by
+   tools/render-lockup.mjs) and the words stay in the markup for screen
+   readers. Its typeface's free licence covers finished artwork like this
+   but not shipping the font itself, so the font file is never in the repo. */
+.lockup { margin: 0; display: grid; justify-items: start; font-weight: 400; white-space: nowrap; }
+.wordmark {
+  display: block; height: 2.45em; aspect-ratio: 976 / 902;
+  background: url("/grand-trash-auto.webp") no-repeat left top / contain;
+  filter: drop-shadow(0 0.04em 0.18em rgba(0, 0, 0, 0.55));
+}
+.wordmark > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.city {
+  justify-self: end; font-family: var(--script); color: #c8ff7a; line-height: 1; padding: 0 0.2em 0.1em; transform: rotate(-7deg);
+  position: relative; text-shadow: 0 0 2px #fff, 0 0 8px #a0ff28, 0 0 20px #a0ff28, 0 0 36px rgba(160, 255, 40, 0.45), 0.05em 0.06em 0 #0a2000;
+}
+/* The glow swells and fades. A second copy of the words carries the wide glow
+   and only its opacity moves: that is free, where animating the shadow itself
+   had the browser repaint a 160px blur on every frame. (The words are repeated
+   here; change them with the markup.) */
+.city::after {
+  content: "Mile High City"; position: absolute; inset: 0; padding: inherit; color: transparent; pointer-events: none;
+  text-shadow: 0 0 4px #fff, 0 0 16px #a0ff28, 0 0 46px #a0ff28, 0 0 100px rgba(160, 255, 40, 0.9), 0 0 160px rgba(30, 200, 120, 0.7);
+  opacity: 0; will-change: opacity; animation: neon-pulse 2.6s ease-in-out infinite alternate;
+}
+@keyframes neon-pulse { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .city::after { animation: none; } }

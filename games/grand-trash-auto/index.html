@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#060f09" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preload" href="/grand-trash-auto.webp" as="image" />
+  <link rel="preload" href="/mr-dafoe.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/montserrat-800.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/montserrat-600.woff2" as="font" type="font/woff2" crossorigin />
+  <title>Ally Arcade · Grand Trash Auto</title>
+</head>
+<body class="host">
+  <canvas id="world"></canvas>
+  <div id="fps" class="fps pixel">-- fps</div>
+
+  <div id="hud" class="hud hidden">
+    <div class="hud-score">
+      <div class="pixel big" id="score">000000</div>
+      <div class="chain pixel" id="chain"></div>
+    </div>
+    <div class="hud-time pixel" id="time">3:00</div>
+    <div class="hud-meters">
+      <div class="meter"><span>Customers</span><div class="bar"><i id="sat"></i></div><b class="pixel" id="satNum">75</b></div>
+      <div class="meter"><span>Trailer</span><div class="bar hopper"><i id="fill"></i></div><b class="pixel" id="fillNum">0/20 yd</b></div>
+    </div>
+    <div class="stage-chip"><span class="pixel" id="clock">3:00 AM</span> · <span id="stageChip"></span></div>
+    <div class="route" id="route"><b id="routeArrow">↑</b><div><span id="routeHow">Straight</span><small id="routeWhere"></small></div><i id="routeLight"></i></div>
+    <button class="pause-btn" id="pauseBtn" aria-label="Pause"><i></i><i></i></button>
+    <canvas id="minimap" class="minimap" width="480" height="300"></canvas>
+    <div class="kerb-warn left" id="warnLeft"><b>‹‹</b><span id="warnLeftText"></span></div>
+    <div class="kerb-warn right" id="warnRight"><span id="warnRightText"></span><b>››</b></div>
+    <div class="crew" id="crewHud"></div>
+    <div class="callout" id="callout"></div>
+    <div class="toasts" id="toasts"></div>
+  </div>
+
+  <!-- VS: a view for each team, split down the middle; each half its own HUD, the clock between them. -->
+  <div id="vsHud" class="vs-hud hidden">
+    <div class="vs-split"></div>
+    <div class="vs-half" id="vsHalf0"></div>
+    <div class="vs-half" id="vsHalf1"></div>
+    <div class="vs-clock pixel" id="vsTime">3:00</div>
+    <button class="pause-btn vs-pause" id="vsPauseBtn" aria-label="Pause"><i></i><i></i></button>
+    <canvas class="vs-map" id="vsMap" width="840" height="560"></canvas>
+  </div>
+
+  <div class="valet-cut" id="valetCut"><canvas></canvas><b></b></div>
+  <div class="valet-cut job-cut" id="jobCut"><canvas></canvas><b></b><i></i></div>
+  <div class="cam" id="cam">
+    <video id="video" playsinline muted></video>
+    <canvas id="pose"></canvas>
+    <svg class="cam-guide" viewBox="0 0 280 210" aria-hidden="true">
+      <circle cx="140" cy="44" r="20" />
+      <path d="M84 210 V112 Q84 78 118 76 H162 Q196 78 196 112 V210" />
+      <circle class="rim" cx="140" cy="118" r="50" />
+      <g class="hand"><circle cx="90" cy="118" r="15" /><path d="M96 104 q9 -9 12 1" /></g>
+      <g class="hand"><circle cx="190" cy="118" r="15" /><path d="M184 104 q-9 -9 -12 1" /></g>
+      <text x="90" y="150">LEFT</text><text x="190" y="150">RIGHT</text>
+    </svg>
+    <div class="cam-grain" aria-hidden="true"></div>
+    <div class="cam-band" aria-hidden="true"></div>
+    <div class="cam-osd cam-rec" aria-hidden="true"><b>●</b> LIVE</div>
+    <div class="cam-osd cam-stamp" aria-hidden="true"><div id="camDate"></div><div id="camTime"></div></div>
+    <div class="steer"><i id="steerDot"></i></div>
+    <div class="cam-status" id="camStatus">Camera off</div>
+  </div>
+
+  <aside id="jukebox" class="jukebox"></aside>
+
+  <div id="iris" class="iris"></div>
+  <div id="countdown" class="countdown pixel hidden"></div>
+
+  <div id="stageCard" class="stage-card hidden">
+    <div class="pixel" id="stageTitle"></div>
+  </div>
+
+  <aside id="joinMini" class="join-mini hidden">
+    <canvas id="qrMini" width="120" height="120"></canvas>
+    <div><b>Jump in!</b><div id="openSeats" class="muted"></div><div class="pixel code-mini" id="roomMini"></div></div>
+  </aside>
+
+  <section id="paused" class="panel paused hidden">
+    <h2 class="chrome">Paused</h2>
+    <div class="paused-row">
+      <button class="btn start" id="resumeBtn">Resume</button>
+      <button class="btn ghost" id="quitBtn">End shift</button>
+    </div>
+  </section>
+
+  <section id="title" class="title-screen" aria-label="Grand Trash Auto">
+    <div class="tiles" aria-hidden="true">
+      <figure class="p1" style="left:-3%;top:-3%;width:29%;height:36.3%;clip-path:polygon(0% 0%, 100% 0%, 86.21% 93.11%, 0% 100%);--d:0.07s"><img src="/tiles/drive-night.webp" alt="" /><figcaption>Driving the route</figcaption></figure>
+      <figure class="p2" style="left:22%;top:-3%;width:31%;height:33.8%;clip-path:polygon(12.9% 0%, 80.65% 0%, 100% 90.83%, 0% 100%);--d:0.14s"><img src="/tiles/compactor.webp" alt="" /><figcaption>Dumpster staging</figcaption></figure>
+      <figure class="p3" style="left:47%;top:-3%;width:30%;height:30.7%;clip-path:polygon(0% 0%, 100% 0%, 76.67% 94.46%, 20% 100%);--d:0.21s"><img src="/tiles/wash.webp" alt="" /><figcaption>Pressure washing</figcaption></figure>
+      <figure class="p4" style="left:70%;top:-3%;width:33%;height:29%;clip-path:polygon(21.21% 0%, 100% 0%, 100% 88.62%, 0% 100%);--d:0.28s"><img src="/tiles/cleanup.webp" alt="" /><figcaption>Trash area cleanup</figcaption></figure>
+      <figure class="p5" style="left:-3%;top:31.1%;width:22%;height:40.1%;clip-path:polygon(0% 5.49%, 100% 0%, 81.82% 100%, 0% 96.41%);--d:0.35s"><img src="/tiles/odor.webp" alt="" /><figcaption>Odor reduction</figcaption></figure>
+      <figure class="p6" style="left:15%;top:25.1%;width:70%;height:51.7%;clip-path:polygon(5.71% 11.61%, 91.43% 0%, 100% 100%, 0% 89.17%);--d:0.00s"><img src="/tiles/drive-dusk.webp" alt="" /></figure>
+      <figure class="p7" style="left:79%;top:22.7%;width:24%;height:55.54%;clip-path:polygon(0% 4.32%, 100% 0%, 100% 100%, 25% 97.41%);--d:0.42s"><img src="/tiles/chute.webp" alt="" /><figcaption>Chute room</figcaption></figure>
+      <figure class="p8" style="left:-3%;top:69.76%;width:27%;height:33.24%;clip-path:polygon(0% 0%, 100% 6.5%, 77.78% 100%, 0% 100%);--d:0.49s"><img src="/tiles/trashout.webp" alt="" /><figcaption>Trash out</figcaption></figure>
+      <figure class="p9" style="left:18%;top:71.92%;width:29%;height:31.08%;clip-path:polygon(20.69% 0%, 79.31% 4.38%, 100% 100%, 0% 100%);--d:0.56s"><img src="/tiles/cardboard.webp" alt="" /><figcaption>Waste sorting</figcaption></figure>
+      <figure class="p10" style="left:41%;top:73.28%;width:23%;height:29.72%;clip-path:polygon(0% 0%, 100% 6.19%, 82.61% 100%, 26.09% 100%);--d:0.63s"><img src="/tiles/organics.webp" alt="" /><figcaption>Organics</figcaption></figure>
+      <figure class="p11" style="left:60%;top:75.12%;width:29%;height:27.88%;clip-path:polygon(13.79% 0%, 79.31% 5.45%, 100% 100%, 0% 100%);--d:0.70s"><img src="/tiles/bluebag.webp" alt="" /><figcaption>Green/Blue bag</figcaption></figure>
+      <figure class="p12" style="left:83%;top:76.64%;width:20%;height:26.36%;clip-path:polygon(0% 0%, 100% 6.07%, 100% 100%, 30% 100%);--d:0.77s"><img src="/tiles/drive-dawn.webp" alt="" /><figcaption>Driving the route</figcaption></figure>
+      <svg class="gutters" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M-3 33.3 L103 22.7 M-3 69.76 L103 78.24 M26 -3 L22 30.8 M47 -3 L53 27.7 M77 -3 L70 26 M19 31.1 L15 71.2 M79 25.1 L85 76.8 M24 71.92 L18 103 M41 73.28 L47 103 M64 75.12 L60 103 M83 76.64 L89 103" /></svg>
+    </div>
+    <div class="title-logo">
+      <img src="/ally-logo.svg" alt="Ally Waste" />
+      <h1 class="lockup" aria-label="Grand Trash Auto: Mile High City"><span class="wordmark"><span>grand</span><span>trash</span><span>auto</span></span><span class="city">Mile High City</span></h1>
+    </div>
+    <p class="press" id="press">Loading…</p>
+  </section>
+
+  <!-- The home screen: the lobby card and the crew sidebar, one row, one height. -->
+  <div class="home">
+  <section id="lobby" class="panel lobby">
+    <header class="brand">
+      <img src="/ally-logo.svg" alt="Ally Waste" />
+      <span>Arcade</span>
+    </header>
+    <h1 class="lockup" aria-label="Grand Trash Auto: Mile High City"><span class="wordmark"><span>grand</span><span>trash</span><span>auto</span></span><span class="city">Mile High City</span></h1>
+    <div class="services-row"><div class="services" id="services"></div></div>
+    <button class="btn start" id="startBtn">Start shift</button>
+  </section>
+
+  <!-- The crew, beside the lobby: how to join, and who holds which seat. -->
+  <aside id="crewSide" class="crew-side">
+    <div class="join">
+      <canvas id="qr" width="220" height="220"></canvas>
+      <div>
+        <div class="muted">Scan to join</div>
+        <div class="url" id="joinUrl"></div>
+        <div class="code pixel" id="roomCode">····</div>
+      </div>
+    </div>
+    <div class="slots" id="slots"></div>
+  </aside>
+  </div>
+
+  <!-- Mode pick (after the cover): Friendly or VS. The lobby's way back to it, and VS's notices. -->
+  <section id="modePick" class="mode-pick hidden" aria-label="Mode">
+    <button class="mode-tile" data-mode="friendly"><b>Friendly</b><span>One truck, one crew</span></button>
+    <button class="mode-tile vs" data-mode="vs"><b>VS</b><span>Two trucks, one town</span></button>
+  </section>
+  <button id="modeBack" class="mode-back">Friendly</button>
+  <div id="vsNotice" class="vs-notice hidden"></div>
+
+  <section id="results" class="panel results hidden">
+    <h2 class="chrome" id="resultTitle">Shift complete</h2>
+    <div class="final pixel" id="finalScore">0</div>
+    <div class="breakdown" id="breakdown"></div>
+    <div class="save-row" id="saveRow">
+      <input id="initials" class="initials" placeholder="AAA" maxlength="3" aria-label="Your initials" autocomplete="off" spellcheck="false" autocapitalize="characters" />
+      <button class="btn start" id="saveBtn">Save score</button>
+    </div>
+    <div class="rank" id="rank"></div>
+    <button class="btn start" id="againBtn">Next crew</button>
+  </section>
+
+  <section id="vsResults" class="panel results vs-results hidden">
+    <h2 class="chrome" id="vsWinner"></h2>
+    <div class="vs-final" id="vsFinal"></div>
+    <div class="paused-row">
+      <button class="btn start" id="vsAgainBtn">Play again</button>
+      <button class="btn ghost" id="vsModesBtn">Modes</button>
+    </div>
+  </section>
+
+  <aside id="board" class="board">
+    <h3>Top crews</h3>
+    <ol id="boardList"></ol>
+  </aside>
+
+  <script>
+    // The cover is on screen before the game behind it has loaded. A press
+    // that comes early is remembered here and acted on as soon as it can be.
+    for (const kind of ["pointerdown", "keydown"]) addEventListener(kind, () => (window.pressedEarly = true), { once: true, capture: true });
+  </script>
+  <script type="module" src="/src/host/main.js"></script>
+</body>
+</html>

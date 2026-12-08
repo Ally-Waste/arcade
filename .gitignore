@@ -13,3 +13,10 @@ __pycache__/
 # Scrappy's Quest's baked art sheets and their manifest (made by the build).
 public/scrappys-quest/atlas
 scrappys-quest/src/generated
+
+# Grand Trash Auto's songs are licensed and never committed: drop them in locally (see its public/music/README.txt).
+games/grand-trash-auto/public/music/*.m4a
+# Its test lab's saved shifts and lab tables (games/grand-trash-auto/tools/README.md).
+games/grand-trash-auto/lab/
+games/grand-trash-auto/traces/
+games/grand-trash-auto/clips/
