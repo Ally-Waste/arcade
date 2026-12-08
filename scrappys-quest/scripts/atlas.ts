@@ -88,6 +88,11 @@ function isRig(key: string) {
   return key.startsWith('rigs/') && !key.includes('/portrait');
 }
 
+// The townspeople are baked twice: whole, for the talk panel, and as a rig, to stand in town.
+function isStaff(key: string) {
+  return key.startsWith('npcs/');
+}
+
 function listSvgs(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const path = join(dir, e.name);
@@ -177,12 +182,15 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 async function splitRig(key: string, source: string, gear: boolean) {
   const id = key.split('/').pop() as string;
   const { root, children } = splitSvg(source);
-  const [vx = 0, vy = 0, size = 512] = (attr(root, 'viewBox') ?? '0 0 512 512').split(/[\s,]+/).map(Number);
+  const [vx = 0, vy = 0, size = 512, height = size] = (attr(root, 'viewBox') ?? '0 0 512 512').split(/[\s,]+/).map(Number);
   const defs = children.filter((c) => c.startsWith('<defs')).join('');
-  const groups = children.filter((c) => c.startsWith('<g') && attr(c, 'id'));
+  // A part hidden in the whole picture (closed eyelids) is still drawn as a part.
+  const groups = children.filter((c) => c.startsWith('<g') && attr(c, 'id')).map((c) => c.replace(/^(<g[^>]*?) display="none"/, '$1'));
   const sprites: Sprite[] = [];
-  const rig: Rig = { id, size, groundX: size / 2, groundY: size === 768 ? 740 : 490, parts: [] };
-  const box = `${vx} ${vy} ${size} ${size}`;
+  // Square rigs stand a little above their bottom edge; anything else stands on it.
+  const groundY = height !== size ? height : size === 768 ? 740 : 490;
+  const rig: Rig = { id, size, groundX: size / 2, groundY, parts: [] };
+  const box = `${vx} ${vy} ${size} ${height}`;
   // Each drawn part and its visible bounds in viewBox units, for the gear icon.
   const shown: { g: string; x: number; y: number; width: number; height: number }[] = [];
   const renders = await Promise.all(groups.map((g) => rasterize(`<svg xmlns="${SVG_NS}" viewBox="${box}">${defs}${g}</svg>`)));
@@ -298,6 +306,9 @@ async function bakeFile(key: string, source: string): Promise<Baked> {
   if (isRig(key) || gear) {
     const { rig, sprites } = await splitRig(key, source, gear);
     baked = { group, sprites, rig, gear };
+  } else if (isStaff(key)) {
+    const { rig, sprites } = await splitRig(key, source, false);
+    baked = { group, sprites: [{ key, extrude: false, ...(await rasterize(source)) }, ...sprites], rig };
   } else baked = { group, sprites: [{ key, extrude: key.startsWith('tiles/'), ...(await rasterize(source)) }] };
   const header = Buffer.from(JSON.stringify({ ...baked, sprites: baked.sprites.map(({ data: _, ...s }) => s) }));
   const length = Buffer.alloc(4);

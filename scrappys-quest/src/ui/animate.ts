@@ -7,6 +7,44 @@ import type { Pose } from './rig-sprite';
 const sin = Math.sin;
 const ease = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 
+// The townspeople at HQ: they breathe, look about, blink and fidget, each to its own rhythm (seed).
+// Parts a drawing doesn't have are skipped, so one pose serves them all.
+export function staffPose(t: number, seed: number): Pose {
+  const at = t + seed * 2.3;
+  const breath = sin(at * 2.4);
+  const lift = -1.6 * breath;
+  const torso = { sy: 1 + breath * 0.018 };
+  // A short burst every so often: a wave, an ear twitch, a tap on the counter.
+  const burst = (every: number, offset: number, length: number) => {
+    const p = (at + offset) % every;
+    return p < length ? sin((p / length) * Math.PI) : 0;
+  };
+  const wave = burst(7, 0, 1.4);
+  const sip = burst(9, 4, 1.8);
+  const twitch = burst(5, 2, 0.5);
+  const tap = burst(6, 1, 0.9);
+  const eyes = (at * 1.1) % 3.7 < 0.13 ? 1 : 0;
+  const head = { rot: sin(at * 0.9) * 2.5, dy: lift };
+  const sparkle = (n: number) => ({ sx: 0.75 + 0.25 * sin(at * 3 + n * 2), sy: 0.75 + 0.25 * sin(at * 3 + n * 2) });
+  return {
+    parts: {
+      body: torso,
+      chest: torso,
+      head,
+      blink: { ...head, sx: eyes, sy: eyes },
+      armBack: { dy: lift, rot: sin(at * 1.7) * 2 + wave * sin(at * 11) * 9 },
+      armFront: { dy: lift, rot: sin(at * 1.4 + 1) * 2 - sip * 7 },
+      tail: { rot: sin(at * 3.1) * 7 },
+      earBack: { dy: lift, rot: sin(at * 0.9) * 2.5 - twitch * 9 },
+      earFront: { dy: lift, rot: sin(at * 0.9) * 2.5 + twitch * 6 },
+      paws: { dy: -4 * tap * Math.abs(sin(at * 9)) },
+      sparkle1: sparkle(1),
+      sparkle2: sparkle(2),
+      sparkle3: sparkle(3),
+    },
+  };
+}
+
 function idle(t: number): Pose {
   const b = sin(t * 3.2);
   return {
