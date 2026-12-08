@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.DS_Store
+*.tgz
+*.tar.gz
+tools/*.blend1
+tools/*-review.png
+tools/.cache/
+.claude/worktrees/
+__pycache__/
+.wrangler/
+
+# Scrappy's Quest's baked art sheets and their manifest (made by the build).
+public/scrappys-quest/atlas
+scrappys-quest/src/generated

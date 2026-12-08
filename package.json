@@ -1,0 +1,49 @@
+{
+  "name": "ally-arcade",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "body:lab": "vite -c tools/body-lab.vite.config.js",
+    "dev:junk-run": "vite --config games/junk-run/vite.config.js",
+    "dev:route-rush": "vite --config games/route-rush/vite.config.js",
+    "build": "vite build && vite build --config games/junk-run/vite.config.js && vite build --config games/route-rush/vite.config.js",
+    "preview": "vite preview --host 127.0.0.1",
+    "dev:worker": "npm run build && wrangler d1 migrations apply LEADERBOARD_DB --local && wrangler dev --local --ip 127.0.0.1",
+    "test": "node --test tests/*.test.js games/junk-run/tests/*.test.js games/route-rush/tests/*.test.js packages/*/test/*.test.js && vitest run --root scrappys-quest",
+    "measure": "node tools/measure.mjs",
+    "music": "FFMPEG=${FFMPEG:-ffmpeg} node tools/music/render.mjs",
+    "music:verify": "node tools/music/verify-music.mjs",
+    "quest:check": "vite-node scrappys-quest/scripts/bake.ts && tsc -p scrappys-quest",
+    "quest:atlas": "vite-node scrappys-quest/scripts/bake.ts",
+    "quest:balance": "vite-node scrappys-quest/scripts/balance.ts",
+    "junk-run:extract": "node games/junk-run/tools/extract-district.mjs",
+    "junk-run:music": "FFMPEG=${FFMPEG:-ffmpeg} node games/junk-run/tools/music/render.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.0",
+    "@fontsource/fredoka": "5.3.0",
+    "@fontsource/lilita-one": "5.3.0",
+    "@mediapipe/tasks-vision": "^1.1.1",
+    "geist": "^1.5.1",
+    "phaser": "4.2.1",
+    "three": "^0.180.0",
+    "three-junk": "npm:three@0.186.1"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^22.10.0",
+    "fast-png": "^8.0.0",
+    "maxrects-packer": "^3.0.0",
+    "playwright-core": "^1.57.0",
+    "typescript": "7.0.2",
+    "vite": "^7.1.0",
+    "vite-node": "^3.2.4",
+    "vitest": "^3.2.4",
+    "wrangler": "^4.153.0"
+  },
+  "workspaces": [
+    "packages/*"
+  ]
+}

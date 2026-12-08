@@ -1,0 +1,12 @@
+.body-cam { position: absolute; right: 14px; bottom: 14px; z-index: 9; display: grid; gap: 10px; justify-items: end; width: clamp(140px, 15%, 260px); pointer-events: none; }
+.body-cam.waiting { top: 14px; bottom: auto; width: clamp(220px, 24%, 400px); }
+.body-feed { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-button); background: rgba(32, 32, 32, 0.55); box-shadow: 0 0 0 1px var(--line), 0 10px 30px rgba(0, 0, 0, 0.35); }
+.body-feed video, .body-feed canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.body-feed video { opacity: 0.8; }
+.body-cue { position: relative; overflow: hidden; padding: 10px 14px; border-radius: var(--r-button); background: rgba(32, 32, 32, 0.78); font: clamp(18px, 1.8vw, 30px)/1 var(--pixel); color: var(--ink); white-space: nowrap; }
+.body-cue i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--green); transform-origin: left; transform: scaleX(var(--progress, 0)); }
+.body-private { margin: 0; font-size: 12px; color: var(--ink-mute); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.body-cam.live .body-private { display: none; }
+.body-stop { pointer-events: auto; padding: 6px 10px; border: 0; border-radius: var(--r-button); background: rgba(32, 32, 32, 0.78); color: var(--ink-mute); font: 12px/1 inherit; cursor: pointer; }
+.body-stop:hover, .body-stop:focus-visible { color: var(--ink); }
+.body-cam:not(.waiting) .body-stop { display: none; }

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Body lab</title>
+    <link rel="icon" href="/favicon.svg" />
+    <style>
+      @font-face {
+        font-family: "Geist Pixel";
+        src: url("/geist-pixel-square.woff2") format("woff2");
+      }
+      :root {
+        --night: #202020;
+        --panel: #2b2b2b;
+        --green: #7eb141;
+        --pale: #daecc8;
+        --ink: #f4f4f4;
+        --mute: rgba(244, 244, 244, 0.6);
+        --warn: #e8a33d;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--night);
+        color: var(--ink);
+        font: 14px/1.35 "Geist Pixel", ui-monospace, monospace;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 340px;
+        gap: 16px;
+        padding: 16px;
+        min-height: 100vh;
+      }
+      @media (max-width: 900px) {
+        body {
+          grid-template-columns: 1fr;
+        }
+      }
+      #stage {
+        position: relative;
+        align-self: start;
+        background: #000;
+        aspect-ratio: 16 / 9;
+      }
+      video,
+      #overlay {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        transform: scaleX(-1);
+      }
+      #flash {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        font-size: clamp(48px, 12vw, 160px);
+        color: var(--pale);
+        text-shadow: 0 0 24px #000;
+        opacity: 0;
+        pointer-events: none;
+      }
+      #flash.on {
+        animation: flash 0.5s ease-out;
+      }
+      @keyframes flash {
+        from {
+          opacity: 1;
+          transform: scale(1.15);
+        }
+        to {
+          opacity: 0;
+          transform: scale(1);
+        }
+      }
+      #prompt {
+        position: absolute;
+        top: 12px;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font-size: clamp(32px, 6vw, 72px);
+        color: var(--warn);
+        text-shadow: 0 0 16px #000;
+      }
+      #calib {
+        position: absolute;
+        bottom: 72px;
+        left: 50%;
+        transform: translateX(-50%);
+        text-align: center;
+        font-size: 28px;
+        text-shadow: 0 0 12px #000;
+      }
+      #calib progress {
+        width: 240px;
+        accent-color: var(--green);
+      }
+      #lanes {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        bottom: 16px;
+        height: 40px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 4px;
+      }
+      #lanes div {
+        border: 2px solid var(--mute);
+        background: rgba(0, 0, 0, 0.4);
+      }
+      #lanes div.on {
+        background: var(--green);
+        border-color: var(--green);
+      }
+      #marker {
+        position: absolute;
+        top: -6px;
+        bottom: -6px;
+        width: 4px;
+        background: var(--warn);
+        transform: translateX(-50%);
+      }
+      aside {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      button {
+        font: inherit;
+        color: var(--ink);
+        background: var(--panel);
+        border: 1px solid var(--mute);
+        padding: 8px 12px;
+        cursor: pointer;
+      }
+      button[aria-pressed="true"] {
+        background: var(--green);
+        color: #111;
+      }
+      kbd {
+        color: var(--mute);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      td {
+        padding: 2px 0;
+      }
+      td + td {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      #log {
+        background: var(--panel);
+        padding: 8px;
+        height: 220px;
+        overflow-y: auto;
+        margin: 0;
+        font: inherit;
+        white-space: pre;
+      }
+      #status {
+        color: var(--mute);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div id="prompt"></div>
+      <div id="flash"></div>
+      <div id="calib">STAND STILL<br /><progress max="1" value="0"></progress></div>
+      <div id="lanes"><div></div><div></div><div></div><span id="marker"></span></div>
+    </div>
+    <aside>
+      <div class="row">
+        <button id="calibrate">Calibrate <kbd>C</kbd></button>
+        <button id="drill" aria-pressed="false">Drill <kbd>D</kbd></button>
+        <button id="false">False <kbd>F</kbd></button>
+        <button id="download">Log <kbd>L</kbd></button>
+      </div>
+      <div id="status">Loading model</div>
+      <table id="stats"></table>
+      <pre id="log"></pre>
+    </aside>
+    <script type="module" src="./body-lab.js"></script>
+  </body>
+</html>
