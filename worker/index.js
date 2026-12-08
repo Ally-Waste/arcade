@@ -5,18 +5,26 @@
 // (the booth's /?input=body, /?measure=1, /?debug=1) still land on the game.
 import { LEADERBOARD_PREFIX, leaderboard } from "./leaderboard.js";
 import { DOORSTEP_PREFIX, doorstepDash } from "../games/doorstep-dash/server.js";
+import { GTA_PREFIX, grandTrashAuto } from "../games/grand-trash-auto/server.js";
 
 // Doorstep Dash's Durable Objects (its co-op rooms and its leaderboard), bound in wrangler.jsonc.
 export { Room as DoorstepDashRoom, Board as DoorstepDashBoard } from "../games/doorstep-dash/server.js";
+// Grand Trash Auto's room (its big screen and the crew's phones), bound in wrangler.jsonc.
+export { Room as GrandTrashAutoRoom } from "../games/grand-trash-auto/server.js";
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     // Doorstep Dash's rooms and scores. A room's answer is a WebSocket, returned as is: copying it below would drop it.
-    const doorstep = url.pathname.startsWith(DOORSTEP_PREFIX) ? await doorstepDash(request, env) : null;
-    if (doorstep && doorstep.webSocket) return doorstep;
+    // Grand Trash Auto's rooms, presenter page and songs likewise; null for its other files.
+    const game = url.pathname.startsWith(DOORSTEP_PREFIX)
+      ? await doorstepDash(request, env)
+      : url.pathname.startsWith(GTA_PREFIX)
+        ? await grandTrashAuto(request, env)
+        : null;
+    if (game && game.webSocket) return game;
     const response =
-      doorstep ??
+      game ??
       (url.pathname === "/" && url.search
         ? Response.redirect(new URL(`/breezeway-rush/${url.search}`, url), 302)
         : url.pathname.startsWith(LEADERBOARD_PREFIX)
