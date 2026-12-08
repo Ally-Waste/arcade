@@ -15,7 +15,7 @@ import { SLOTS, TILE, type Actor, type Command, type Drop, type World, type Worl
 import { actorAt, saveRun, step } from '../engine/world';
 import { saveCharacter } from '../save';
 import { session } from '../session';
-import { poseFor } from '../ui/animate';
+import { poseFor, staffPose } from '../ui/animate';
 import { frameOf, groupOf, hasArt, loadGroups, releaseGroups, rigGroup } from '../ui/atlas';
 import { RigSprite } from '../ui/rig-sprite';
 import { COLORS, HEIGHT, WIDTH } from '../ui/theme';
@@ -346,7 +346,7 @@ export class GameScene extends Phaser.Scene {
     if (a.kind === 'hero') {
       sprite = new RigSprite(this, a.x, a.y, CLASSES[this.world.character.classId].rig, HERO_SCALE, 1);
     } else if (a.kind === 'npc') {
-      sprite = this.add.image(a.x, a.y, ...frameOf(`npcs/${a.defId}`)).setOrigin(0.5, 1).setScale(0.55);
+      sprite = new RigSprite(this, a.x, a.y, a.defId, 0.55, 1);
       const def = a.npcRole ? NPCS[a.npcRole] : undefined;
       label = text(this, a.x, a.y - 190, def && a.npcRole ? `${def.name}  ·  ${titleFor(a.npcRole, this.world.character.classId)}` : a.defId, { size: 22, weight: 700, color: COLORS.hazardYellow, stroke: COLORS.outline, strokeWidth: 5 });
       mark = text(this, a.x, a.y - 236, '!', { display: true, size: 52, color: COLORS.hazardYellow, stroke: COLORS.outline, strokeWidth: 8 }).setVisible(false);
@@ -413,8 +413,8 @@ export class GameScene extends Phaser.Scene {
       }
       if (v.sprite instanceof RigSprite) {
         v.sprite.setPosition(a.x, a.y).setDepth(depth);
-        v.sprite.setFacing(a.facing);
-        v.sprite.pose(poseFor(a, a.kind === 'hero'));
+        if (a.kind !== 'npc') v.sprite.setFacing(a.facing);
+        v.sprite.pose(a.kind === 'npc' ? staffPose(w.time, a.id) : poseFor(a, a.kind === 'hero'));
         if (a.kind === 'hero') v.sprite.setGear(this.gearIds());
         // Chilled trash looks frosty; champions wear their color.
         if (a.buffs.chill > 0) v.sprite.tint(0xbfe6ff);

@@ -116,7 +116,8 @@ Decals (no collision) are flat ground details: cracks, leaves, painted lines, pu
 - props: `baleStack` (192 × 160, 3×1), `compactor` (384 × 288, 6×2), `yardTruck` (352 × 224, 5×2), `barrels` (128 × 112, 2×1), `lightTower` (96 × 320, 1×1), `container` (320 × 176, 5×2)
 - decals: `hazardLines`, `scuffs`
 
-## NPCs (`npcs/`, plain art, `viewBox 0 0 256 320`, ground at bottom centre, facing the viewer)
+## NPCs (`npcs/`, `viewBox 0 0 256 320`, ground at bottom centre, facing the viewer)
+Each is drawn whole for the talk panel and split into parts to stand in town, so every shape sits in a top-level `<g id="<name>-<part>" data-pivot="x y">`, in drawing order. Parts the idle pose moves (`staffPose` in `src/ui/animate.ts`): `body` and `chest` (breathe), `head`, `blink` (closed eyelids, `display="none"` so the whole picture keeps its eyes open), `armBack`, `armFront`, `tail`, `earBack`, `earFront`, `paws`, `sparkle1`–`3`. `legs` and `counter` stay still.
 - `dispatcher`: Dot the SDM, an owl with a headset and clipboard (gives jobs)
 - `regionalManager`: Rory the RM, a fox in a navy quarter-zip with a tablet (gives jobs)
 - `districtManager`: Dale the DM, a bear in an Ally-green fleece vest with a travel mug (gives jobs)

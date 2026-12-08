@@ -769,7 +769,9 @@ export class HudScene extends Phaser.Scene {
         },
       });
     }
-    const jobs = offer ? [] : QUESTS.filter((q) => q.giver === talk.role && c.quests[q.id]);
+    // A finished job is offered once, for its thank-you; after that it lives in the jobs log (J).
+    const thanked = (q: QuestDef) => c.quests[q.id] === 'done' && c.heard.includes(`${q.id}:done`);
+    const jobs = offer ? [] : QUESTS.filter((q) => q.giver === talk.role && c.quests[q.id] && !thanked(q));
     const labels = { offered: 'New job', active: 'Job', done: 'Done' } as const;
     for (const q of jobs) {
       const state = c.quests[q.id] ?? 'offered';
