@@ -110,7 +110,7 @@ describe('combat and leveling', () => {
     expect(c.level).toBe(6);
     expect(c.statPoints).toBe(15);
     expect(c.skillPoints).toBe(6);
-    expect(canLearn(c, 'strongArm')).toBe('level');
+    expect(canLearn(c, 'rollingTote')).toBe('level');
     expect(canLearn(c, 'cardboardBreakdown')).toBe('prereq');
     expect(learn(c, 'bagToss')).toBe(true);
     expect(learn(c, 'cardboardBreakdown')).toBe(true);

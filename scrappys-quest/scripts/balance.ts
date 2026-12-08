@@ -6,7 +6,7 @@
 // restock drinks, clears most of each zone, kills its boss and takes the exit onward.
 
 import { GEAR_BY_ID } from '../src/content/items';
-import { skillDef } from '../src/content/skills';
+import { classSkills, skillDef } from '../src/content/skills';
 import { ZONES, zoneDef } from '../src/content/zones';
 import { derive, learn, skillRank, spendStat } from '../src/engine/character';
 import { hero } from '../src/engine/combat';
@@ -29,9 +29,19 @@ const BUILD: Record<ClassId, string[]> = {
 };
 const STATS: Record<ClassId, ('muscle' | 'grit' | 'smarts')[]> = { valet: ['smarts', 'grit', 'grit'], tech: ['muscle', 'grit', 'grit'] };
 
+// FOCUS=<skill id> plays a build around that skill instead: it's learned as soon as it opens (with a point in
+// each skill above it), takes every point after that, and is the bot's main attack. Without it the bot only
+// ever leans on the first skill of its build, so this is how to try the others.
+const FOCUS = process.env.FOCUS;
+
 function spendPoints(world: World) {
   const c = world.character;
-  const order = BUILD[c.classId];
+  let order = BUILD[c.classId];
+  if (FOCUS && skillDef(FOCUS).classId === c.classId) {
+    const focus = skillDef(FOCUS);
+    const above = classSkills(c.classId).filter((s) => s.tree === focus.tree && s.tier < focus.tier && skillRank(c, s.id) === 0);
+    order = [FOCUS, ...above.sort((x, y) => x.tier - y.tier).map((s) => s.id), ...order];
+  }
   let guard = 0;
   while (c.skillPoints > 0 && guard++ < 50) {
     let learned = false;

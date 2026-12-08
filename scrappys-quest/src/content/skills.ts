@@ -20,7 +20,8 @@ export interface SkillDef {
 }
 
 export const MAX_RANK = 10;
-export const TIER_LEVELS = [1, 6, 12, 18, 24] as const;
+// The district ends around level 13, so every tier opens by then.
+export const TIER_LEVELS = [1, 3, 6, 9, 12] as const;
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -324,18 +325,19 @@ export function classSkills(classId: ClassId): SkillDef[] {
   return SKILLS.filter((s) => s.classId === classId);
 }
 
-// Base spell damage before Smarts and item bonuses.
+// Base spell damage before Smarts and item bonuses. Bag Toss is the yardstick: a throw that hits many
+// things at once does less per hit than a Bag Toss of the same rank, and costs more.
 export function valetDamage(id: string, rank: number): [number, number] {
   const r = Math.max(1, rank);
   switch (id) {
     case 'bagToss':
       return [Math.round(6 + 2.2 * r), Math.round(9 + 3 * r)];
     case 'cardboardBreakdown':
-      return [Math.round(10 + 5 * r), Math.round(15 + 7 * r)];
+      return [Math.round(5 + 1.8 * r), Math.round(7 + 2.4 * r)];
     case 'rollingTote':
-      return [Math.round(26 + 9 * r), Math.round(36 + 12 * r)];
+      return [Math.round(12 + 4 * r), Math.round(16 + 5.5 * r)];
     case 'fullRoute':
-      return [Math.round(10 + 4 * r), Math.round(14 + 6 * r)];
+      return [Math.round(5 + 2 * r), Math.round(7 + 3 * r)];
     default:
       return [0, 0];
   }

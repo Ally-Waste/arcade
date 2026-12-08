@@ -32,7 +32,7 @@ Third Ally game, after [Scrappy's Clean Sweep](../ally-scrappy-game) (card game)
 | Stats | Muscle 10, Grit 12, Smarts 20 | Muscle 20, Grit 16, Smarts 8 |
 | Trees | Pitch In, throwing from range (Bag Toss, Cardboard Breakdown, Strong Arm, Rolling Tote, Full Route), Cart Crew, valet carts that fight beside you (Valet Cart, Tune-Up, Beep Beep!, Full Fleet, Zero Incidents) | Heavy Lifting (Heavy Lift, Sweep, Break It Down, Bin Toss, Strap Down), Safety First (Toolbox Talk, Dolly Dash, Stay Hydrated, All Stop!, Safety Record) |
 
-Each tree has five skills unlocked at levels 1, 6, 12, 18 and 24, ranked 1–10. A skill needs a point in the one above it.
+Each tree has five skills unlocked at levels 1, 3, 6, 9 and 12 (all open by the end of the district), ranked 1–10. A skill needs a point in the one above it.
 
 ## Equipment (shown on the squirrel)
 
