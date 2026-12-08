@@ -15,9 +15,9 @@ Third Ally game, after [Scrappy's Clean Sweep](../ally-scrappy-game) (card game)
 - **Level up.** XP from cleaning up trash. Each level gives 1 skill point and 3 stat points (Muscle, Grit, Smarts).
 - **Loot.** Trash drops acorns (money), drinks, dispatch radios and gear. Gear comes in Basic, Upgraded (1–2 bonuses), Heavy Duty (3–5 bonuses) and Legendary (hand-made named items).
 - **Town.** Ally Headquarters. Click a townsperson to talk: each has a greeting, gossip that changes as you clear the district, and jobs. A **!** over a head means a job on offer, a **?** means a thank-you waiting. A job goes in your jobs log (J) only once you accept it, though cleaning up its boss finishes it either way.
-  - **Dot, SDM** (an owl): the first jobs, at Maple Court and Oak Hollow.
+  - **Dot, SDM** (an owl; an RM to a Valet, whose manager is the DM): the first jobs, at Maple Court and Oak Hollow.
   - **Rory, RM** (a fox): the Chute Tunnels and Pinecone Point jobs.
-  - **Dale, DM** (a bear): the Compactor Yard job, and the Route Audit side job (light every dispatch beacon).
+  - **Dale, DM** (a bear; an RM to a Tech, whose manager is the SDM): the Compactor Yard job, and the Route Audit side job (light every dispatch beacon).
   - **Buck, Fleet & Safety** (a beaver): buys and sells gear; new stock every trip back.
   - **Hazel, Kitchen** (a rabbit): water, coffee, sports drinks and radios.
   - The crew lockers (stash) and the dispatch beacon (fast travel). A dispatch radio calls a ride back to HQ and back out again. J opens the jobs log.

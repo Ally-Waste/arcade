@@ -4,7 +4,7 @@ import { audio } from '../audio';
 import { CLASSES, MAX_LEVEL, xpToNext } from '../content/classes';
 import { BELT_ORDER, CONSUMABLES, GEAR_BY_ID, LEGENDARIES, RARITY_COLORS, RARITY_NAMES, STAT_LABELS } from '../content/items';
 import { MAX_RANK, TIER_LEVELS, classSkills, skillDef } from '../content/skills';
-import { NPCS, linesFor, newsFor } from '../content/npcs';
+import { NPCS, linesFor, newsFor, titleFor } from '../content/npcs';
 import { QUESTS, type QuestDef, zoneDef } from '../content/zones';
 import { canLearn, compareGear, derive, learn, skillRank, spendStat } from '../engine/character';
 import { acceptQuest, hero } from '../engine/combat';
@@ -377,7 +377,7 @@ export class HudScene extends Phaser.Scene {
           this.tweens.add({ targets: r, alpha: 0, delay: 2600, duration: 500, onComplete: () => r.destroy() });
           this.say(`${q.name}: +${q.acorns} acorns, +${q.skillPoints} skill point${q.skillPoints > 1 ? 's' : ''}`, COLORS.gold, 30);
           const next = QUESTS.find((x) => this.world.character.quests[x.id] === 'offered' && !x.side);
-          if (next) this.say(`${NPCS[next.giver].name} (${NPCS[next.giver].title}) has a new job for you at HQ.`, COLORS.hazardYellow, 26);
+          if (next) this.say(`${NPCS[next.giver].name} (${titleFor(next.giver, this.world.character.classId)}) has a new job for you at HQ.`, COLORS.hazardYellow, 26);
         }
         break;
       }
@@ -749,7 +749,7 @@ export class HudScene extends Phaser.Scene {
     if (!talk) return;
     const c = this.world.character;
     const def = NPCS[talk.role];
-    const p = this.frame(20, 50, 1000, 780, `${def.name}  ·  ${def.title}`, 'talk');
+    const p = this.frame(20, 50, 1000, 780, `${def.name}  ·  ${titleFor(talk.role, c.classId)}`, 'talk');
     p.add(art(this, 190, 330, def.art, 230, 290));
     if (talk.heading) p.add(text(this, 360, 130, talk.heading, { display: true, size: 30, color: COLORS.allyGreenDark, stroke: COLORS.cream, shadow: false, originX: 0, originY: 0, wrap: 620, align: 'left' }));
     p.add(text(this, 360, talk.heading ? 180 : 140, `"${talk.line}"`, { size: 27, weight: 600, color: COLORS.ink, wrap: 620, align: 'left', originX: 0, originY: 0 }));
@@ -820,7 +820,7 @@ export class HudScene extends Phaser.Scene {
       const giver = NPCS[q.giver];
       const y = 120 + i * 118;
       p.add(text(this, 70, y, `${q.name}${done ? '  (done)' : ''}`, { display: true, size: 28, color: done ? COLORS.allyGreenDark : COLORS.ink, stroke: COLORS.cream, shadow: false, originX: 0, originY: 0 }));
-      p.add(text(this, 950, y + 4, `${giver.name} · ${giver.title}${q.side ? ' · side job' : ''}`, { size: 20, weight: 700, color: COLORS.muted, originX: 1, originY: 0 }));
+      p.add(text(this, 950, y + 4, `${giver.name} · ${titleFor(q.giver, c.classId)}${q.side ? ' · side job' : ''}`, { size: 20, weight: 700, color: COLORS.muted, originX: 1, originY: 0 }));
       p.add(text(this, 70, y + 40, done ? q.thanks : q.brief, { size: 20, weight: 600, color: COLORS.muted, wrap: 880, align: 'left', originX: 0, originY: 0 }));
     });
     if (c.overtimeUnlocked && c.difficulty === 'normal') {

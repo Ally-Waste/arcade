@@ -67,7 +67,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     pack: [2, 4],
     stagger: 0.25,
   },
-  trashPanda: { id: 'trashPanda', name: 'Trash Panda', rig: 'trashPanda', scale: 0.25, radius: 22, hp: 9, speed: 255, xp: 30, ai: 'thief', moves: [melee([1, 3], 60, 0.25, 1.3)], pack: [3, 5], stagger: 0.3 },
+  boxBandit: { id: 'boxBandit', name: 'Box Bandit', rig: 'boxBandit', scale: 0.25, radius: 22, hp: 9, speed: 255, xp: 30, ai: 'thief', moves: [melee([1, 3], 60, 0.25, 1.3)], pack: [3, 5], stagger: 0.3 },
 
   overflow: {
     id: 'overflow',

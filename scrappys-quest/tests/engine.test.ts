@@ -4,14 +4,14 @@ import { describe, expect, test } from 'vitest';
 
 import { xpToNext } from '../src/content/classes';
 import { GEAR_BY_ID } from '../src/content/items';
-import { markFor } from '../src/content/npcs';
+import { markFor, titleFor } from '../src/content/npcs';
 import { BEACON_ZONES, ZONES } from '../src/content/zones';
 import { canLearn, compareGear, derive, gainXp, learn, newCharacter } from '../src/engine/character';
 import { acceptQuest, completeQuest, damageMonster, hero, spawnMonster } from '../src/engine/combat';
 import { findPath, reachable } from '../src/engine/grid';
 import { addItem, equipFromInventory, sortBelt } from '../src/engine/inventory';
 import { makeConsumable, makeGear } from '../src/engine/items';
-import { TILE, type Command, type World } from '../src/engine/types';
+import { TILE, type Command, type NpcRole, type World } from '../src/engine/types';
 import { createWorld, enterZone, saveRun, step, useRadio } from '../src/engine/world';
 import { generateZone } from '../src/engine/zonegen';
 import { loadCharacters } from '../src/save';
@@ -313,6 +313,11 @@ describe('headquarters', () => {
     expect(c.quests.q2).toBe('done');
     expect(c.quests.q3).toBe('offered');
     expect(markFor('rm', c)).toBe('!');
+  });
+
+  test('the manager who is not yours is an RM to you', () => {
+    expect(['sdm', 'rm', 'dm'].map((r) => titleFor(r as NpcRole, 'valet'))).toEqual(['RM', 'RM', 'DM']);
+    expect(['sdm', 'rm', 'dm'].map((r) => titleFor(r as NpcRole, 'tech'))).toEqual(['SDM', 'RM', 'RM']);
   });
 
   test('the Route Audit side job pays out when the last beacon is lit, without touching the main jobs', () => {
