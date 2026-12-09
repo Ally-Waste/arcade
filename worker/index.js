@@ -4,6 +4,7 @@
 // The root used to be Breezeway Rush, so links into it that carry a query
 // (the booth's /?input=body, /?measure=1, /?debug=1) still land on the game.
 import { LEADERBOARD_PREFIX, leaderboard } from "./leaderboard.js";
+import { ranged } from "./ranged.js";
 import { DOORSTEP_PREFIX, doorstepDash } from "../games/doorstep-dash/server.js";
 import { GTA_PREFIX, grandTrashAuto } from "../games/grand-trash-auto/server.js";
 
@@ -29,9 +30,17 @@ export default {
         ? Response.redirect(new URL(`/breezeway-rush/${url.search}`, url), 302)
         : url.pathname.startsWith(LEADERBOARD_PREFIX)
           ? await leaderboard(request, env)
-          : await env.ASSETS.fetch(request));
+          : url.pathname.startsWith("/previews/") && url.pathname.endsWith(".mp4")
+            ? await previewVideo(request, env)
+            : await env.ASSETS.fetch(request));
     const headers = new Headers(response.headers);
     headers.set("X-Robots-Tag", "noindex, nofollow");
     return new Response(response.body, { status: response.status, headers });
   },
 };
+
+// The gallery cards' loops, which a game's link preview also plays.
+async function previewVideo(request, env) {
+  const response = await env.ASSETS.fetch(request);
+  return response.ok ? ranged(request, response) : response;
+}

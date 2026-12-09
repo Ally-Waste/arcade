@@ -19,11 +19,15 @@ test("a game's page gets its own card, in place of any it had", () => {
   assert.match(html, /<meta property="og:url" content="https:\/\/arcade\.allywaste\.com\/grand-trash-auto\/" \/>/);
   assert.match(html, /<meta property="og:title" content="Grand Trash Auto" \/>/);
   assert.match(html, /Grand Trash Auto by Mani Kandan\./);
+  assert.match(html, /<meta property="og:video" content="https:\/\/arcade\.allywaste\.com\/previews\/grand-trash-auto\.h264\.mp4" \/>/);
+  assert.match(html, /<meta property="og:video:type" content="video\/mp4" \/>/);
   assert.ok(html.indexOf("og:title") < html.indexOf("</head>"));
 });
 
 test("the gallery's card is the arcade's, and text is escaped", () => {
-  assert.match(withLinkTags("<head></head>", linkCard()), /og:url" content="https:\/\/arcade\.allywaste\.com\/"/);
+  const gallery = withLinkTags("<head></head>", linkCard());
+  assert.match(gallery, /og:url" content="https:\/\/arcade\.allywaste\.com\/"/);
+  assert.doesNotMatch(gallery, /og:video/);
   const html = withLinkTags("<head></head>", linkCard({ slug: "s", title: `A "B" & C`, author: "D" }));
   assert.match(html, /og:title" content="A &quot;B&quot; &amp; C"/);
 });
