@@ -40,3 +40,15 @@ test("every game has its page, its preview media, and a card crediting its autho
   }
   assert.ok(readFileSync(new URL("../index.html", import.meta.url), "utf8").includes("<!-- games -->"));
 });
+
+test("a card's loop answers Range, so Safari and Messages' link previews can play it", async () => {
+  const path = "/previews/grand-trash-auto.h264.mp4";
+  const response = await worker.fetch(new Request(`https://arcade.allywaste.com${path}`, { headers: { Range: "bytes=0-4" } }), { ASSETS: assets });
+  assert.equal(response.status, 206);
+  assert.equal(response.headers.get("content-range"), `bytes 0-4/${`asset ${path}`.length}`);
+  assert.equal(response.headers.get("accept-ranges"), "bytes");
+  assert.equal(await response.text(), "asset");
+  const whole = await visit(path);
+  assert.equal(whole.status, 200);
+  assert.equal(whole.headers.get("accept-ranges"), "bytes");
+});

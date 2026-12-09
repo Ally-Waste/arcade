@@ -10,6 +10,7 @@
 // so rooms answer 503 there and the big screen plays with the CPU in every seat.
 // A plain class, not extending Cloudflare's DurableObject base, so the arcade's Node tests can load this file.
 import { MODES, seatsFor } from "./src/shared/teams.js";
+import { ranged } from "../../worker/ranged.js";
 
 export const GTA_PREFIX = "/grand-trash-auto/";
 const ROOMS = "/grand-trash-auto/api/rooms";
@@ -55,25 +56,6 @@ export async function grandTrashAuto(request, env) {
     return response.ok ? ranged(request, response) : response;
   }
   return null;
-}
-
-// The asset store ignores Range, and a song that cannot be seeked starts at 0:00 instead of its highlight.
-async function ranged(request, response) {
-  const headers = new Headers(response.headers);
-  headers.set("Accept-Ranges", "bytes");
-  const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("Range") ?? "");
-  if (!m || (!m[1] && !m[2])) return new Response(response.body, { status: response.status, headers });
-  const body = await response.arrayBuffer();
-  const size = body.byteLength;
-  const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
-  const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
-  if (start >= size || start > end) {
-    headers.set("Content-Range", `bytes */${size}`);
-    return new Response(null, { status: 416, headers });
-  }
-  headers.set("Content-Range", `bytes ${start}-${end}/${size}`);
-  headers.set("Content-Length", String(end - start + 1));
-  return new Response(body.slice(start, end + 1), { status: 206, headers });
 }
 
 // One room per four-letter code. The screen joins with ?as=host; phones with their own id, and take a seat with
