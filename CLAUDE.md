@@ -29,5 +29,5 @@ First real phone (2026-10-26, Nick's iPhone, iOS 18.7 Safari, 402×714@3x, arcad
 
 - `npm test` runs the sim and route tests. `npm run build` must pass before a PR.
 - Measure after any rendering change. A green build is not proof.
-- The site root is the gallery; the game is at `/breezeway-rush/`. The gallery must never load three.js or game code. Add a game with one entry in `src/games.js` and `node tools/capture-preview.mjs <slug>`.
+- The site root is the gallery; the game is at `/breezeway-rush/`. The gallery must never load three.js or game code. Add a game with one entry in `src/games.js`, `node tools/capture-preview.mjs <slug>` and `node tools/link-images.mjs`.
 - Keep the page simple. No eyebrow labels, no explanatory text that the game can show by playing.

@@ -5,8 +5,9 @@
 // game data ships to the browser.
 // build: a game that is its own Vite root, built by its own config into
 // dist/<slug>/ (npm run build runs it after the site's pass).
+// blurb: what a shared link to the game says (src/link-meta.js has the default).
 export const GAMES = [
-  { slug: "breezeway-rush", title: "Breezeway Rush", author: "Nick Randall" },
+  { slug: "breezeway-rush", title: "Breezeway Rush", author: "Nick Randall", blurb: "Good, clean fun. Ally Waste’s valet trash runner." },
   { slug: "scrappys-quest", title: "Scrappy's Quest", author: "Matthew Williamson" },
   { slug: "junk-run", title: "Junk Run", author: "Nick Randall", build: "games/junk-run/vite.config.js" },
   { slug: "route-rush", title: "Route Rush", author: "Ethan Salisbury", build: "games/route-rush/vite.config.js" },
