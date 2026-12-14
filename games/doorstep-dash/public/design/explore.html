@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#262626">
+<title>Doorstep Dash · Explore the maps</title>
+<!-- The map explorer (Dec 2026): a list of the route map and every stop on the left, and the one picked on the right,
+     in a free camera to orbit, pan and zoom. Each view is the map or level sandbox in view-only mode (?view=1: no Mark up,
+     no saving, nothing sent anywhere), so it always shows the game exactly as it is on this site. Opened from Settings.
+     Every link here is relative, so it works on the site's top level and from a /doorstep-dash/ folder alike. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Rubik:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="explore.css">
+</head>
+<body>
+<aside id="side">
+  <div class="top">
+    <p class="eyebrow">Doorstep Dash</p>
+    <h1>Explore the maps</h1>
+    <p class="how">Drag to move. Scroll or pinch to zoom. Right-drag or two fingers to turn and tilt.</p>
+  </div>
+  <label class="pick"><span class="sr">Choose a map</span><select id="pick"></select></label>
+  <nav id="list" aria-label="Maps"></nav>
+  <a class="back" href="../">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to game</a>
+</aside>
+<main id="stage">
+  <iframe id="view" title="Map view" allow="fullscreen"></iframe>
+</main>
+<script src="explore.js"></script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+/* The map explorer: the game's night panels, Rubik headings and Geist text, in the Ally palette. */
+:root{
+  --green:#7eb141; --green-deep:#598227; --olive:#424c00; --pale:#ddeccb; --gray:#e6e6e6; --red:#e7000b; --rust:#a3452a; --gold:#e8b923;
+  --night:#262626; --night-2:#2b2b2b; --night-3:#202020;
+  --ink:#ffffff; --ink-mute:rgba(244,244,244,.7); --ink-faint:rgba(244,244,244,.5); --line:rgba(255,255,255,.12);
+  --heading:'Rubik','Helvetica Neue',Arial,sans-serif; --sans:'Geist',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  --r-button:8px; --r-block:12px;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:grid;grid-template-columns:288px 1fr;background:var(--night);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
+
+#side{display:flex;flex-direction:column;gap:14px;min-height:0;padding:22px 16px 18px;background:var(--night-3);border-right:1px solid var(--line);
+  padding-left:max(16px, env(safe-area-inset-left,0px))}
+.eyebrow{margin:0 0 6px;font:700 11px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--green)}
+h1{margin:0;font:800 26px/1.1 var(--heading);letter-spacing:-.01em}
+.how{margin:10px 0 0;font-size:13px;line-height:1.45;color:var(--ink-mute)}
+
+#list{display:flex;flex-direction:column;gap:4px;overflow:auto;min-height:0;margin:0 -4px;padding:0 4px}
+#list a{display:block;padding:10px 12px 10px 14px;border-radius:var(--r-button);color:var(--ink);text-decoration:none;position:relative}
+#list a b{display:block;font:600 15px/1.25 var(--sans)}
+#list a small{display:block;margin-top:3px;font-size:12px;color:var(--ink-faint)}
+#list a:hover{background:rgba(255,255,255,.06)}
+#list a[aria-current]{background:var(--green-deep)}
+#list a[aria-current] small{color:var(--pale)}
+#list a[aria-current]::before{content:'';position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--gold)}
+#list a:first-child{margin-bottom:6px}
+#list a:first-child::after{content:'';position:absolute;left:12px;right:12px;bottom:-6px;height:1px;background:var(--line)}
+#list a:focus-visible,.back:focus-visible,#pick:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+
+.back{margin-top:auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 16px;border-radius:var(--r-button);
+  background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink);font:600 14px/1 var(--sans);text-decoration:none}
+.back:hover{background:rgba(255,255,255,.14)}
+.back svg{width:16px;height:16px;flex:none}
+
+.pick{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#pick{width:100%;appearance:none;-webkit-appearance:none;padding:10px 36px 10px 12px;border:0;border-radius:var(--r-button);background:var(--green-deep);color:#fff;
+  font:600 15px/1.2 var(--sans);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 12px center}
+
+#stage{position:relative;min-width:0;min-height:0;background:var(--pale)}
+#view{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+
+/* phones: the list folds into a bar across the top, with a dropdown and Back */
+@media (max-width:720px){
+  body{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  #side{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 16px;padding-top:max(10px, env(safe-area-inset-top,0px));border-right:0;border-bottom:1px solid var(--line)}
+  .top{flex:1 1 100%;display:flex;align-items:baseline;gap:10px}
+  .eyebrow{margin:0;font-size:10px}
+  h1{font-size:18px}
+  .how,#list{display:none}
+  .pick{display:block;flex:1;min-width:0}
+  .back{margin:0;padding:10px 12px;font-size:13px}
+}

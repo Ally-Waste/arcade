@@ -12,6 +12,7 @@ The communities are inspired by Ally Waste properties. Their names and layouts a
 
 - `index.html`: the whole game. Three.js r128 comes from a CDN, and every script is classic, so Vite copies the page as is.
 - `public/avatars.js`, `public/vendor/`: the crew's animal portraits and the QR-code library.
+- `public/design/`: the map explorer (`explore.html`, linked from Settings as "Explore the maps"): the route map and every stop in 3D, view-only, one at a time. `map-sandbox.*` and `level-sandbox.*` load the game page and show its scene; off this game's own machine they hide every editing tool.
 - `public/play/`: the phone controller. A player scans the screen's QR code (or types its 4-letter room code) to join.
 - `server.js`: the game's server, inside the arcade's worker (`worker/index.js`). It has two Durable Objects, bound in `wrangler.jsonc`:
   - **Rooms** (`DOORSTEP_ROOMS`, `/doorstep-dash/room/ABCD`): a WebSocket relay between the screen and up to two phones. They store nothing. Each screen holds a secret key for its room, so someone who sees the code can join as a phone but can't replace the screen.
