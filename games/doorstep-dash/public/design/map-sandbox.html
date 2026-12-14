@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Map Sandbox</title>
+<script>
+// The copy on the main folder's dev server (:8787) is main's, frozen: the current map to mark up is the one at :8824,
+// which follows map-makeover (Fern, 12 Nov 2026: "as i mark it up, i'm marking up the current version"). Anyone who lands
+// here goes there, same view (?cam= and all). Only on :8787, so it changes nothing anywhere else.
+if (location.port === '8787' && !/[?&]view=1\b/.test(location.search)) location.replace('http://localhost:8824/design/map-sandbox.html' + location.search + location.hash);
+</script>
+<style>
+  body { margin:0; background:#ddeccb; font:16px/1.4 system-ui, sans-serif; color:#424c00; }
+  #sbLoad { position:fixed; inset:0; display:grid; place-items:center; text-align:center; padding:16px; }
+  #sbLoad b { display:block; font-size:22px; color:#598227; }
+</style>
+</head>
+<body>
+<div id="sbLoad"><div><b>Doorstep Dash map sandbox</b><span id="sbMsg">Loading the game's map code…</span></div></div>
+<script>
+// Design sandbox for the route map (Nov 2026). It never changes the game: it loads the game's own page (/), keeps all of
+// its code, and swaps only the last start-up line (which builds the route map and starts the game) for the sandbox's
+// builder and a free camera from map-sandbox.js. Add ?v=before to see today's map the same way, for comparison.
+(async () => {
+  const say = t => { document.getElementById('sbMsg').textContent = t; };
+  try {
+    const bust = '?t=' + Date.now();
+    // the site's top folder (/ on its own site, /doorstep-dash/ in a subfolder): this page lives in <top>/design/
+    const root = location.pathname.replace(/design\/[^/]*$/, '');
+    // (the dev server restarts whenever the game file is saved, which can cut a download short: try again a few times)
+    const get = async (u, n = 4) => { for (let k = 1; ; k++) { try { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return await r.text(); } catch (e) { if (k >= n) throw e; say('Loading… (try ' + (k + 1) + ')'); await new Promise(res => setTimeout(res, 1200*k)); } } };
+    const [page, sb] = await Promise.all([get(root + bust), get(root + 'design/map-sandbox.js' + bust)]);
+    const a = page.indexOf('\nOW = buildOverworld();'), endTag = 'requestAnimationFrame(frame);\n})();', b = page.lastIndexOf(endTag);
+    if (a < 0 || b < a) { say('The game code moved: the start-up line the sandbox replaces was not found. Ask Claude to update map-sandbox.html.'); return; }
+    let html = page.slice(0, a) + '\n' + sb + '\n})();' + page.slice(b + endTag.length);
+    // relative links (vendor/…) resolve from the site root, the camera controls load right after three.js, and the
+    // sandbox's own panel goes in at the end of the page
+    html = html.replace('<head>', '<head><base href="' + root + '"><link rel="stylesheet" href="design/map-sandbox.css' + bust + '">');
+    html = html.replace(/(<script src="[^"]*three\.min\.js"><\/script>)/, '$1\n<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"><\/script>');
+    html = html.replace('<title>', '<title>Map Sandbox · ');
+    // (catch errors from the first moment, so a broken build says so on screen)
+    html = html.replace('<head>', '<head><script>addEventListener("error",e=>{const d=document.getElementById("sbErr")||document.body.appendChild(Object.assign(document.createElement("pre"),{id:"sbErr"}));d.textContent+=e.message+" @"+e.lineno+"\\n";});<\/script>');
+    document.open(); document.write(html); document.close();
+  } catch (e) { say('Could not load the game: ' + e.message); }
+})();
+</script>
+</body>
+</html>

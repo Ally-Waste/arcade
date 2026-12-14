@@ -211,6 +211,7 @@ const $ = s => document.querySelector(s);
 const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 // The game's folder (this page is its play/): / on its own site, /doorstep-dash/ in the Ally arcade.
 const BASE = location.pathname.replace(/play\/?[^/]*$/, '');
+const tutDone = () => { try { return localStorage.getItem('doorstep.tutDone') === '1'; } catch (e) { return false; } };
 let ws, code, slot = Number(sessionStorage.slot ?? -1), joined = false, fails = 0, retry = 500, last = '';
 // From the booth: crew = {names, lead, mode, via} (via[i] = relay slot of P(i+1)'s phone), scr = {s, stop}, host = booth connected.
 let crew = null, scr = {s: 'title'}, host = false, named = false, confirmLeave = false, nameDone = false;   // nameDone: typed a name, now picking a face
@@ -234,7 +235,7 @@ function connect(){
     if (m.t === 'welcome') {
       slot = m.slot; sessionStorage.slot = slot; joined = true; fails = 0; retry = 500; host = m.host; live(m.host);
       $('#code').blur();
-      if (sessionStorage.name && sessionStorage.face) sendJSON({t: 'hello', name: sessionStorage.name, face: sessionStorage.face});   // rejoining: same name and face, no retyping
+      if (sessionStorage.name && sessionStorage.face) sendJSON({t: 'hello', name: sessionStorage.name, face: sessionStorage.face, tut: tutDone()});   // rejoining: same name and face, no retyping
     }
     if (m.t === 'host') { host = m.on; live(m.on); }
     if (m.t === 'crew') {
@@ -242,6 +243,7 @@ function connect(){
       if (i >= 0 && crew.names[i]) { named = true; sessionStorage.name = crew.names[i]; }
       else if (named) { named = false; nameDone = false; sessionStorage.removeItem('name'); sessionStorage.removeItem('face'); $('#name').value = ''; $('#nameMsg').textContent = ''; $('#faceMsg').textContent = ''; }   // booth staff removed this player
     }
+    if (m.t === 'tutdone') { try { localStorage.setItem('doorstep.tutDone', '1'); } catch (e) {} }   // this phone has played the tutorial (mockup)
     if (m.t === 'state') scr = m;
     if (m.t === 'hint') hint = m.text || '';
     if (m.t === 'tut') tut = m;
@@ -284,6 +286,9 @@ function stage(i){
     ? panel('Tutorial', `You lead the crew, ${nm(0)}`, 'The tutorial is one player. Start when you’re ready; a friend can join you for the route.', [['Start the tutorial', 'go']])
     : panel('Tutorial', `You’re in, ${nm(i)}`, `Waiting for ${nm(0)} to start the tutorial.`);
   // the booth's front door: connect, then P1 starts the game and picks from the main menu
+  if (s === 'lobby' && scr.nudge) return lead
+    ? panel('First time here?', 'Play the tutorial first', 'Play a training round or start your shift?', [['Training shift', 'nudgetut'], ['Start your shift', 'nudgeskip', null, 1]])
+    : panel('First time here?', `You’re in, ${nm(i)}`, `${nm(0)} is choosing: tutorial first, or skip.`);
   if (s === 'lobby' && scr.help) return panel('How to play', 'The rules are on the big screen', lead ? 'Close them when the crew has read them.' : `${nm(0)} closes them when you’re ready.`, lead ? [['Got it', 'helpx']] : []);
   if (s === 'lobby' && scr.settings) return lead
     ? panel('Settings', 'Settings', 'They’re on the big screen too.', [['Reset progress', 'setreset', null, 1], ['How to play', 'help', null, 1], [`Sounds: ${scr.sound === false ? 'off' : 'on'}`, 'setsound', null, 1], [`Badges: ${scr.badges ? 'on' : 'off'}`, 'setbadges', null, 1], ['Back', 'setx']])
@@ -419,7 +424,7 @@ $('#nameForm').onsubmit = e => { e.preventDefault(); const n = $('#name').value.
 $('#faces').innerHTML = AVATARS.map(a => `<button class="face" type="button" data-face="${a.id}"><span>${a.svg}</span>${a.name}</button>`).join('');
 $('#faces').onclick = e => { const b = e.target.closest('[data-face]'); if (!b) return;
   $('#faces .on')?.classList.remove('on'); b.classList.add('on'); sessionStorage.face = b.dataset.face;
-  sendJSON({t: 'hello', name: sessionStorage.name, face: b.dataset.face}); $('#faceMsg').textContent = 'Joining the crew…'; keepAwake(); };
+  sendJSON({t: 'hello', name: sessionStorage.name, face: b.dataset.face, tut: tutDone()}); $('#faceMsg').textContent = 'Joining the crew…'; keepAwake(); };
 $('#faceForm').onsubmit = e => e.preventDefault();
 const fromQR = new URLSearchParams(location.search).get('code');
 if (fromQR) { $('#code').value = fromQR.toUpperCase(); $('#join').requestSubmit(); }
